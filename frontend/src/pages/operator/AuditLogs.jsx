@@ -37,7 +37,7 @@ const OperatorAuditLogs = () => {
     setLoading(true);
     try {
       const res = await authAxios.get("/operator/audit-logs?limit=500");
-      setLogs(res.data);
+      setLogs(Array.isArray(res.data) ? res.data : (res.data?.logs || []));
       setCurrentPage(1);
     } catch (error) {
       if (error.response?.status === 403) {

@@ -1,6 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.54
-# Latest Stable Update: V9.53
+# Current Version: V9.55
+# Latest Stable Update: V9.55
+
+## 2026-12-04
+
+### V9.55 (Stable) — Operator Audit Logs Serialization & Legacy Data Fix
+
+- **Operator Audit Logs Fix**: Fixed `GET /api/operator/audit-logs` (`backend/routers/operator.py`) to coerce non-dict/string `old_value` and `new_value` fields (such as support ticket IDs logged by admin actions in `backend/routers/support.py` and `admin.py`), safely parse `Z`-suffixed or missing `created_at` timestamps, fill safe defaults for missing user metadata, and skip unrecoverable legacy documents instead of raising Pydantic `ValidationError` (HTTP 500).
+- **Dict Audit Payloads**: Updated `log_audit` calls in `backend/routers/support.py` and `backend/routers/admin.py` to pass structured dicts (`{"ticket_id": ...}`, `{"operator_id": ...}`) instead of raw ID strings.
+- **Frontend Response Hardening**: Updated `frontend/src/pages/operator/AuditLogs.jsx` to safely accept both array and `{ logs }` payload formats.
+- **Unit Test**: Added `test_operator_audit_logs_handles_string_values_and_legacy_docs` in `backend/tests/test_overdue_pagination_sorting.py` (10/10 offline unit tests passing).
+
+---
 
 ## 2026-12-04
 
@@ -23,7 +34,7 @@
 
 ## 2026-12-03
 
-### V9.53 (Latest Stable Update) — Payment Totals Parity, Partial Filter, Cancel Revert & Edit Form Fix
+### V9.53 — Payment Totals Parity, Partial Filter, Cancel Revert & Edit Form Fix
 
 - **Dashboard & Payments Total Collected Parity**: Shared `get_invoice_collected_amount()` and `build_payment_records()` in `backend/services/invoice_helpers.py` used by both `GET /api/operator/dashboard` and `GET /api/operator/payments`. Both now count `paid` invoices by `final_amount` (even when `paid_at` is missing) and `partial` invoices strictly by amount received (`payments_received` / `amount_paid`). Removed the 1000-doc truncation on dashboard revenue and added server-computed `total_collected`, `unique_subscribers`, and `top_mode` in `/operator/payments`, consumed by `Payments.jsx` and formatted consistently in `Dashboard.jsx`.
 - **Invoices Partial Status Filter**: Added `Partial` (`value="partial"`) to the status filter dropdown in `frontend/src/pages/operator/Invoices.jsx` and fixed `groupedBySubscriber` to account for partial `amount_paid` and exclude `consolidated` invoices from outstanding totals.

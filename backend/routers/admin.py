@@ -504,7 +504,7 @@ async def admin_change_operator_password(
 
     await log_audit(
         current_user["id"], current_user["name"], current_user["role"],
-        "password_reset", "operator", operator_id, {"operator_name": operator.get("company_name")},
+        "password_reset", "operator", {"operator_id": operator_id}, {"operator_name": operator.get("company_name")},
         ip_address=current_user.get("_ip_address")
     )
 

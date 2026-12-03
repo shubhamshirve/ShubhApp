@@ -1,6 +1,6 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.54)
+## Completed (as of V9.55)
 
 - [x] Unified 15-per-page pagination across all admin and operator lists & grids (`ListControls.jsx` + backend defaults)
 - [x] Amount column sorting across all financial/amount lists (client-side & server-side)

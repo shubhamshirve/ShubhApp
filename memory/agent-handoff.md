@@ -2,8 +2,8 @@
 
 **Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.54
-**Latest Stable Update:** V9.53
+**Latest Version:** V9.55
+**Latest Stable Update:** V9.55
 
 ---
 
@@ -85,7 +85,8 @@
 - Maintenance mode, browser cache clear tools
 - Discount codes, referral codes
 - Installable PWA
-- Staff management (no destructive delete access)
+- **Staff management** (no destructive delete access)
+- **Operator Audit Logs** (`GET /api/operator/audit-logs` in `backend/routers/operator.py`): normalizes legacy string/non-dict `old_value`/`new_value` values and `Z`/missing timestamps so support ticket and legacy audit records serialize without 500 errors
 
 ---
 

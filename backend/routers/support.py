@@ -226,7 +226,7 @@ async def admin_reply_ticket(
 
     await log_audit(
         current_user["id"], current_user["name"], "admin",
-        "reply", "support_tickets", ticket_id, {"preview": message[:80]},
+        "reply", "support_tickets", {"ticket_id": ticket_id}, {"preview": message[:80]},
         operator_id=ticket["operator_id"],
     )
     return {**reply, "ticket_status": new_status}
@@ -253,7 +253,7 @@ async def admin_update_ticket_status(
     )
     await log_audit(
         current_user["id"], current_user["name"], "admin",
-        "update", "support_tickets", ticket_id, {"status": new_status},
+        "update", "support_tickets", {"ticket_id": ticket_id, "status": ticket.get("status")}, {"status": new_status},
         operator_id=ticket["operator_id"],
     )
     return {"id": ticket_id, "status": new_status}

@@ -307,3 +307,55 @@ def test_wallet_transactions_limit_15_and_amount_sorting(monkeypatch):
         assert amounts[0] == 1000.0
 
     asyncio.run(_run())
+
+
+def test_operator_audit_logs_handles_string_values_and_legacy_docs(monkeypatch):
+    import routers.operator as op_router
+
+    fake_db = _FakeDB(
+        audit_logs=[
+            {
+                "id": "log-1",
+                "user_id": "admin-1",
+                "user_name": "Super Admin",
+                "role": "admin",
+                "action": "reply",
+                "module": "support_tickets",
+                "old_value": "ticket-uuid-string",
+                "new_value": {"preview": "We are checking"},
+                "operator_id": "op1",
+                "created_at": "2026-12-03T18:30:00Z",
+            },
+            {
+                "id": "log-2",
+                "user_id": "u1",
+                "user_name": None,
+                "role": None,
+                "action": "update",
+                "module": "invoice",
+                "old_value": None,
+                "new_value": "plain-string-new-value",
+                "operator_id": "op1",
+                "created_at": "2026-12-03T19:00:00+00:00",
+            },
+        ]
+    )
+    # Add audit_logs collection to _FakeDB
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_has_addon(op_id, code):
+        return code == "audit_log"
+
+    monkeypatch.setattr(op_router, "_has_addon", fake_has_addon)
+
+    user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        logs = await op_router.get_operator_audit_logs(limit=500, current_user=user)
+        assert len(logs) == 2
+        by_id = {l.id: l for l in logs}
+        assert by_id["log-1"].old_value == {"value": "ticket-uuid-string"}
+        assert by_id["log-2"].new_value == {"value": "plain-string-new-value"}
+        assert by_id["log-2"].user_name == "System"
+
+    asyncio.run(_run())

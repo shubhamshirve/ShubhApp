@@ -3007,6 +3007,23 @@ async def get_report_invoices(
 
 # ─── Audit Logs ────────────────────────────────────────────────────────────
 
+def _coerce_audit_dict(value):
+    if value is None or isinstance(value, dict):
+        return value
+    return {"value": value}
+
+
+def _coerce_audit_dt(value) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    if value:
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except Exception:
+            pass
+    return datetime.now(timezone.utc)
+
+
 @router.get("/audit-logs", response_model=List[AuditLogResponse])
 async def get_operator_audit_logs(
     skip: int = 0, limit: int = 50, current_user: dict = Depends(require_operator)
@@ -3018,7 +3035,26 @@ async def get_operator_audit_logs(
     logs = await db.audit_logs.find(
         {"operator_id": current_user["operator_id"]}, {"_id": 0}
     ).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
-    return [AuditLogResponse(**{**log, "created_at": datetime.fromisoformat(log["created_at"])}) for log in logs]
+    result = []
+    for log in logs:
+        try:
+            normalized = {
+                "id": str(log.get("id") or generate_id()),
+                "user_id": str(log.get("user_id") or ""),
+                "user_name": str(log.get("user_name") or "System"),
+                "role": str(log.get("role") or "system"),
+                "action": str(log.get("action") or "unknown"),
+                "module": str(log.get("module") or "system"),
+                "old_value": _coerce_audit_dict(log.get("old_value")),
+                "new_value": _coerce_audit_dict(log.get("new_value")),
+                "ip_address": log.get("ip_address"),
+                "operator_id": log.get("operator_id"),
+                "created_at": _coerce_audit_dt(log.get("created_at")),
+            }
+            result.append(AuditLogResponse(**normalized))
+        except Exception as exc:
+            logger.warning("Skipping malformed operator audit log %s: %s", log.get("id"), exc)
+    return result
 
 
 # ─── Operator WhatsApp Stats ──────────────────────────────────────────────────

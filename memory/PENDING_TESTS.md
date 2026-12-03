@@ -1,8 +1,8 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54)
+## Recently Verified (V9.54–V9.55)
 
-- [x] `test_overdue_pagination_sorting.py` & `test_invoice_totals_and_cancel.py` — 9 offline unit tests passed (IST due-date check, `sync_overdue_invoices`, `run_daily_overdue_check`, 15/page limits and amount sorting on payments, SaaS subscriptions, wallet transactions)
+- [x] `test_overdue_pagination_sorting.py` & `test_invoice_totals_and_cancel.py` — 10 offline unit tests passed (IST due-date check, `sync_overdue_invoices`, `run_daily_overdue_check`, 15/page limits and amount sorting on payments, SaaS subscriptions, wallet transactions, and operator audit log coercion/serialization)
 - [x] `py_compile` passed across all modified backend Python modules
 - [x] `@babel/parser` JSX syntax verification passed across all 29 created/modified frontend `.jsx` files (`npm run build` requires installing `xlsx` via `npm install` in frontend environment)
 
