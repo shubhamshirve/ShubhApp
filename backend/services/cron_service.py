@@ -564,33 +564,10 @@ class CronJobService:
 
         # ── Sync subscriber plan expiry from this new invoice ─────────────────
         try:
-            sub_doc = await self.db.subscribers.find_one({"id": subscriber["id"], "deleted_at": None}, {"_id": 0})
-            if sub_doc:
-                plans_updated = list(sub_doc.get("plans") or [])
-                changed = False
-                for item in invoice["line_items"]:
-                    if item.get("is_custom") or not item.get("plan_id"):
-                        continue
-                    raw_end = item.get("service_end_date") or ""
-                    raw_start = item.get("service_start_date") or ""
-                    new_expiry = raw_end[:10] if len(raw_end) >= 10 else None
-                    new_start  = raw_start[:10] if len(raw_start) >= 10 else None
-                    if not new_expiry:
-                        continue
-                    existing_sp = next((sp for sp in plans_updated if sp.get("plan_id") == item["plan_id"]), None)
-                    if existing_sp:
-                        existing_sp["plan_expiry_date"] = new_expiry
-                        if new_start:
-                            existing_sp["plan_start_date"] = new_start
-                        existing_sp["status"] = "active"
-                        if item.get("selected_validity"):
-                            existing_sp["selected_validity"] = item["selected_validity"]
-                        changed = True
-                if changed:
-                    await self.db.subscribers.update_one(
-                        {"id": subscriber["id"]},
-                        {"$set": {"plans": plans_updated, "updated_at": datetime.now(timezone.utc).isoformat()}}
-                    )
+            from services.invoice_helpers import sync_subscriber_plans_from_invoice
+            await sync_subscriber_plans_from_invoice(
+                self.db, subscriber["id"], invoice["line_items"], force=True, invoice_id=invoice["id"]
+            )
         except Exception as sync_e:
             logger.warning(f"Plan sync failed for auto-invoice {invoice.get('id')}: {sync_e}")
 
@@ -822,33 +799,10 @@ class CronJobService:
 
         # ── Sync subscriber plan expiry from this invoice ──────────────────────
         try:
-            sub_doc = await self.db.subscribers.find_one({"id": subscriber["id"], "deleted_at": None}, {"_id": 0})
-            if sub_doc:
-                plans_updated = list(sub_doc.get("plans") or [])
-                changed = False
-                for item in invoice["line_items"]:
-                    if item.get("is_custom") or not item.get("plan_id"):
-                        continue
-                    raw_end   = item.get("service_end_date") or ""
-                    raw_start = item.get("service_start_date") or ""
-                    new_expiry = raw_end[:10]   if len(raw_end)   >= 10 else None
-                    new_start  = raw_start[:10] if len(raw_start) >= 10 else None
-                    if not new_expiry:
-                        continue
-                    existing_sp = next((sp for sp in plans_updated if sp.get("plan_id") == item["plan_id"]), None)
-                    if existing_sp:
-                        existing_sp["plan_expiry_date"] = new_expiry
-                        if new_start:
-                            existing_sp["plan_start_date"] = new_start
-                        existing_sp["status"] = "active"
-                        if item.get("selected_validity"):
-                            existing_sp["selected_validity"] = item["selected_validity"]
-                        changed = True
-                if changed:
-                    await self.db.subscribers.update_one(
-                        {"id": subscriber["id"]},
-                        {"$set": {"plans": plans_updated, "updated_at": datetime.now(timezone.utc).isoformat()}}
-                    )
+            from services.invoice_helpers import sync_subscriber_plans_from_invoice
+            await sync_subscriber_plans_from_invoice(
+                self.db, subscriber["id"], invoice["line_items"], force=True, invoice_id=invoice["id"]
+            )
         except Exception as sync_e:
             logger.warning(f"Plan sync failed for first invoice {invoice.get('id')}: {sync_e}")
 

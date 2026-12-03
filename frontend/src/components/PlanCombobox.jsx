@@ -34,6 +34,7 @@ export function PlanCombobox({
   onSelect,
   displayFn,
   placeholder = "Select plan",
+  fallbackLabel = "",
   disabled = false,
   className = "",
 }) {
@@ -44,6 +45,8 @@ export function PlanCombobox({
     ? displayFn
       ? displayFn(selected)
       : selected.name
+    : value && fallbackLabel
+    ? fallbackLabel
     : null;
 
   // Sort alphabetically — defensive in case caller didn't sort

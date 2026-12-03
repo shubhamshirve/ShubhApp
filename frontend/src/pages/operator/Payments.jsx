@@ -76,6 +76,9 @@ export default function OperatorPayments() {
   const { authAxios } = useAuth();
   const [payments, setPayments] = useState([]);
   const [total, setTotal] = useState(0);
+  const [serverTotalCollected, setServerTotalCollected] = useState(null);
+  const [serverUniqueSubscribers, setServerUniqueSubscribers] = useState(null);
+  const [serverTopMode, setServerTopMode] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -95,6 +98,13 @@ export default function OperatorPayments() {
       const res = await authAxios.get(`/operator/payments?${params}`);
       setPayments(res.data.payments || []);
       setTotal(res.data.total || 0);
+      setServerTotalCollected(
+        typeof res.data.total_collected === "number" ? res.data.total_collected : null
+      );
+      setServerUniqueSubscribers(
+        typeof res.data.unique_subscribers === "number" ? res.data.unique_subscribers : null
+      );
+      setServerTopMode(res.data.top_mode || null);
     } catch (err) {
       toast.error("Failed to load payments");
     } finally {
@@ -107,14 +117,19 @@ export default function OperatorPayments() {
   }, [fetchPayments]);
 
   // ── Stats ──────────────────────────────────────────────────────────────────
-  const totalAmount = payments.reduce((s, p) => s + (p.amount_paid || 0), 0);
-  const uniqueSubscribers = new Set(payments.map((p) => p.subscriber_id)).size;
+  const clientTotalAmount = payments.reduce((s, p) => s + (p.amount_paid || 0), 0);
+  const totalAmount = serverTotalCollected !== null ? serverTotalCollected : clientTotalAmount;
+  const uniqueSubscribers =
+    serverUniqueSubscribers !== null
+      ? serverUniqueSubscribers
+      : new Set(payments.map((p) => p.subscriber_id)).size;
   const modesCount = payments.reduce((acc, p) => {
     const m = p.payment_mode || "unknown";
     acc[m] = (acc[m] || 0) + 1;
     return acc;
   }, {});
-  const topMode = Object.entries(modesCount).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
+  const topMode =
+    serverTopMode || Object.entries(modesCount).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
 
   // ── Export ─────────────────────────────────────────────────────────────────
   const exportData = payments.map((p, i) => ({

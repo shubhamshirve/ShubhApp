@@ -1,5 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.52
+# Current Version: V9.53
+
+## 2026-12-03
+
+### V9.53 — Payment Totals Parity, Partial Filter, Cancel Revert & Edit Form Fix
+
+- **Dashboard & Payments Total Collected Parity**: Shared `get_invoice_collected_amount()` and `build_payment_records()` in `backend/services/invoice_helpers.py` used by both `GET /api/operator/dashboard` and `GET /api/operator/payments`. Both now count `paid` invoices by `final_amount` (even when `paid_at` is missing) and `partial` invoices strictly by amount received (`payments_received` / `amount_paid`). Removed the 1000-doc truncation on dashboard revenue and added server-computed `total_collected`, `unique_subscribers`, and `top_mode` in `/operator/payments`, consumed by `Payments.jsx` and formatted consistently in `Dashboard.jsx`.
+- **Invoices Partial Status Filter**: Added `Partial` (`value="partial"`) to the status filter dropdown in `frontend/src/pages/operator/Invoices.jsx` and fixed `groupedBySubscriber` to account for partial `amount_paid` and exclude `consolidated` invoices from outstanding totals.
+- **Revert Changes on Invoice Cancellation**: Added `sync_subscriber_plans_from_invoice()` and `revert_invoice_changes_on_cancel()` in `backend/services/invoice_helpers.py`, wired into `create_invoice`, `update_invoice`, `update_invoice_status`, and `cron_service.py`. Cancelling an invoice now reverts `subscriber.plans[]` expiry/start/status (or removes newly added plans) using stored `plan_sync_snapshot` + remaining active invoices, and un-consolidates any older invoices rolled into the cancelled invoice.
+- **Invoice Edit Form Pre-fill / Placeholder Fix**: Fixed `SearchableSubscriberSelect` (direct lookup via `GET /operator/subscribers/{id}` + `subscribers` prop + `fallbackName`), `PlanCombobox` (`fallbackLabel`), `handleEditInvoice` date parsing / custom-item detection / tenure inference / legacy empty `line_items` fallback, and sent `selected_validity` in `handleSubmit`.
+
+---
 
 ## 2026-12-03
 

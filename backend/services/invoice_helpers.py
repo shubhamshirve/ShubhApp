@@ -1,7 +1,8 @@
 """
 Shared invoice and WhatsApp helper functions.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta, date as date_type
+from typing import Optional
 from fastapi import HTTPException
 
 from database import db
@@ -253,3 +254,443 @@ def parse_bulk_invoice_date(value: str, field_name: str) -> datetime:
         f"Invalid date format for {field_name}: '{value}'. "
         "Expected formats: YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY"
     )
+
+
+# ─── Payment collection helpers (shared by Dashboard & Payments) ──────────────
+
+def get_invoice_collected_amount(inv: dict) -> float:
+    """Return the actual cash/payment received for a paid or partial invoice."""
+    status = inv.get("status")
+    if status == "paid":
+        return round(float(inv.get("final_amount") or 0), 2)
+    if status == "partial":
+        pr = inv.get("payments_received") or []
+        if pr:
+            return round(sum(float(rec.get("amount") or 0) for rec in pr), 2)
+        return round(float(inv.get("amount_paid") or 0), 2)
+    return 0.0
+
+
+def build_payment_records(invoices: list[dict]) -> list[dict]:
+    """
+    Expand paid and partial invoices into individual payment records.
+    Shared by /operator/payments and /operator/dashboard so Total Collected always matches.
+    """
+    payments: list[dict] = []
+    for inv in invoices:
+        status = inv.get("status")
+        if status == "paid":
+            paid_at = inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or ""
+            final_amt = round(float(inv.get("final_amount") or 0), 2)
+            payments.append({
+                "id": inv["id"],
+                "invoice_number": inv.get("invoice_number", ""),
+                "subscriber_id": inv.get("subscriber_id", ""),
+                "subscriber_name": inv.get("subscriber_name", ""),
+                "amount": final_amt,
+                "amount_paid": final_amt,
+                "payment_mode": inv.get("payment_mode", ""),
+                "payment_id": inv.get("payment_id", ""),
+                "paid_at": paid_at,
+                "created_at": inv.get("created_at", ""),
+                "status": "paid",
+                "line_items": inv.get("line_items", []),
+            })
+        elif status == "partial":
+            pr = inv.get("payments_received") or []
+            if pr:
+                for idx, rec in enumerate(pr):
+                    amt = round(float(rec.get("amount") or 0), 2)
+                    if amt <= 0:
+                        continue
+                    payments.append({
+                        "id": f"{inv['id']}_partial_{idx}_{rec.get('date', '')}",
+                        "invoice_number": inv.get("invoice_number", ""),
+                        "subscriber_id": inv.get("subscriber_id", ""),
+                        "subscriber_name": inv.get("subscriber_name", ""),
+                        "amount": round(float(inv.get("final_amount") or 0), 2),
+                        "amount_paid": amt,
+                        "payment_mode": rec.get("mode", "") or inv.get("payment_mode", ""),
+                        "payment_id": "",
+                        "paid_at": rec.get("date") or inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or "",
+                        "created_at": inv.get("created_at", ""),
+                        "status": "partial",
+                        "line_items": inv.get("line_items", []),
+                    })
+            else:
+                amt = round(float(inv.get("amount_paid") or 0), 2)
+                if amt > 0:
+                    payments.append({
+                        "id": inv["id"],
+                        "invoice_number": inv.get("invoice_number", ""),
+                        "subscriber_id": inv.get("subscriber_id", ""),
+                        "subscriber_name": inv.get("subscriber_name", ""),
+                        "amount": round(float(inv.get("final_amount") or 0), 2),
+                        "amount_paid": amt,
+                        "payment_mode": inv.get("payment_mode", ""),
+                        "payment_id": inv.get("payment_id", ""),
+                        "paid_at": inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or "",
+                        "created_at": inv.get("created_at", ""),
+                        "status": "partial",
+                        "line_items": inv.get("line_items", []),
+                    })
+
+    payments.sort(key=lambda x: x.get("paid_at") or x.get("created_at") or "", reverse=True)
+    return payments
+
+
+# ─── Subscriber plan sync & cancellation revert helpers ──────────────────────
+
+def _to_ymd(value) -> Optional[str]:
+    """Coerce a date/datetime/ISO-string to a YYYY-MM-DD string."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().strftime("%Y-%m-%d")
+    if isinstance(value, date_type):
+        return value.strftime("%Y-%m-%d")
+    s = str(value)
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).date().strftime("%Y-%m-%d")
+    except ValueError:
+        return s[:10] if len(s) >= 10 else None
+
+
+async def _revert_plan_ids_for_subscriber(
+    db,
+    subscriber: dict,
+    operator_id: str,
+    exclude_invoice_id: str,
+    plan_ids: list[str],
+    cancelled_invoice: dict,
+) -> bool:
+    """
+    Recompute or restore subscriber.plans[] entries for `plan_ids` after an invoice
+    is cancelled (or a plan line item is removed during invoice edit).
+    Returns True if subscriber.plans[] changed.
+    """
+    if not plan_ids or not subscriber:
+        return False
+
+    plans_updated = [dict(sp) for sp in (subscriber.get("plans") or [])]
+    snapshot = cancelled_invoice.get("plan_sync_snapshot") or {}
+
+    # Find all remaining non-cancelled, non-deleted invoices for this subscriber
+    other_invoices = await db.invoices.find(
+        {
+            "subscriber_id": subscriber["id"],
+            "operator_id": operator_id,
+            "id": {"$ne": exclude_invoice_id},
+            "status": {"$nin": ["cancelled"]},
+            "deleted_at": None,
+        },
+        {"_id": 0, "id": 1, "plan_id": 1, "line_items": 1, "created_at": 1, "plan_sync_snapshot": 1},
+    ).to_list(None)
+
+    # Map plan_id -> cancelled invoice's line item (to match legacy expiry when snapshot is absent)
+    cancelled_items_by_pid: dict[str, dict] = {}
+    for li in (cancelled_invoice.get("line_items") or []):
+        if not li.get("is_custom") and li.get("plan_id"):
+            cancelled_items_by_pid[li["plan_id"]] = li
+
+    changed = False
+    for pid in plan_ids:
+        existing_idx = next(
+            (idx for idx, sp in enumerate(plans_updated) if sp.get("plan_id") == pid),
+            None,
+        )
+        # Find the latest remaining active invoice line item for this plan_id
+        best_end = ""
+        best_start = ""
+        best_validity = None
+        for oinv in other_invoices:
+            for li in (oinv.get("line_items") or []):
+                if li.get("is_custom") or li.get("plan_id") != pid:
+                    continue
+                end_ymd = _to_ymd(li.get("service_end_date")) or ""
+                start_ymd = _to_ymd(li.get("service_start_date")) or ""
+                if end_ymd > best_end:
+                    best_end = end_ymd
+                    best_start = start_ymd
+                    best_validity = li.get("selected_validity")
+
+        snap_entry = snapshot.get(pid)
+
+        if best_end:
+            # Propagate our earlier baseline snapshot to any active invoice whose snapshot
+            # recorded the state created by this cancelled invoice, so chained cancellations
+            # still revert all the way back to the true baseline.
+            c_end = _to_ymd((cancelled_items_by_pid.get(pid) or {}).get("service_end_date"))
+            if snap_entry is not None and c_end:
+                for oinv in other_invoices:
+                    o_snap = dict(oinv.get("plan_sync_snapshot") or {})
+                    o_pid_snap = o_snap.get(pid)
+                    if o_pid_snap and o_pid_snap.get("existed"):
+                        o_snap_expiry = (o_pid_snap.get("plan") or {}).get("plan_expiry_date")
+                        if o_snap_expiry == c_end:
+                            o_snap[pid] = (
+                                {"existed": True, "plan": dict(snap_entry["plan"])}
+                                if snap_entry.get("existed")
+                                else {"existed": False}
+                            )
+                            await db.invoices.update_one(
+                                {"id": oinv["id"]},
+                                {"$set": {"plan_sync_snapshot": o_snap}},
+                            )
+
+            # Other non-cancelled invoices still cover this plan; use max(best_end, pre-invoice snapshot)
+            snap_plan = (snap_entry or {}).get("plan") if (snap_entry or {}).get("existed") else None
+            snap_expiry = (snap_plan or {}).get("plan_expiry_date") or ""
+            if snap_plan and snap_expiry > best_end:
+                target_start = snap_plan.get("plan_start_date")
+                target_expiry = snap_expiry
+                target_validity = snap_plan.get("selected_validity")
+                target_status = snap_plan.get("status", "active")
+            else:
+                target_start = best_start or None
+                target_expiry = best_end
+                target_validity = best_validity
+                target_status = "active"
+
+            if existing_idx is not None:
+                sp = plans_updated[existing_idx]
+                if (
+                    sp.get("plan_expiry_date") != target_expiry
+                    or (target_start and sp.get("plan_start_date") != target_start)
+                    or (target_validity and sp.get("selected_validity") != target_validity)
+                    or sp.get("status") != target_status
+                ):
+                    sp["plan_expiry_date"] = target_expiry
+                    if target_start:
+                        sp["plan_start_date"] = target_start
+                    if target_validity:
+                        sp["selected_validity"] = target_validity
+                    sp["status"] = target_status
+                    changed = True
+            continue
+
+        # No other active invoices exist for this plan_id
+        if snap_entry is not None:
+            if not snap_entry.get("existed"):
+                # This invoice originally added the plan to the subscriber — remove it
+                if existing_idx is not None:
+                    plans_updated.pop(existing_idx)
+                    changed = True
+            else:
+                snap_plan = snap_entry.get("plan") or {}
+                if existing_idx is not None:
+                    plans_updated[existing_idx] = dict(snap_plan)
+                    changed = True
+        else:
+            # Legacy fallback (no plan_sync_snapshot stored on the invoice)
+            if existing_idx is not None:
+                sp = plans_updated[existing_idx]
+                c_li = cancelled_items_by_pid.get(pid) or {}
+                c_end = _to_ymd(c_li.get("service_end_date"))
+                c_start = _to_ymd(c_li.get("service_start_date"))
+                if c_end and sp.get("plan_expiry_date") == c_end and c_start and not cancelled_invoice.get("is_first_invoice"):
+                    if cancelled_invoice.get("is_auto_generated"):
+                        reverted_expiry = c_start
+                    else:
+                        reverted_expiry = (date_type.fromisoformat(c_start) - timedelta(days=1)).strftime("%Y-%m-%d")
+                    sp["plan_expiry_date"] = reverted_expiry
+                    changed = True
+
+    if changed:
+        await db.subscribers.update_one(
+            {"id": subscriber["id"]},
+            {"$set": {"plans": plans_updated, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        )
+    return changed
+
+
+async def sync_subscriber_plans_from_invoice(
+    db,
+    subscriber_id: str,
+    line_items: list,
+    force: bool = False,
+    invoice_id: Optional[str] = None,
+    removed_plan_ids: Optional[list[str]] = None,
+) -> None:
+    """
+    Sync subscriber.plans[] from an invoice's line_items (creation/update path)
+    and persist pre-sync snapshots on the invoice so cancellation can revert accurately.
+    """
+    if not subscriber_id:
+        return
+
+    subscriber = await db.subscribers.find_one(
+        {"id": subscriber_id, "deleted_at": None}, {"_id": 0}
+    )
+    if not subscriber:
+        return
+
+    existing_snapshot: dict = {}
+    invoice_doc = None
+    if invoice_id:
+        invoice_doc = await db.invoices.find_one(
+            {"id": invoice_id}, {"_id": 0, "id": 1, "operator_id": 1, "plan_sync_snapshot": 1, "line_items": 1, "is_auto_generated": 1, "is_first_invoice": 1}
+        )
+        if invoice_doc:
+            existing_snapshot = dict(invoice_doc.get("plan_sync_snapshot") or {})
+
+    # If a plan was removed during invoice edit, revert it first
+    if removed_plan_ids and invoice_doc:
+        reverted = await _revert_plan_ids_for_subscriber(
+            db,
+            subscriber,
+            invoice_doc.get("operator_id", ""),
+            invoice_id,
+            removed_plan_ids,
+            invoice_doc,
+        )
+        for pid in removed_plan_ids:
+            existing_snapshot.pop(pid, None)
+        if reverted:
+            subscriber = await db.subscribers.find_one(
+                {"id": subscriber_id, "deleted_at": None}, {"_id": 0}
+            ) or subscriber
+
+    plans_updated: list = [dict(sp) for sp in (subscriber.get("plans") or [])]
+    changed = False
+    snapshot_changed = bool(removed_plan_ids)
+
+    for item in (line_items or []):
+        if item.get("is_custom"):
+            continue
+        pid = item.get("plan_id")
+        if not pid:
+            continue
+
+        new_start_str = _to_ymd(item.get("service_start_date"))
+        new_expiry_str = _to_ymd(item.get("service_end_date"))
+        if not new_expiry_str:
+            continue
+
+        existing_sp = next((sp for sp in plans_updated if sp.get("plan_id") == pid), None)
+
+        if existing_sp:
+            old_expiry_str = existing_sp.get("plan_expiry_date") or ""
+            should_update = force or not old_expiry_str or new_expiry_str > old_expiry_str
+            if should_update:
+                if pid not in existing_snapshot:
+                    existing_snapshot[pid] = {"existed": True, "plan": dict(existing_sp)}
+                    snapshot_changed = True
+                existing_sp["plan_expiry_date"] = new_expiry_str
+                old_start_str = existing_sp.get("plan_start_date") or ""
+                if new_start_str and (force or not old_start_str or new_start_str > old_start_str):
+                    existing_sp["plan_start_date"] = new_start_str
+                if existing_sp.get("status") != "active":
+                    existing_sp["status"] = "active"
+                if item.get("selected_validity"):
+                    existing_sp["selected_validity"] = item["selected_validity"]
+                changed = True
+        else:
+            if pid not in existing_snapshot:
+                existing_snapshot[pid] = {"existed": False}
+                snapshot_changed = True
+            op_plan = await db.operator_plans.find_one(
+                {"id": pid, "deleted_at": None}, {"_id": 0}
+            )
+            plan_name = (op_plan or {}).get("name") or item.get("plan_name") or ""
+            new_sp = {
+                "plan_id": pid,
+                "plan_name": plan_name,
+                "selected_validity": item.get("selected_validity") or (op_plan or {}).get("validity"),
+                "plan_start_date": new_start_str,
+                "plan_expiry_date": new_expiry_str,
+                "billing_date": None,
+                "discount": 0,
+                "status": "active",
+            }
+            plans_updated.append(new_sp)
+            changed = True
+
+    if changed:
+        await db.subscribers.update_one(
+            {"id": subscriber_id},
+            {"$set": {"plans": plans_updated, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        )
+
+    if invoice_id and snapshot_changed:
+        await db.invoices.update_one(
+            {"id": invoice_id},
+            {"$set": {"plan_sync_snapshot": existing_snapshot}},
+        )
+
+
+async def revert_invoice_changes_on_cancel(
+    db,
+    invoice: dict,
+    now_iso: Optional[str] = None,
+) -> dict:
+    """
+    Revert all side-effects caused by an invoice when it is cancelled:
+      1. Revert subscriber.plans[] expiry dates / start dates / status / added plans.
+      2. Un-consolidate any older invoices that were rolled into this invoice.
+    """
+    now_str = now_iso or datetime.now(timezone.utc).isoformat()
+    operator_id = invoice.get("operator_id", "")
+    subscriber_id = invoice.get("subscriber_id")
+    plans_reverted = False
+
+    if subscriber_id:
+        subscriber = await db.subscribers.find_one(
+            {"id": subscriber_id, "deleted_at": None}, {"_id": 0}
+        )
+        if subscriber:
+            affected_pids: list[str] = []
+            for li in (invoice.get("line_items") or []):
+                if not li.get("is_custom") and li.get("plan_id") and li["plan_id"] not in affected_pids:
+                    affected_pids.append(li["plan_id"])
+            for pid in (invoice.get("plan_sync_snapshot") or {}).keys():
+                if pid not in affected_pids:
+                    affected_pids.append(pid)
+            if invoice.get("plan_id") and invoice["plan_id"] not in affected_pids:
+                affected_pids.append(invoice["plan_id"])
+
+            plans_reverted = await _revert_plan_ids_for_subscriber(
+                db,
+                subscriber,
+                operator_id,
+                invoice["id"],
+                affected_pids,
+                invoice,
+            )
+
+    # Revert consolidated older invoices rolled into this cancelled invoice
+    consolidated_docs = await db.invoices.find(
+        {
+            "consolidated_into": invoice["id"],
+            "operator_id": operator_id,
+            "status": "consolidated",
+            "deleted_at": None,
+        },
+        {"_id": 0, "id": 1, "amount_paid": 1, "due_date": 1},
+    ).to_list(None)
+
+    consolidated_reverted = 0
+    for c_doc in consolidated_docs:
+        if (c_doc.get("amount_paid") or 0) > 0:
+            restored_status = "partial"
+        elif c_doc.get("due_date") and c_doc["due_date"] < now_str:
+            restored_status = "overdue"
+        else:
+            restored_status = "pending"
+
+        await db.invoices.update_one(
+            {"id": c_doc["id"]},
+            {
+                "$set": {
+                    "status": restored_status,
+                    "consolidated_into": None,
+                    "updated_at": now_str,
+                }
+            },
+        )
+        consolidated_reverted += 1
+
+    return {
+        "plans_reverted": plans_reverted,
+        "consolidated_reverted": consolidated_reverted,
+    }

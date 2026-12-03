@@ -85,7 +85,7 @@ import {
   LayoutList,
 } from "lucide-react";
 
-const SearchableSubscriberSelect = ({ value, onSelect, authAxios }) => {
+const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = [], fallbackName = "" }) => {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
@@ -109,17 +109,34 @@ const SearchableSubscriberSelect = ({ value, onSelect, authAxios }) => {
       setSelectedSubscriber(null);
       return;
     }
-    // If the currently displayed subscriber already matches, do nothing
     if (selectedSubscriber && selectedSubscriber.id === value) return;
-    // Clear stale selection, then fetch the correct subscriber
+    const localMatch = subscribers.find((s) => s.id === value);
+    if (localMatch) {
+      setSelectedSubscriber(localMatch);
+      return;
+    }
+    let cancelled = false;
     setSelectedSubscriber(null);
-    authAxios.get(`/operator/subscribers/search?q=&limit=100`)
-      .then(res => {
-        const found = res.data.find(s => s.id === value);
-        if (found) setSelectedSubscriber(found);
+    authAxios.get(`/operator/subscribers/${value}`)
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setSelectedSubscriber(res.data);
+        }
       })
-      .catch(err => console.error("Failed to load subscriber", err));
-  }, [value]);
+      .catch(() => {
+        // Fallback to search endpoint if direct lookup fails
+        authAxios.get(`/operator/subscribers/search?q=${encodeURIComponent(fallbackName || "")}&limit=100`)
+          .then((res) => {
+            if (cancelled) return;
+            const found = res.data.find((s) => s.id === value);
+            if (found) setSelectedSubscriber(found);
+          })
+          .catch((err) => console.error("Failed to load subscriber", err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value, subscribers, fallbackName]);
 
   const searchSubscribers = async (query) => {
     setSearching(true);
@@ -140,6 +157,12 @@ const SearchableSubscriberSelect = ({ value, onSelect, authAxios }) => {
     setOpen(false);
   };
 
+  const displaySubscriberLabel = selectedSubscriber
+    ? `${selectedSubscriber.name}${selectedSubscriber.whatsapp_number ? ` - ${selectedSubscriber.whatsapp_number}` : ""}`
+    : value && fallbackName
+    ? fallbackName
+    : null;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -150,8 +173,8 @@ const SearchableSubscriberSelect = ({ value, onSelect, authAxios }) => {
           className="w-full justify-between bg-white"
           data-testid="invoice-subscriber-select"
         >
-          {selectedSubscriber ? (
-            <span className="truncate">{selectedSubscriber.name} - {selectedSubscriber.whatsapp_number}</span>
+          {displaySubscriberLabel ? (
+            <span className="truncate">{displaySubscriberLabel}</span>
           ) : (
             <span className="text-muted-foreground">Select subscriber...</span>
           )}
@@ -358,6 +381,7 @@ const OperatorInvoices = () => {
         invoice_date: formData.invoice_date ? formData.invoice_date.toISOString() : new Date().toISOString(),
         line_items: formData.line_items.map(item => ({
           plan_id: item.item_type === "custom" ? null : item.plan_id,
+          selected_validity: item.item_type === "custom" ? null : (item.selected_validity || null),
           is_custom: item.item_type === "custom",
           description: item.item_type === "custom" ? item.description : null,
           base_amount: item.base_amount,
@@ -544,22 +568,70 @@ const OperatorInvoices = () => {
     });
   };
 
+  const toLocalDate = (val, fallback = null) => {
+    if (!val) return fallback;
+    if (val instanceof Date) return Number.isNaN(val.getTime()) ? fallback : val;
+    const s = String(val).trim();
+    const ymdMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymdMatch) {
+      return new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]));
+    }
+    const parsed = new Date(s);
+    return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+  };
+
+  const inferValidityFromDates = (startVal, endVal) => {
+    const start = toLocalDate(startVal);
+    const end = toLocalDate(endVal);
+    if (!start || !end) return "";
+    const days = Math.round((end - start) / (1000 * 60 * 60 * 24));
+    if (days <= 0) return "";
+    if (days <= 45) return "monthly";
+    if (days <= 120) return "quarterly";
+    if (days <= 220) return "half_yearly";
+    return "yearly";
+  };
+
   const handleEditInvoice = (invoice) => {
     setEditingInvoice(invoice);
+    const invDate = toLocalDate(invoice.invoice_date || invoice.created_at, new Date());
+    const dueDate = toLocalDate(invoice.due_date, new Date(Date.now() + 5 * 24 * 60 * 60 * 1000));
+    const rawItems = invoice.line_items && invoice.line_items.length > 0
+      ? invoice.line_items
+      : [{
+          plan_id: invoice.plan_id || "",
+          plan_name: invoice.plan_name || "",
+          is_custom: !invoice.plan_id,
+          description: invoice.plan_name || "",
+          base_amount: invoice.base_amount ?? 0,
+          discount: invoice.discount ?? 0,
+          service_start_date: invDate,
+          service_end_date: dueDate,
+        }];
+
     setFormData({
-      subscriber_id: invoice.subscriber_id,
-      line_items: (invoice.line_items || []).map((item) => ({
-        plan_id: item.plan_id || "",
-        selected_validity: item.selected_validity || "",
-        item_type: item.is_custom ? "custom" : "plan",
-        description: item.description || item.plan_name || "",
-        base_amount: item.base_amount ?? 0,
-        discount: item.discount ?? 0,
-        service_start_date: new Date(item.service_start_date),
-        service_end_date: new Date(item.service_end_date),
-      })),
-      due_date: new Date(invoice.due_date),
-      invoice_date: invoice.invoice_date ? new Date(invoice.invoice_date) : new Date(invoice.created_at),
+      subscriber_id: invoice.subscriber_id || "",
+      line_items: rawItems.map((item) => {
+        const isCustom = Boolean(item.is_custom || !item.plan_id);
+        const startD = toLocalDate(item.service_start_date, invDate);
+        const endD = toLocalDate(item.service_end_date, new Date(startD.getTime() + 30 * 24 * 60 * 60 * 1000));
+        const inferredValidity = !isCustom
+          ? (item.selected_validity || inferValidityFromDates(startD, endD) || plans.find(p => p.id === item.plan_id)?.validity || "")
+          : "";
+        return {
+          plan_id: isCustom ? "" : (item.plan_id || ""),
+          plan_name: item.plan_name || "",
+          selected_validity: inferredValidity,
+          item_type: isCustom ? "custom" : "plan",
+          description: isCustom ? (item.description || item.plan_name || "") : "",
+          base_amount: Number(item.base_amount ?? 0),
+          discount: Number(item.discount ?? 0),
+          service_start_date: startD,
+          service_end_date: endD,
+        };
+      }),
+      due_date: dueDate,
+      invoice_date: invDate,
     });
     setShowDialog(true);
   };
@@ -762,8 +834,15 @@ const OperatorInvoices = () => {
       }
       const g = map.get(key);
       g.invoices.push(inv);
-      if (inv.status === "paid") g.total_paid += inv.final_amount || 0;
-      else if (inv.status !== "cancelled") g.total_due += inv.final_amount || 0;
+      if (inv.status === "paid") {
+        g.total_paid += inv.final_amount || 0;
+      } else if (inv.status === "partial") {
+        const paid = inv.amount_paid || 0;
+        g.total_paid += paid;
+        g.total_due += Math.max(0, (inv.final_amount || 0) - paid);
+      } else if (inv.status !== "cancelled" && inv.status !== "consolidated") {
+        g.total_due += inv.final_amount || 0;
+      }
       g.status_counts[inv.status] = (g.status_counts[inv.status] || 0) + 1;
       (inv.line_items || []).forEach((li) => {
         const v = getValidityLabel(li) || (li.is_custom ? "Custom" : "Other");
@@ -994,6 +1073,7 @@ const OperatorInvoices = () => {
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="partial">Partial</SelectItem>
                 <SelectItem value="paid">Paid</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
@@ -1270,6 +1350,8 @@ const OperatorInvoices = () => {
                     value={formData.subscriber_id}
                     onSelect={(id) => setFormData(prev => ({ ...prev, subscriber_id: id }))}
                     authAxios={authAxios}
+                    subscribers={subscribers}
+                    fallbackName={editingInvoice?.subscriber_name || ""}
                   />
                 </div>
 
@@ -1278,7 +1360,7 @@ const OperatorInvoices = () => {
                   <Input
                     type="date"
                     value={formData.invoice_date ? format(formData.invoice_date, "yyyy-MM-dd") : ""}
-                    onChange={(e) => setFormData(prev => ({ ...prev, invoice_date: e.target.value ? new Date(e.target.value) : null }))}
+                    onChange={(e) => setFormData(prev => ({ ...prev, invoice_date: e.target.value ? toLocalDate(e.target.value) : null }))}
                     required
                   />
                 </div>
@@ -1288,7 +1370,7 @@ const OperatorInvoices = () => {
                   <Input
                     type="date"
                     value={formData.due_date ? format(formData.due_date, "yyyy-MM-dd") : ""}
-                    onChange={(e) => setFormData(prev => ({ ...prev, due_date: e.target.value ? new Date(e.target.value) : null }))}
+                    onChange={(e) => setFormData(prev => ({ ...prev, due_date: e.target.value ? toLocalDate(e.target.value) : null }))}
                     required
                   />
                 </div>
@@ -1366,6 +1448,7 @@ const OperatorInvoices = () => {
                                 onSelect={(id) => updateLineItem(index, "plan_id", id)}
                                 displayFn={(p) => `${p.name} — ₹${p.price}/${p.validity}`}
                                 placeholder="Select plan"
+                                fallbackLabel={item.plan_name || ""}
                               />
                             </>
                           )}
@@ -1433,7 +1516,7 @@ const OperatorInvoices = () => {
                           <Input
                             type="date"
                             value={item.service_start_date ? format(item.service_start_date, "yyyy-MM-dd") : ""}
-                            onChange={(e) => updateLineItem(index, "service_start_date", e.target.value ? new Date(e.target.value) : null)}
+                            onChange={(e) => updateLineItem(index, "service_start_date", e.target.value ? toLocalDate(e.target.value) : null)}
                             required
                           />
                         </div>
@@ -1443,7 +1526,7 @@ const OperatorInvoices = () => {
                           <Input
                             type="date"
                             value={item.service_end_date ? format(item.service_end_date, "yyyy-MM-dd") : ""}
-                            onChange={(e) => updateLineItem(index, "service_end_date", e.target.value ? new Date(e.target.value) : null)}
+                            onChange={(e) => updateLineItem(index, "service_end_date", e.target.value ? toLocalDate(e.target.value) : null)}
                             required
                           />
                         </div>

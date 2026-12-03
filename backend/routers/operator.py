@@ -36,6 +36,10 @@ from services.invoice_helpers import (
     get_pending_balance_for_subscriber as _get_pending_balance,
     make_previous_pending_line_item as _make_pending_line_item,
     mark_invoices_consolidated as _mark_consolidated,
+    get_invoice_collected_amount,
+    build_payment_records,
+    sync_subscriber_plans_from_invoice,
+    revert_invoice_changes_on_cancel,
 )
 from routers.wallet import get_or_create_wallet, deduct_wallet
 
@@ -101,84 +105,22 @@ def _to_ymd(value) -> Optional[str]:
         return s[:10] if len(s) >= 10 else None
 
 
-async def _sync_subscriber_plans_from_invoice(subscriber_id: str, line_items: list, force: bool = False) -> None:
-    """
-    Sync subscriber.plans[] from an invoice's line_items (creation/update path).
-    Rules (no payment dependency):
-      - For each plan-based line item:
-          * If subscriber already has the plan (matching plan_id):
-              - Normal mode: Update plan_expiry_date to MAX(old_expiry, service_end_date).
-              - Force mode (invoice edit): Always apply new service_start + service_end dates.
-          * If subscriber does NOT have the plan: add it with start/expiry from the line item.
-      - Custom line items (no plan_id) are skipped.
-    """
-    if not subscriber_id or not line_items:
-        return
-
-    subscriber = await db.subscribers.find_one(
-        {"id": subscriber_id, "deleted_at": None}, {"_id": 0}
+async def _sync_subscriber_plans_from_invoice(
+    subscriber_id: str,
+    line_items: list,
+    force: bool = False,
+    invoice_id: Optional[str] = None,
+    removed_plan_ids: Optional[list] = None,
+) -> None:
+    """Delegate to shared helper in services.invoice_helpers."""
+    await sync_subscriber_plans_from_invoice(
+        db,
+        subscriber_id,
+        line_items,
+        force=force,
+        invoice_id=invoice_id,
+        removed_plan_ids=removed_plan_ids,
     )
-    if not subscriber:
-        return
-
-    plans_updated: list = subscriber.get("plans", []) or []
-    changed = False
-
-    for item in line_items:
-        if item.get("is_custom"):
-            continue
-        pid = item.get("plan_id")
-        if not pid:
-            continue
-
-        new_start_str = _to_ymd(item.get("service_start_date"))
-        new_expiry_str = _to_ymd(item.get("service_end_date"))
-        if not new_expiry_str:
-            continue
-
-        # Find existing plan entry
-        existing_sp = next((sp for sp in plans_updated if sp.get("plan_id") == pid), None)
-
-        if existing_sp:
-            old_expiry_str = existing_sp.get("plan_expiry_date") or ""
-            # Force mode (invoice edit): always apply new dates
-            # Normal mode: only extend expiry forward (never shorten)
-            should_update = force or not old_expiry_str or new_expiry_str > old_expiry_str
-            if should_update:
-                existing_sp["plan_expiry_date"] = new_expiry_str
-                old_start_str = existing_sp.get("plan_start_date") or ""
-                # Force: always set start; Normal: only move start forward
-                if new_start_str and (force or not old_start_str or new_start_str > old_start_str):
-                    existing_sp["plan_start_date"] = new_start_str
-                if existing_sp.get("status") != "active":
-                    existing_sp["status"] = "active"
-                if item.get("selected_validity"):
-                    existing_sp["selected_validity"] = item["selected_validity"]
-                changed = True
-        else:
-            # Add new plan entry to subscriber
-            op_plan = await db.operator_plans.find_one(
-                {"id": pid, "deleted_at": None}, {"_id": 0}
-            )
-            plan_name = (op_plan or {}).get("name") or item.get("plan_name") or ""
-            new_sp = {
-                "plan_id": pid,
-                "plan_name": plan_name,
-                "selected_validity": item.get("selected_validity") or (op_plan or {}).get("validity"),
-                "plan_start_date": new_start_str,
-                "plan_expiry_date": new_expiry_str,
-                "billing_date": None,
-                "discount": 0,
-                "status": "active",
-            }
-            plans_updated.append(new_sp)
-            changed = True
-
-    if changed:
-        await db.subscribers.update_one(
-            {"id": subscriber_id},
-            {"$set": {"plans": plans_updated, "updated_at": datetime.now(timezone.utc).isoformat()}}
-        )
 
 
 # ─── Profile ─────────────────────────────────────────────────────────────────
@@ -1183,10 +1125,11 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
     overdue_invoices = await db.invoices.count_documents({"operator_id": operator_id, "status": "overdue", "deleted_at": None})
     paid_invoices = await db.invoices.count_documents({"operator_id": operator_id, "status": "paid", "deleted_at": None})
     cancelled_invoices = await db.invoices.count_documents({"operator_id": operator_id, "status": "cancelled", "deleted_at": None})
-    paid_invoice_list = await db.invoices.find(
-        {"operator_id": operator_id, "status": "paid", "deleted_at": None}, {"_id": 0, "final_amount": 1}
-    ).to_list(1000)
-    total_revenue = sum(inv.get("final_amount", 0) for inv in paid_invoice_list)
+    collected_invoice_list = await db.invoices.find(
+        {"operator_id": operator_id, "status": {"$in": ["paid", "partial"]}, "deleted_at": None},
+        {"_id": 0, "status": 1, "final_amount": 1, "amount_paid": 1, "payments_received": 1, "paid_at": 1, "updated_at": 1, "created_at": 1}
+    ).to_list(None)
+    total_revenue = round(sum(get_invoice_collected_amount(inv) for inv in collected_invoice_list), 2)
     operator = await db.operators.find_one({"id": operator_id, "deleted_at": None}, {"_id": 0})
     access_state = await get_operator_access_state(operator_id)
     # Fetch plan limits
@@ -1216,22 +1159,32 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
         },
         {"_id": 0, "final_amount": 1, "status": 1}
     ).to_list(5000)
-    month_received_docs = await db.invoices.find(
-        {
-            "operator_id": operator_id,
-            "deleted_at": None,
-            "status": "paid",
-            "paid_at": {"$gte": month_start.isoformat(), "$lt": next_month_start.isoformat()},
-        },
-        {"_id": 0, "final_amount": 1}
-    ).to_list(5000)
+    month_start_iso = month_start.isoformat()
+    next_month_start_iso = next_month_start.isoformat()
+    total_value_received_this_month = 0.0
+    for inv in collected_invoice_list:
+        if inv.get("status") == "paid":
+            paid_ts = inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or ""
+            if month_start_iso <= paid_ts < next_month_start_iso:
+                total_value_received_this_month += float(inv.get("final_amount") or 0)
+        elif inv.get("status") == "partial":
+            pr = inv.get("payments_received") or []
+            if pr:
+                for rec in pr:
+                    rec_ts = rec.get("date") or ""
+                    if month_start_iso <= rec_ts < next_month_start_iso:
+                        total_value_received_this_month += float(rec.get("amount") or 0)
+            else:
+                paid_ts = inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or ""
+                if month_start_iso <= paid_ts < next_month_start_iso:
+                    total_value_received_this_month += float(inv.get("amount_paid") or 0)
 
     total_invoice_value_this_month = round(sum(inv.get("final_amount", 0) for inv in month_invoice_docs), 2)
     total_value_pending_this_month = round(
         sum(inv.get("final_amount", 0) for inv in month_invoice_docs if inv.get("status") in {"pending", "overdue"}),
         2,
     )
-    total_value_received_this_month = round(sum(inv.get("final_amount", 0) for inv in month_received_docs), 2)
+    total_value_received_this_month = round(total_value_received_this_month, 2)
     total_pending_value = round(
         sum(inv.get("final_amount", 0) for inv in await db.invoices.find(
             {"operator_id": operator_id, "deleted_at": None, "status": "pending"},
@@ -2142,7 +2095,9 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
 
     # Sync subscriber.plans from this invoice's line items (no payment dependency)
     try:
-        await _sync_subscriber_plans_from_invoice(data.subscriber_id, payload["line_items"])
+        await _sync_subscriber_plans_from_invoice(
+            data.subscriber_id, payload["line_items"], invoice_id=invoice["id"]
+        )
     except Exception as sync_err:
         logger.warning(f"Subscriber plan sync failed for invoice {invoice['id']}: {sync_err}")
 
@@ -2270,63 +2225,8 @@ async def get_received_payments(
         "deleted_at": None,
         "status": {"$in": ["paid", "partial"]},
     }
-    invoices = await db.invoices.find(query, {"_id": 0}).sort("paid_at", -1).to_list(5000)
-
-    # Build payment records
-    payments = []
-    for inv in invoices:
-        # For fully paid invoices
-        if inv.get("status") == "paid" and inv.get("paid_at"):
-            payments.append({
-                "id": inv["id"],
-                "invoice_number": inv.get("invoice_number", ""),
-                "subscriber_id": inv.get("subscriber_id", ""),
-                "subscriber_name": inv.get("subscriber_name", ""),
-                "amount": inv.get("final_amount", 0),
-                "amount_paid": inv.get("final_amount", 0),
-                "payment_mode": inv.get("payment_mode", ""),
-                "payment_id": inv.get("payment_id", ""),
-                "paid_at": inv.get("paid_at", ""),
-                "created_at": inv.get("created_at", ""),
-                "status": "paid",
-                "line_items": inv.get("line_items", []),
-            })
-        # For partial payments — include each partial payment entry
-        elif inv.get("status") == "partial":
-            for rec in (inv.get("payments_received") or []):
-                payments.append({
-                    "id": f"{inv['id']}_partial_{rec.get('date','')}",
-                    "invoice_number": inv.get("invoice_number", ""),
-                    "subscriber_id": inv.get("subscriber_id", ""),
-                    "subscriber_name": inv.get("subscriber_name", ""),
-                    "amount": inv.get("final_amount", 0),
-                    "amount_paid": rec.get("amount", 0),
-                    "payment_mode": rec.get("mode", ""),
-                    "payment_id": "",
-                    "paid_at": rec.get("date", ""),
-                    "created_at": inv.get("created_at", ""),
-                    "status": "partial",
-                    "line_items": inv.get("line_items", []),
-                })
-            # Also include the most recent paid_at if no individual records
-            if not inv.get("payments_received") and inv.get("paid_at"):
-                payments.append({
-                    "id": inv["id"],
-                    "invoice_number": inv.get("invoice_number", ""),
-                    "subscriber_id": inv.get("subscriber_id", ""),
-                    "subscriber_name": inv.get("subscriber_name", ""),
-                    "amount": inv.get("final_amount", 0),
-                    "amount_paid": inv.get("amount_paid", 0),
-                    "payment_mode": inv.get("payment_mode", ""),
-                    "payment_id": inv.get("payment_id", ""),
-                    "paid_at": inv.get("paid_at", ""),
-                    "created_at": inv.get("created_at", ""),
-                    "status": "partial",
-                    "line_items": inv.get("line_items", []),
-                })
-
-    # Sort by paid_at descending
-    payments.sort(key=lambda x: x.get("paid_at") or x.get("created_at") or "", reverse=True)
+    invoices = await db.invoices.find(query, {"_id": 0}).sort("paid_at", -1).to_list(None)
+    payments = build_payment_records(invoices)
 
     # Apply search filter
     if search:
@@ -2340,8 +2240,22 @@ async def get_received_payments(
         ]
 
     total = len(payments)
-    payments = payments[skip: skip + limit]
-    return {"total": total, "payments": payments}
+    total_collected = round(sum(p.get("amount_paid", 0) or 0 for p in payments), 2)
+    unique_subscribers = len({p.get("subscriber_id") for p in payments if p.get("subscriber_id")})
+    modes_count: dict[str, int] = {}
+    for p in payments:
+        m = p.get("payment_mode") or "unknown"
+        modes_count[m] = modes_count.get(m, 0) + 1
+    top_mode = max(modes_count.items(), key=lambda kv: kv[1])[0] if modes_count else "—"
+
+    payments_page = payments[skip: skip + limit]
+    return {
+        "total": total,
+        "total_collected": total_collected,
+        "unique_subscribers": unique_subscribers,
+        "top_mode": top_mode,
+        "payments": payments_page,
+    }
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
@@ -2380,6 +2294,12 @@ async def update_invoice(
         updates["invoice_date"] = data.invoice_date.isoformat()
     await db.invoices.update_one({"id": invoice_id}, {"$set": updates})
 
+    if status == "cancelled":
+        try:
+            await revert_invoice_changes_on_cancel(db, invoice, now.isoformat())
+        except Exception as revert_err:
+            logger.warning(f"Revert on invoice cancel failed for {invoice_id}: {revert_err}")
+
     # Audit log — capture old vs new line item dates & amounts
     try:
         old_items_summary = [
@@ -2411,7 +2331,32 @@ async def update_invoice(
 
     # Sync subscriber.plans from updated line items — force mode so new dates always apply
     try:
-        await _sync_subscriber_plans_from_invoice(data.subscriber_id, payload["line_items"], force=True)
+        old_plan_ids = [
+            li.get("plan_id")
+            for li in (invoice.get("line_items") or [])
+            if not li.get("is_custom") and li.get("plan_id")
+        ]
+        new_plan_ids = {
+            li.get("plan_id")
+            for li in payload["line_items"]
+            if not li.get("is_custom") and li.get("plan_id")
+        }
+        if data.subscriber_id != invoice.get("subscriber_id"):
+            # Invoice reassigned to a different subscriber: revert old subscriber & clear snapshot
+            await revert_invoice_changes_on_cancel(db, invoice, now)
+            await db.invoices.update_one({"id": invoice_id}, {"$set": {"plan_sync_snapshot": {}}})
+            await _sync_subscriber_plans_from_invoice(
+                data.subscriber_id, payload["line_items"], force=True, invoice_id=invoice_id
+            )
+        else:
+            removed_pids = [pid for pid in old_plan_ids if pid not in new_plan_ids]
+            await _sync_subscriber_plans_from_invoice(
+                data.subscriber_id,
+                payload["line_items"],
+                force=True,
+                invoice_id=invoice_id,
+                removed_plan_ids=removed_pids,
+            )
     except Exception as sync_err:
         logger.warning(f"Subscriber plan sync failed for invoice {invoice_id}: {sync_err}")
 
@@ -2509,6 +2454,12 @@ async def update_invoice_status(
         updates["cancelled_by_role"] = None
 
     await db.invoices.update_one({"id": invoice_id}, {"$set": updates})
+
+    if status == "cancelled":
+        try:
+            await revert_invoice_changes_on_cancel(db, invoice, now.isoformat())
+        except Exception as revert_err:
+            logger.warning(f"Revert on invoice cancel failed for {invoice_id}: {revert_err}")
 
     # Audit log for status change
     try:

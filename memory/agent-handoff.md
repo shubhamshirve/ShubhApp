@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-03
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.52
+**Latest Version:** V9.53
 
 ---
 
@@ -31,6 +31,9 @@
 - Bulk upload via CSV/XLSX
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
 - **Generate Payment Link button** only visible for `status=pending` + gateway configured + `accept_payment_gateway=true` in invoice settings
+- **Invoices page** includes `partial` in status filter; `Edit Invoice` uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
+- **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
+- **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
 - **Cancelled invoices** shown as 5th card in operator dashboard
 - **Payments tab** (`/operator/payments` / `GET /api/operator/payments`) lists received payments from `paid` + `partial` invoices with search, XLSX/CSV export, and print
 - **Date formatting** standardized to `dd/mm/yyyy` via `frontend/src/utils/dateFormat.js`
@@ -90,6 +93,7 @@
 | `backend/routers/admin.py` | Admin API (operators, WA templates, WA stats, settings) |
 | `backend/routers/operator.py` | Operator API (invoices, subscribers, WA sends, payment links) |
 | `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check |
+| `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
 | `frontend/src/pages/operator/Invoices.jsx` | Invoice CRUD, search, payment recording |

@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.52 | **Branch:** `live` → auto-deploys to production
+**Version:** V9.53 | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
