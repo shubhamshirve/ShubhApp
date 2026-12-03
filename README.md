@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.56 (Latest Stable: V9.55) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.57 (Stable) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -36,6 +36,7 @@ git push origin live
 - Multi-plan subscribers — up to 5 plans per subscriber
 - Multi-line invoices with operator branding and public payment links
 - Automatic `pending` → `overdue` invoice status transition when IST due date passes (cron + real-time sync)
+- Dashboard `Total Pending Value` and `Pending This Month` include `pending`, `overdue`, and remaining unpaid balances of `partial` invoices
 - Unified 15-per-page pagination across all admin/operator lists and sorting on all amount columns
 - Payments tab (`/operator/payments`) with search, amount sorting, XLSX/CSV export, and printable report
 - Consistent `dd/mm/yyyy` date formatting across admin and operator dashboards

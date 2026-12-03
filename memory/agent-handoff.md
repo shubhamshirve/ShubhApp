@@ -2,8 +2,8 @@
 
 **Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.56
-**Latest Stable Update:** V9.55
+**Latest Version:** V9.57
+**Latest Stable Update:** V9.57
 
 ---
 
@@ -41,7 +41,7 @@
 - **Cancelled invoices** shown as 5th card in operator dashboard
 - **Payments tab** (`/operator/payments` / `GET /api/operator/payments`) lists received payments from `paid` + `partial` invoices with search, XLSX/CSV export, and print
 - **Date formatting** standardized to `dd/mm/yyyy` via `frontend/src/utils/dateFormat.js`
-- **Dashboard `total_pending_value`** counts only `"pending"` status invoices (not `"overdue"`)
+- **Dashboard `total_pending_value` & `total_value_pending_this_month`**: Sum `pending`, `overdue`, and remaining unpaid balances of `partial` invoices using `get_invoice_pending_amount()` in `backend/services/invoice_helpers.py` (excluding `paid`, `cancelled`, and `consolidated`)
 
 ### Payments
 - Razorpay integration; operator-assigned keys enforced (no platform fallback)

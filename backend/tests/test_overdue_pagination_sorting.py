@@ -54,6 +54,8 @@ class _FakeColl:
                     return False
                 if "$gte" in val and (doc_val is None or doc_val < val["$gte"]):
                     return False
+                if "$lt" in val and (doc_val is None or doc_val >= val["$lt"]):
+                    return False
                 if "$lte" in val and (doc_val is None or doc_val > val["$lte"]):
                     return False
             elif doc_val != val:
@@ -104,6 +106,7 @@ class _FakeDB:
         self.saas_plans = _FakeColl(collections.get("saas_plans"))
         self.wallet_transactions = _FakeColl(collections.get("wallet_transactions"))
         self.subscribers = _FakeColl(collections.get("subscribers"))
+        self.users = _FakeColl(collections.get("users"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -357,5 +360,62 @@ def test_operator_audit_logs_handles_string_values_and_legacy_docs(monkeypatch):
         assert by_id["log-1"].old_value == {"value": "ticket-uuid-string"}
         assert by_id["log-2"].new_value == {"value": "plain-string-new-value"}
         assert by_id["log-2"].user_name == "System"
+
+    asyncio.run(_run())
+
+
+def test_operator_dashboard_pending_value_includes_overdue_and_partial(monkeypatch):
+    import routers.operator as op_router
+    from services.invoice_helpers import get_invoice_pending_amount
+
+    now = datetime.now(timezone.utc)
+    month_iso = now.replace(day=1, hour=10, minute=0, second=0, microsecond=0).isoformat()
+    prev_month_iso = (now.replace(day=1, hour=10, minute=0, second=0, microsecond=0) - timedelta(days=5)).isoformat()
+    future_due = (now + timedelta(days=10)).isoformat()
+    past_due = (now - timedelta(days=3)).isoformat()
+
+    invoices = [
+        # This month pending: 500
+        {"id": "i1", "operator_id": "op1", "status": "pending", "final_amount": 500.0, "due_date": future_due, "created_at": month_iso, "deleted_at": None},
+        # Previous month pending with due date passed -> transitions to overdue in dashboard sync: 300
+        {"id": "i2", "operator_id": "op1", "status": "pending", "final_amount": 300.0, "due_date": past_due, "created_at": prev_month_iso, "deleted_at": None},
+        # This month already overdue: 450
+        {"id": "i3", "operator_id": "op1", "status": "overdue", "final_amount": 450.0, "due_date": past_due, "created_at": month_iso, "deleted_at": None},
+        # This month partial: 1000 final, 350 paid -> 650 pending
+        {"id": "i4", "operator_id": "op1", "status": "partial", "final_amount": 1000.0, "amount_paid": 350.0, "payments_received": [{"amount": 350.0, "date": month_iso}], "due_date": past_due, "created_at": month_iso, "deleted_at": None},
+        # Previous month legacy partial (amount_paid only): 800 final, 200 paid -> 600 pending
+        {"id": "i5", "operator_id": "op1", "status": "partial", "final_amount": 800.0, "amount_paid": 200.0, "due_date": past_due, "created_at": prev_month_iso, "deleted_at": None},
+        # Excluded statuses
+        {"id": "i6", "operator_id": "op1", "status": "paid", "final_amount": 900.0, "paid_at": month_iso, "created_at": month_iso, "deleted_at": None},
+        {"id": "i7", "operator_id": "op1", "status": "cancelled", "final_amount": 700.0, "created_at": month_iso, "deleted_at": None},
+        {"id": "i8", "operator_id": "op1", "status": "consolidated", "final_amount": 400.0, "created_at": month_iso, "deleted_at": None},
+    ]
+
+    assert get_invoice_pending_amount(invoices[3]) == 650.0
+    assert get_invoice_pending_amount(invoices[4]) == 600.0
+    assert get_invoice_pending_amount(invoices[5]) == 0.0
+    assert get_invoice_pending_amount(invoices[7]) == 0.0
+
+    fake_db = _FakeDB(
+        invoices=invoices,
+        operators=[{"id": "op1", "status": "active", "deleted_at": None}],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_access_state(_op_id):
+        return {"is_read_only": False, "maintenance_mode": False, "maintenance_message": ""}
+
+    monkeypatch.setattr(op_router, "get_operator_access_state", fake_access_state)
+
+    user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        stats = await op_router.get_operator_dashboard(current_user=user)
+        # All pending + overdue + partial unpaid: 500 + 300 + 450 + 650 + 600 = 2500.0
+        assert stats["total_pending_value"] == 2500.0
+        # This month pending + overdue + partial unpaid: 500 + 450 + 650 = 1600.0
+        assert stats["total_value_pending_this_month"] == 1600.0
+        # Collected revenue: 350 + 200 + 900 = 1450.0
+        assert stats["total_revenue"] == 1450.0
 
     asyncio.run(_run())

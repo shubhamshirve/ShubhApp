@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.56)
+## Completed (as of V9.57)
+
+- [x] Dashboard pending value (`Total Pending Value` & `Pending This Month`) includes `pending`, `overdue`, and unpaid `partial` invoice balances
 
 - [x] VPS reboot auto-start & latest Docker image loader (`vps-restart.sh` with `systemd`/`@reboot` installer)
 

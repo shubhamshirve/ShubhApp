@@ -1,6 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.56
-# Latest Stable Update: V9.55
+# Current Version: V9.57
+# Latest Stable Update: V9.57
+
+## 2026-12-04
+
+### V9.57 (Stable) — Include Overdue & Partial Balances in Total Pending Value
+
+- **Shared Pending Amount Helper**: Added `get_invoice_pending_amount()` in `backend/services/invoice_helpers.py` returning the remaining unpaid balance (`final_amount - amount_paid` for `pending`/`overdue`, and `final_amount - get_invoice_collected_amount()` for `partial`; `0.0` for `paid`, `cancelled`, and `consolidated`).
+- **Operator Dashboard KPIs**: Updated `GET /api/operator/dashboard` (`backend/routers/operator.py`) so both `total_pending_value` (removed the 5000-doc cap) and `total_value_pending_this_month` include `pending`, `overdue`, and unpaid remaining balances from `partial` invoices.
+- **Unit Tests**: Added `test_operator_dashboard_pending_value_includes_overdue_and_partial` in `backend/tests/test_overdue_pagination_sorting.py` (11/11 offline unit tests passing).
+
+---
 
 ## 2026-12-04
 

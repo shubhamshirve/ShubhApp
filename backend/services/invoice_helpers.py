@@ -321,6 +321,19 @@ def get_invoice_collected_amount(inv: dict) -> float:
     return 0.0
 
 
+def get_invoice_pending_amount(inv: dict) -> float:
+    """Return the remaining unpaid amount for a pending, overdue, or partial invoice."""
+    status = inv.get("status")
+    if status not in ("pending", "overdue", "partial"):
+        return 0.0
+    final_amount = float(inv.get("final_amount") or 0)
+    if status == "partial":
+        paid = get_invoice_collected_amount(inv)
+    else:
+        paid = float(inv.get("amount_paid") or 0)
+    return round(max(0.0, final_amount - paid), 2)
+
+
 def build_payment_records(invoices: list[dict]) -> list[dict]:
     """
     Expand paid and partial invoices into individual payment records.

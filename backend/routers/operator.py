@@ -37,6 +37,7 @@ from services.invoice_helpers import (
     make_previous_pending_line_item as _make_pending_line_item,
     mark_invoices_consolidated as _mark_consolidated,
     get_invoice_collected_amount,
+    get_invoice_pending_amount,
     build_payment_records,
     sync_subscriber_plans_from_invoice,
     revert_invoice_changes_on_cancel,
@@ -1160,8 +1161,8 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
             "deleted_at": None,
             "created_at": {"$gte": month_start.isoformat(), "$lt": next_month_start.isoformat()},
         },
-        {"_id": 0, "final_amount": 1, "status": 1}
-    ).to_list(5000)
+        {"_id": 0, "final_amount": 1, "status": 1, "amount_paid": 1, "payments_received": 1}
+    ).to_list(None)
     month_start_iso = month_start.isoformat()
     next_month_start_iso = next_month_start.isoformat()
     total_value_received_this_month = 0.0
@@ -1184,15 +1185,16 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
 
     total_invoice_value_this_month = round(sum(inv.get("final_amount", 0) for inv in month_invoice_docs), 2)
     total_value_pending_this_month = round(
-        sum(inv.get("final_amount", 0) for inv in month_invoice_docs if inv.get("status") in {"pending", "overdue"}),
+        sum(get_invoice_pending_amount(inv) for inv in month_invoice_docs),
         2,
     )
     total_value_received_this_month = round(total_value_received_this_month, 2)
+    pending_invoice_docs = await db.invoices.find(
+        {"operator_id": operator_id, "deleted_at": None, "status": {"$in": ["pending", "overdue", "partial"]}},
+        {"_id": 0, "status": 1, "final_amount": 1, "amount_paid": 1, "payments_received": 1}
+    ).to_list(None)
     total_pending_value = round(
-        sum(inv.get("final_amount", 0) for inv in await db.invoices.find(
-            {"operator_id": operator_id, "deleted_at": None, "status": "pending"},
-            {"_id": 0, "final_amount": 1}
-        ).to_list(5000)),
+        sum(get_invoice_pending_amount(inv) for inv in pending_invoice_docs),
         2,
     )
     return {
