@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-09-29
+**Last Updated:** 2026-12-03
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.51
+**Latest Version:** V9.52
 
 ---
 
@@ -32,6 +32,9 @@
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
 - **Generate Payment Link button** only visible for `status=pending` + gateway configured + `accept_payment_gateway=true` in invoice settings
 - **Cancelled invoices** shown as 5th card in operator dashboard
+- **Payments tab** (`/operator/payments` / `GET /api/operator/payments`) lists received payments from `paid` + `partial` invoices with search, XLSX/CSV export, and print
+- **Date formatting** standardized to `dd/mm/yyyy` via `frontend/src/utils/dateFormat.js`
+- **Dashboard `total_pending_value`** counts only `"pending"` status invoices (not `"overdue"`)
 
 ### Payments
 - Razorpay integration; operator-assigned keys enforced (no platform fallback)
@@ -44,8 +47,9 @@
   - `invoice_notification` — new invoice (before due date cron + auto-invoice)
   - `payment_reminder` — on due date
   - `payment_due_reminder` — **overdue** (days_diff < 0); separate template assigned in settings
+  - `partial_payment` — **partial payment** (`status=partial`); supports `amount_paid`, `amount_paid_raw`, `balance_due`, `balance_due_raw`
   - `payment_confirmation` — payment confirmed
-  - `announcement` — bulk announcements
+  - `announcement` — bulk or targeted announcements (`SubscriberPicker` in `Announcements.jsx`, sent via `BackgroundTasks`)
   - `custom` — generic
 - **Cron reminder logic** (`process_scheduled_reminders`):
   - `days_diff < 0` → uses `payment_due_reminder_template` setting (falls back to `reminder_template`)
@@ -88,6 +92,10 @@
 | `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
+| `frontend/src/pages/operator/Invoices.jsx` | Invoice CRUD, search, payment recording |
+| `frontend/src/pages/operator/Payments.jsx` | Received payments list + XLSX/CSV/print export |
+| `frontend/src/pages/operator/Announcements.jsx` | Announcements + `SubscriberPicker` multi-select |
+| `frontend/src/utils/dateFormat.js` | Shared `dd/mm/yyyy` date formatting helpers |
 | `frontend/src/pages/admin/WhatsAppTemplates.jsx` | Template CRUD + test dialog |
 | `frontend/src/pages/admin/WhatsAppStats.jsx` | Stats, logs, error logs |
 | `frontend/src/pages/admin/Settings.jsx` | Template assignment (incl. payment_due_reminder) |

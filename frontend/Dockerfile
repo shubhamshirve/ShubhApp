@@ -15,7 +15,8 @@ COPY package.json package-lock.json ./
 
 # Mount the npm cache so repeated builds reuse already-downloaded packages
 RUN --mount=type=cache,id=npm-cache,target=/root/.npm,sharing=locked \
-    npm ci --cache /root/.npm --prefer-offline --legacy-peer-deps
+    npm ci --cache /root/.npm --prefer-offline --legacy-peer-deps || \
+    npm install --cache /root/.npm --legacy-peer-deps
 
 COPY . .
 

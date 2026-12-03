@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.51 | **Branch:** `live` → auto-deploys to production
+**Version:** V9.52 | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -35,6 +35,8 @@ git push origin live
 ### Billing & Invoicing
 - Multi-plan subscribers — up to 5 plans per subscriber
 - Multi-line invoices with operator branding and public payment links
+- Payments tab (`/operator/payments`) with search, XLSX/CSV export, and printable report
+- Consistent `dd/mm/yyyy` date formatting across admin and operator dashboards
 - Bulk upload: subscribers (multi-plan CSV), plans, invoices
 - Auto invoice generation via scheduled cron (blocked if wallet < ₹50)
 - Cancelled invoice tracking in operator dashboard
@@ -47,8 +49,9 @@ git push origin live
 
 ### WhatsApp
 - WhatsApp Cloud API integration (Meta Business)
-- Template categories: Invoice Notification, Payment Reminder, **Payment Due Reminders** (overdue), Payment Confirmation, Announcement, Custom
-- Overdue invoices use a dedicated `payment_due_reminder` template (separate from on-due-date reminders)
+- Template categories: Invoice Notification, Payment Reminder, **Payment Due Reminders** (overdue), **Partial Payment** (`partial_payment`), Payment Confirmation, Announcement, Custom
+- Overdue invoices use a dedicated `payment_due_reminder` template (separate from on-due-date reminders); partial payments trigger `partial_payment` notifications
+- Announcement **SubscriberPicker** for targeted multi-select or send-to-all delivery
 - Template assignment per category in admin settings
 - **Template testing:** Send test messages to any phone number directly from the template list
 - **WA Stats page:** Message logs, delivery stats, 7-day chart, error logs

@@ -1,5 +1,35 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.51
+# Current Version: V9.52
+
+## 2026-12-03
+
+### V9.52 — Merge 9.48–9.50 Features & Fixes into Live (V9.51)
+
+Merged the diverged `9.48`, `9.49`, and `9.50` GitHub feature/bugfix branches into `live` (V9.51), preserving `docker-compose.prod.yml` (`127.0.0.1:27017:27017`).
+
+#### 1. Partial Payment WhatsApp Template & Announcement Subscriber Picker (from `9.50`)
+- **WhatsApp Template Type `partial_payment`**: Added `partial_payment` category, preset template, and variables (`amount_paid`, `amount_paid_raw`, `balance_due`, `balance_due_raw`) in `backend/services/whatsapp_service.py`, `frontend/src/pages/admin/WhatsAppTemplates.jsx`, and `frontend/src/pages/admin/Settings.jsx`.
+- **Backend Trigger**: `update_invoice_status` (`backend/routers/operator.py`) sends a `partial_payment` WhatsApp notification and logs to `whatsapp_message_logs` when an invoice is marked `partial`.
+- **Announcement Subscriber Picker**: Added `SubscriberPicker` multi-select component with debounced search and select-all/clear-all in `frontend/src/pages/operator/Announcements.jsx`.
+
+#### 2. Payments Tab, Date Formatting & Invoice Fixes (from `9.49`)
+- **Payments Tab (`/operator/payments`)**: Added `frontend/src/pages/operator/Payments.jsx`, sidebar navigation in `Layout.jsx`/`App.js`, and `GET /api/operator/payments` in `backend/routers/operator.py` with search, XLSX/CSV export (`xlsx`), and print support.
+- **Date Format (`dd/mm/yyyy`)**: Added `frontend/src/utils/dateFormat.js` (`formatDate`, `formatDateTime`, `formatDateShort`) and applied across admin and operator pages.
+- **Invoice Edit & Legacy Parsing Fixes**: Fixed stale subscriber selection in `SearchableSubscriberSelect` (`Invoices.jsx`) and hardened `_parse_invoice_document()` (`backend/routers/operator.py`) for legacy invoices missing amount fields.
+
+#### 3. Bug Fixes (from `9.48`)
+- **Dashboard Pending Value**: `total_pending_value` now counts only `"pending"` invoices (excluding `"overdue"`).
+- **Cron Non-Deleted Operators Filter**: `check_overdue_invoices` in `backend/services/cron_service.py` filters out deleted operators.
+- **Announcement Template Variables**: Added `ANNOUNCEMENT_TYPE_TEMPLATES` & `ANNOUNCEMENT_VARIABLE_OPTIONS` in `WhatsAppTemplates.jsx`.
+- **Impersonated Audit Logs**: `GET /api/operator/audit-logs` now permits admin users impersonating an operator.
+- **Background Announcement Notifications**: Extracted `_send_announcement_notifications()` into FastAPI `BackgroundTasks`.
+
+#### 4. CI/CD Docker Build Compatibility
+- Updated `frontend/Dockerfile` (`npm ci ... || npm install ...`) so Docker builds succeed cleanly when `package.json` adds `xlsx` ahead of `package-lock.json`.
+
+---
+
+
 
 ## 2026-09-29
 
@@ -375,7 +405,7 @@ Surfaces real WhatsApp delivery state in the Admin → WhatsApp Stats → Messag
 
 #### Meta dashboard configuration (manual, one-time)
 1. Meta App Dashboard → WhatsApp → Configuration → Webhooks.
-2. Set Callback URL: `<REACT_APP_BACKEND_URL>/api/webhooks/whatsapp` (e.g. `https://ebill-staging-fix.preview.emergentagent.com/api/webhooks/whatsapp`).
+2. Set Callback URL: `<REACT_APP_BACKEND_URL>/api/webhooks/whatsapp` (e.g. `https://pending-invoice-calc.preview.emergentagent.com/api/webhooks/whatsapp`).
 3. Set Verify Token: arbitrary string — paste the same value in Admin → Settings → Platform WhatsApp Config → Webhook Verify Token, save.
 4. Subscribe to the **messages** field on the WhatsApp Business Account.
 

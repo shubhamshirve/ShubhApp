@@ -1,5 +1,5 @@
 """Operator router: profile, plans, subscribers, invoices, staff, reports, subscription, checkout, etc."""
-from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request
+from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request, BackgroundTasks
 from fastapi.responses import Response
 from datetime import datetime, timezone, timedelta, date as date_type
 from typing import List, Optional
@@ -382,8 +382,160 @@ async def update_theme_settings(theme: str, current_user: dict = Depends(require
 
 # ─── Announcements ─────────────────────────────────────────────────────────
 
+async def _send_announcement_notifications(
+    announcement_id: str,
+    operator_id: str,
+    title: str,
+    message: str,
+    send_whatsapp: bool,
+    send_email: bool,
+    subscribers: list,
+):
+    """Background task: send WhatsApp and email notifications for an announcement."""
+    import asyncio
+    whatsapp_count = 0
+    email_count = 0
+
+    try:
+        # Get WhatsApp template settings for announcements
+        wa_config = await _get_platform_whatsapp_config()
+        template_settings = await _get_whatsapp_template_settings()
+        announcement_template = template_settings.get("announcement_template", "") if template_settings else ""
+        use_template = bool(wa_config and announcement_template)
+
+        # Send WhatsApp notifications if enabled
+        if send_whatsapp:
+            if use_template:
+                from services.whatsapp_service import WhatsAppService, resolve_template_variables
+
+                tmpl_doc = await db.whatsapp_templates.find_one(
+                    {"template_name": announcement_template, "deleted_at": None}, {"_id": 0}
+                )
+
+                if tmpl_doc:
+                    wa_service = WhatsAppService(wa_config["phone_number_id"], wa_config["access_token"])
+                    body_vars = tmpl_doc.get("body_variables", [])
+                    hdr_type = tmpl_doc.get("header_type", "none")
+                    hdr_params = None
+
+                    if hdr_type == "image":
+                        fixed_url = tmpl_doc.get("header_image_url", "")
+                        if fixed_url:
+                            hdr_params = [fixed_url]
+
+                    operator = await db.operators.find_one({"id": operator_id, "deleted_at": None}, {"_id": 0})
+
+                    for sub in subscribers:
+                        if sub.get("whatsapp_number"):
+                            try:
+                                announcement_data = {
+                                    "title": title,
+                                    "message": message,
+                                    "operator_id": operator_id,
+                                    "_operator": operator
+                                }
+                                res = await resolve_template_variables(db, body_vars, announcement_data, sub)
+                                variables = res["body"]
+
+                                result = await wa_service.send_template_message(
+                                    recipient_phone=sub["whatsapp_number"],
+                                    template_name=announcement_template,
+                                    language_code=tmpl_doc.get("language_code", "en"),
+                                    variables=variables,
+                                    header_params=hdr_params,
+                                    header_type=hdr_type,
+                                )
+
+                                if result:
+                                    whatsapp_count += 1
+                                    logger.info(f"Sent announcement via template to {sub['whatsapp_number']}")
+                                    try:
+                                        from services.whatsapp_service import log_whatsapp_message
+                                        _msg_id = (result.get("messages") or [{}])[0].get("id", "")
+                                        _wa_id = (result.get("contacts") or [{}])[0].get("wa_id", "")
+                                        await log_whatsapp_message(
+                                            db,
+                                            operator_id=operator_id,
+                                            template_name=announcement_template,
+                                            template_category="announcement",
+                                            recipient_phone=sub["whatsapp_number"],
+                                            status="sent",
+                                            message_id=_msg_id,
+                                            wa_id=_wa_id,
+                                            trigger="manual_announcement",
+                                        )
+                                    except Exception as _log_err:
+                                        logger.warning(f"Announcement WA log failed: {_log_err}")
+                            except Exception as e:
+                                logger.error(f"Failed to send announcement template to {sub['whatsapp_number']}: {e}")
+                else:
+                    logger.warning(f"Announcement template '{announcement_template}' not found, falling back to queue")
+                    use_template = False
+
+            # Fallback: Queue plain text messages
+            if not use_template:
+                now_iso = datetime.now(timezone.utc).isoformat()
+                for sub in subscribers:
+                    if sub.get("whatsapp_number"):
+                        notification = {
+                            "id": generate_id(), "operator_id": operator_id,
+                            "subscriber_id": sub["id"], "notification_type": "announcement",
+                            "whatsapp_number": sub["whatsapp_number"],
+                            "message": f"*{title}*\n\n{message}",
+                            "status": "pending", "created_at": now_iso
+                        }
+                        await db.notification_queue.insert_one(notification)
+                        whatsapp_count += 1
+
+        # Send emails if enabled
+        if send_email:
+            try:
+                settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0})
+                resend_api_key = (settings or {}).get("resend_api_key", "")
+                resend_from_email = (settings or {}).get("resend_from_email", "")
+
+                if resend_api_key and resend_from_email:
+                    from services.email_service import ResendEmailService
+                    email_service = ResendEmailService(resend_api_key, resend_from_email)
+
+                    for sub in subscribers:
+                        if sub.get("email"):
+                            try:
+                                html_content = f"""
+                                <h2>{title}</h2>
+                                <p>{message}</p>
+                                <hr>
+                                <p style="font-size: 12px; color: #666;">
+                                    This is an announcement from your operator.
+                                    If you no longer wish to receive these emails, please contact your operator.
+                                </p>
+                                """
+                                await email_service.send_email(
+                                    to_email=sub["email"],
+                                    subject=f"Announcement: {title}",
+                                    html=html_content,
+                                    text=f"{title}\n\n{message}"
+                                )
+                                email_count += 1
+                            except Exception as e:
+                                logger.warning(f"Failed to send email to {sub['email']}: {e}")
+            except Exception as e:
+                logger.warning(f"Email service unavailable for announcements: {e}")
+
+        logger.info(
+            f"Announcement {announcement_id} notifications done: "
+            f"whatsapp={whatsapp_count}, email={email_count}"
+        )
+    except Exception as exc:
+        logger.error(f"Announcement background task failed for {announcement_id}: {exc}")
+
+
 @router.post("/announcements")
-async def create_announcement(data: AnnouncementCreate, current_user: dict = Depends(require_operator)):
+async def create_announcement(
+    data: AnnouncementCreate,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_operator),
+):
     if await check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
 
@@ -421,147 +573,23 @@ async def create_announcement(data: AnnouncementCreate, current_user: dict = Dep
     await db.announcements.insert_one(announcement)
     announcement.pop("_id", None)
 
-    whatsapp_count = 0
-    email_count = 0
-    
-    # Get WhatsApp template settings for announcements
-    wa_config = await _get_platform_whatsapp_config()
-    template_settings = await _get_whatsapp_template_settings()
-    announcement_template = template_settings.get("announcement_template", "") if template_settings else ""
-    use_template = bool(wa_config and announcement_template)
-    
-    # Send WhatsApp notifications if enabled
-    if data.send_whatsapp:
-        if use_template:
-            # Use WhatsApp template for announcements
-            from services.whatsapp_service import WhatsAppService, resolve_template_variables
-            
-            # Get template details
-            tmpl_doc = await db.whatsapp_templates.find_one(
-                {"template_name": announcement_template, "deleted_at": None}, {"_id": 0}
-            )
-            
-            if tmpl_doc:
-                wa_service = WhatsAppService(wa_config["phone_number_id"], wa_config["access_token"])
-                body_vars = tmpl_doc.get("body_variables", [])
-                hdr_type = tmpl_doc.get("header_type", "none")
-                hdr_params = None
-                
-                # Handle image header
-                if hdr_type == "image":
-                    fixed_url = tmpl_doc.get("header_image_url", "")
-                    if fixed_url:
-                        hdr_params = [fixed_url]
-                
-                # Send to each subscriber using template
-                operator = await db.operators.find_one({"id": current_user["operator_id"], "deleted_at": None}, {"_id": 0})
-                
-                for sub in subscribers:
-                    if sub.get("whatsapp_number"):
-                        try:
-                            # Create announcement dict for variable resolution
-                            announcement_data = {
-                                "title": data.title,
-                                "message": data.message,
-                                "operator_id": current_user["operator_id"],
-                                "_operator": operator  # Inject operator for operator_* variables
-                            }
-                            
-                            # Resolve template variables
-                            res = await resolve_template_variables(db, body_vars, announcement_data, sub)
-                            variables = res["body"]
-                            
-                            # Send template message
-                            result = await wa_service.send_template_message(
-                                recipient_phone=sub["whatsapp_number"],
-                                template_name=announcement_template,
-                                language_code=tmpl_doc.get("language_code", "en"),
-                                variables=variables,
-                                header_params=hdr_params,
-                                header_type=hdr_type,
-                            )
-                            
-                            if result:
-                                whatsapp_count += 1
-                                logger.info(f"Sent announcement via template to {sub['whatsapp_number']}")
-                                # Log every sent announcement message
-                                try:
-                                    from services.whatsapp_service import log_whatsapp_message
-                                    _msg_id = (result.get("messages") or [{}])[0].get("id", "")
-                                    _wa_id = (result.get("contacts") or [{}])[0].get("wa_id", "")
-                                    await log_whatsapp_message(
-                                        db,
-                                        operator_id=current_user["operator_id"],
-                                        template_name=announcement_template,
-                                        template_category="announcement",
-                                        recipient_phone=sub["whatsapp_number"],
-                                        status="sent",
-                                        message_id=_msg_id,
-                                        wa_id=_wa_id,
-                                        trigger="manual_announcement",
-                                    )
-                                except Exception as _log_err:
-                                    logger.warning(f"Announcement WA log failed: {_log_err}")
-                        except Exception as e:
-                            logger.error(f"Failed to send announcement template to {sub['whatsapp_number']}: {e}")
-            else:
-                logger.warning(f"Announcement template '{announcement_template}' not found, falling back to queue")
-                use_template = False
-        
-        # Fallback: Queue plain text messages (original behavior)
-        if not use_template:
-            for sub in subscribers:
-                if sub.get("whatsapp_number"):
-                    notification = {
-                        "id": generate_id(), "operator_id": current_user["operator_id"],
-                        "subscriber_id": sub["id"], "notification_type": "announcement",
-                        "whatsapp_number": sub["whatsapp_number"],
-                        "message": f"*{data.title}*\n\n{data.message}",
-                        "status": "pending", "created_at": now.isoformat()
-                    }
-                    await db.notification_queue.insert_one(notification)
-                    whatsapp_count += 1
-    
-    # Send emails if enabled
-    if data.send_email:
-        try:
-            settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0})
-            resend_api_key = (settings or {}).get("resend_api_key", "")
-            resend_from_email = (settings or {}).get("resend_from_email", "")
-            
-            if resend_api_key and resend_from_email:
-                from services.email_service import ResendEmailService
-                email_service = ResendEmailService(resend_api_key, resend_from_email)
-                
-                for sub in subscribers:
-                    if sub.get("email"):
-                        try:
-                            html_content = f"""
-                            <h2>{data.title}</h2>
-                            <p>{data.message}</p>
-                            <hr>
-                            <p style="font-size: 12px; color: #666;">
-                                This is an announcement from your operator. 
-                                If you no longer wish to receive these emails, please contact your operator.
-                            </p>
-                            """
-                            await email_service.send_email(
-                                to_email=sub["email"],
-                                subject=f"Announcement: {data.title}",
-                                html=html_content,
-                                text=f"{data.title}\n\n{data.message}"
-                            )
-                            email_count += 1
-                        except Exception as e:
-                            logger.warning(f"Failed to send email to {sub['email']}: {e}")
-        except Exception as e:
-            logger.warning(f"Email service unavailable for announcements: {e}")
+    # Schedule notifications as a background task so response is immediate
+    background_tasks.add_task(
+        _send_announcement_notifications,
+        announcement_id=announcement["id"],
+        operator_id=current_user["operator_id"],
+        title=data.title,
+        message=data.message,
+        send_whatsapp=data.send_whatsapp,
+        send_email=data.send_email,
+        subscribers=subscribers,
+    )
 
     return {
-        "message": "Announcement created", 
-        "recipients": len(subscribers), 
-        "whatsapp_sent": whatsapp_count,
-        "email_sent": email_count,
+        "message": "Announcement created and notifications are being sent in the background.",
+        "recipients": len(subscribers),
+        "whatsapp_queued": data.send_whatsapp,
+        "email_queued": data.send_email,
     }
 
 
@@ -1206,7 +1234,7 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
     total_value_received_this_month = round(sum(inv.get("final_amount", 0) for inv in month_received_docs), 2)
     total_pending_value = round(
         sum(inv.get("final_amount", 0) for inv in await db.invoices.find(
-            {"operator_id": operator_id, "deleted_at": None, "status": {"$in": ["pending", "overdue"]}},
+            {"operator_id": operator_id, "deleted_at": None, "status": "pending"},
             {"_id": 0, "final_amount": 1}
         ).to_list(5000)),
         2,
@@ -2020,15 +2048,38 @@ async def bulk_upload_invoices(
 
 def _parse_invoice_document(inv: dict) -> InvoiceResponse:
     inv_data = {**inv}
-    inv_data["due_date"] = datetime.fromisoformat(inv["due_date"])
+    # ── Required numeric fields: default to 0 if missing (legacy data) ──────
+    for field in ("base_amount", "discount", "tax_amount", "final_amount", "amount_paid"):
+        if field not in inv_data or inv_data[field] is None:
+            inv_data[field] = 0.0
+    # Handle missing due_date field (legacy invoices)
+    if inv.get("due_date"):
+        inv_data["due_date"] = datetime.fromisoformat(inv["due_date"])
+    else:
+        # Default to 5 days after invoice creation
+        created_at = datetime.fromisoformat(inv.get("created_at", datetime.now(timezone.utc).isoformat()))
+        inv_data["due_date"] = created_at + timedelta(days=5)
     if inv.get("paid_at"):
         inv_data["paid_at"] = datetime.fromisoformat(inv["paid_at"])
     if inv.get("cancelled_at"):
         inv_data["cancelled_at"] = datetime.fromisoformat(inv["cancelled_at"])
+    # Handle line_items with missing service dates (legacy invoices)
     if "line_items" in inv_data:
         for item in inv_data["line_items"]:
-            item["service_start_date"] = datetime.fromisoformat(item["service_start_date"])
-            item["service_end_date"] = datetime.fromisoformat(item["service_end_date"])
+            if item.get("service_start_date"):
+                item["service_start_date"] = datetime.fromisoformat(item["service_start_date"])
+            else:
+                # Default to invoice creation date
+                item["service_start_date"] = datetime.fromisoformat(inv.get("created_at", datetime.now(timezone.utc).isoformat()))
+            if item.get("service_end_date"):
+                item["service_end_date"] = datetime.fromisoformat(item["service_end_date"])
+            else:
+                # Default to 30 days after start date
+                item["service_end_date"] = item["service_start_date"] + timedelta(days=30)
+            # Default missing numeric line-item fields
+            for f in ("base_amount", "discount", "tax_amount", "final_amount"):
+                if f not in item or item[f] is None:
+                    item[f] = 0.0
     return InvoiceResponse(**inv_data)
 
 
@@ -2201,6 +2252,96 @@ async def get_invoices(
         parsed_invoices.append(_parse_invoice_document(inv))
     
     return parsed_invoices
+
+
+@router.get("/payments")
+async def get_received_payments(
+    search: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 200,
+    current_user: dict = Depends(require_operator)
+):
+    """Return all paid/partial invoices as a payments list, with optional search."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator payments")
+    operator_id = current_user["operator_id"]
+    query = {
+        "operator_id": operator_id,
+        "deleted_at": None,
+        "status": {"$in": ["paid", "partial"]},
+    }
+    invoices = await db.invoices.find(query, {"_id": 0}).sort("paid_at", -1).to_list(5000)
+
+    # Build payment records
+    payments = []
+    for inv in invoices:
+        # For fully paid invoices
+        if inv.get("status") == "paid" and inv.get("paid_at"):
+            payments.append({
+                "id": inv["id"],
+                "invoice_number": inv.get("invoice_number", ""),
+                "subscriber_id": inv.get("subscriber_id", ""),
+                "subscriber_name": inv.get("subscriber_name", ""),
+                "amount": inv.get("final_amount", 0),
+                "amount_paid": inv.get("final_amount", 0),
+                "payment_mode": inv.get("payment_mode", ""),
+                "payment_id": inv.get("payment_id", ""),
+                "paid_at": inv.get("paid_at", ""),
+                "created_at": inv.get("created_at", ""),
+                "status": "paid",
+                "line_items": inv.get("line_items", []),
+            })
+        # For partial payments — include each partial payment entry
+        elif inv.get("status") == "partial":
+            for rec in (inv.get("payments_received") or []):
+                payments.append({
+                    "id": f"{inv['id']}_partial_{rec.get('date','')}",
+                    "invoice_number": inv.get("invoice_number", ""),
+                    "subscriber_id": inv.get("subscriber_id", ""),
+                    "subscriber_name": inv.get("subscriber_name", ""),
+                    "amount": inv.get("final_amount", 0),
+                    "amount_paid": rec.get("amount", 0),
+                    "payment_mode": rec.get("mode", ""),
+                    "payment_id": "",
+                    "paid_at": rec.get("date", ""),
+                    "created_at": inv.get("created_at", ""),
+                    "status": "partial",
+                    "line_items": inv.get("line_items", []),
+                })
+            # Also include the most recent paid_at if no individual records
+            if not inv.get("payments_received") and inv.get("paid_at"):
+                payments.append({
+                    "id": inv["id"],
+                    "invoice_number": inv.get("invoice_number", ""),
+                    "subscriber_id": inv.get("subscriber_id", ""),
+                    "subscriber_name": inv.get("subscriber_name", ""),
+                    "amount": inv.get("final_amount", 0),
+                    "amount_paid": inv.get("amount_paid", 0),
+                    "payment_mode": inv.get("payment_mode", ""),
+                    "payment_id": inv.get("payment_id", ""),
+                    "paid_at": inv.get("paid_at", ""),
+                    "created_at": inv.get("created_at", ""),
+                    "status": "partial",
+                    "line_items": inv.get("line_items", []),
+                })
+
+    # Sort by paid_at descending
+    payments.sort(key=lambda x: x.get("paid_at") or x.get("created_at") or "", reverse=True)
+
+    # Apply search filter
+    if search:
+        q = search.lower()
+        payments = [
+            p for p in payments
+            if q in (p.get("subscriber_name") or "").lower()
+            or q in (p.get("invoice_number") or "").lower()
+            or q in (p.get("payment_mode") or "").lower()
+            or q in (p.get("payment_id") or "").lower()
+        ]
+
+    total = len(payments)
+    payments = payments[skip: skip + limit]
+    return {"total": total, "payments": payments}
 
 
 @router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
@@ -2450,6 +2591,68 @@ async def update_invoice_status(
                     )
         except Exception as wa_err:
             logger.warning(f"WhatsApp payment confirmation failed for invoice {invoice_id}: {wa_err}")
+
+    # ── Partial payment WhatsApp notification ──────────────────────────────────
+    elif status == "partial":
+        try:
+            from services.whatsapp_service import get_whatsapp_service_async, build_wa_send_params, log_whatsapp_message
+            from services.invoice_view_service import build_public_invoice_url_from_env
+            wa_service = await get_whatsapp_service_async()
+            if wa_service:
+                subscriber = await db.subscribers.find_one(
+                    {"id": invoice["subscriber_id"], "deleted_at": None}, {"_id": 0}
+                )
+                if subscriber and subscriber.get("whatsapp_number"):
+                    template_settings = await db.global_settings.find_one(
+                        {"type": "whatsapp_template_settings"}, {"_id": 0}
+                    ) or {}
+                    partial_tpl = template_settings.get("partial_payment_template") or "partial_payment"
+                    tmpl_doc = await db.whatsapp_templates.find_one(
+                        {"template_name": partial_tpl, "deleted_at": None}, {"_id": 0}
+                    )
+                    if tmpl_doc:
+                        # Inject partial payment fields into the invoice dict for variable resolution
+                        invoice_with_payment = {
+                            **invoice,
+                            "amount_paid": updates.get("amount_paid", 0),
+                        }
+                        inv_public_url = await build_public_invoice_url_from_env(invoice)
+                        params = await build_wa_send_params(
+                            db, tmpl_doc, invoice_with_payment, subscriber, invoice_public_url=inv_public_url
+                        )
+
+                        wa_result = None
+                        if params["body_vars"]:
+                            wa_result = await wa_service.send_template_message(
+                                recipient_phone=subscriber["whatsapp_number"],
+                                template_name=partial_tpl,
+                                language_code=params["language_code"],
+                                variables=params["variables"],
+                                header_params=params["header_params"],
+                                header_type=params["header_type"],
+                                button_params=params["btn_params"],
+                            )
+
+                        if wa_result:
+                            wa_msg_id = (wa_result.get("messages") or [{}])[0].get("id", "")
+                            wa_wa_id = (wa_result.get("contacts") or [{}])[0].get("wa_id", "")
+                            await log_whatsapp_message(
+                                db,
+                                operator_id=operator_id,
+                                template_name=partial_tpl,
+                                template_category="partial_payment",
+                                recipient_phone=subscriber["whatsapp_number"],
+                                status="sent",
+                                message_id=wa_msg_id,
+                                wa_id=wa_wa_id,
+                                invoice_id=invoice["id"],
+                                invoice_number=invoice["invoice_number"],
+                                trigger="partial_payment",
+                                subscriber_id=subscriber["id"],
+                                subscriber_name=subscriber.get("name"),
+                            )
+        except Exception as wa_err:
+            logger.warning(f"WhatsApp partial payment notification failed for invoice {invoice_id}: {wa_err}")
 
     return {"message": f"Invoice marked as {status}"}
 
@@ -2838,7 +3041,7 @@ async def get_report_invoices(
 async def get_operator_audit_logs(
     skip: int = 0, limit: int = 50, current_user: dict = Depends(require_operator)
 ):
-    if current_user["role"] == "admin":
+    if current_user["role"] == "admin" and not current_user.get("impersonated_by"):
         raise HTTPException(status_code=400, detail="Use admin audit logs endpoint")
     if not await _has_addon(current_user["operator_id"], "audit_log"):
         raise HTTPException(status_code=403, detail="Audit Logs add-on is not enabled for your plan.")
