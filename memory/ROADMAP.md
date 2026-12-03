@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.55)
+## Completed (as of V9.56)
+
+- [x] VPS reboot auto-start & latest Docker image loader (`vps-restart.sh` with `systemd`/`@reboot` installer)
 
 - [x] Unified 15-per-page pagination across all admin and operator lists & grids (`ListControls.jsx` + backend defaults)
 - [x] Amount column sorting across all financial/amount lists (client-side & server-side)

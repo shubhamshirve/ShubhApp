@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.55
+**Latest Version:** V9.56
 **Latest Stable Update:** V9.55
 
 ---
@@ -10,9 +10,10 @@
 ## Current State
 
 ### Infrastructure
-- Production server: `/root/ShubhApp` on VPS
+- Production server: `/root/ebill` (migrated from `/root/ShubhApp`) on VPS
 - Docker Compose: `docker-compose.prod.yml` (backend, frontend, mongodb, caddy, init-env)
 - CI/CD: GitHub Actions on push to `live` → builds images → Docker Hub → SSH deploy
+- Reboot Auto-Start: `vps-restart.sh` (`sudo bash vps-restart.sh --install` installs `ebill-autostart.service` / `@reboot` fallback; `sudo ./vps-restart.sh` pulls latest images and starts/recreates containers manually)
 - WhatsApp WebJS service: **fully removed** (decommissioned in V8.6, source deleted)
 
 ### Auth & Sessions
@@ -109,6 +110,7 @@
 | `frontend/src/pages/admin/WhatsAppTemplates.jsx` | Template CRUD + test dialog |
 | `frontend/src/pages/admin/WhatsAppStats.jsx` | Stats, logs, error logs |
 | `frontend/src/pages/admin/Settings.jsx` | Template assignment (incl. payment_due_reminder) |
+| `vps-restart.sh` | VPS reboot auto-start & latest Docker image loader (`--install`, `--status`, manual start) |
 
 ---
 

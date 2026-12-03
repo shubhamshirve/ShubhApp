@@ -1,6 +1,18 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.55
+# Current Version: V9.56
 # Latest Stable Update: V9.55
+
+## 2026-12-04
+
+### V9.56 — VPS Reboot Auto-Start & Latest Image Loader Script
+
+- **Auto-Start & Image Updater (`vps-restart.sh`)**: Added bash script at repo root to automatically start the eBill stack on server boot/restart and ensure the latest pre-built Docker images are loaded and running:
+  - Waits for Docker daemon readiness (`docker info`, starting `docker` service if needed) and registry DNS/network connectivity before pulling.
+  - Auto-detects the deployment directory (`SCRIPT_DIR`, `/root/ebill`, `/root/ShubhApp`, `/opt/ebill`), Compose file (`docker-compose.prod.yml` preferred, fallback to `docker-compose.ghcr.yml`), and env file (`.env.production` preferred, fallback to `.env`), with `--dir`, `--compose`, and `--env-file` overrides.
+  - Pulls latest images (`docker compose pull`, falling back cleanly to cached local images if offline on cold boot unless `--require-pull` is set), runs `up -d --remove-orphans` to recreate containers cleanly, waits for the `backend` health check (up to 90s), prunes dangling images, and logs output to `/var/log/ebill-restart.log`.
+  - Built-in boot registration via `sudo bash vps-restart.sh --install` (creates & enables `/etc/systemd/system/ebill-autostart.service` ordered after `network-online.target` and `docker.service`, with `@reboot` cron fallback if `systemd` is unavailable) plus `--uninstall`, `--status`, and `--no-pull` flags.
+
+---
 
 ## 2026-12-04
 

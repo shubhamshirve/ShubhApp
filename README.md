@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.55 (Stable) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.56 (Latest Stable: V9.55) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -75,6 +75,7 @@ git push origin live
 - Installable PWA (manifest + service worker)
 - Admin-configurable scheduled jobs (IST timezone)
 - DB-backed env settings (`env_service.py`)
+- Server reboot auto-start & latest image updater (`vps-restart.sh`)
 
 ## Scheduled Jobs (IST)
 
@@ -104,6 +105,12 @@ docker-compose up -d --build
 # REACT_APP_BACKEND_URL, CORS_ORIGINS, BACKUP_PASSWORD
 
 docker-compose -f docker-compose.prod.yml --env-file .env.production up -d
+
+# Enable automatic start + latest image pull on server reboot (one-time setup):
+sudo bash vps-restart.sh --install
+
+# Manually pull latest images and start/restart the app:
+sudo bash vps-restart.sh
 ```
 
 > **MongoDB Auth Note:** Credentials in `.env.production` must match what MongoDB was
@@ -120,6 +127,7 @@ memory/                   Project docs (changelog, roadmap, PRD, agent-handoff)
 Caddyfile                 Reverse proxy config
 docker-compose.yml        Local dev
 docker-compose.prod.yml   Production
+vps-restart.sh            VPS reboot auto-start & latest image loader
 ```
 
 ## Key Business Rules

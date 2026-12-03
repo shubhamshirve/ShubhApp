@@ -18,6 +18,7 @@
 ## Outstanding Validations
 
 ### Production Environment
+- [ ] Verify `vps-restart.sh --install` and cold-reboot auto-start + latest image pull on Linux VPS
 - [ ] Social preview / Open Graph tags render correctly on production HTTPS
 - [ ] PWA install prompt appears on production (manifest + service worker)
 - [ ] SMTP test mail delivers in live environment
