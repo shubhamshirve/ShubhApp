@@ -235,6 +235,9 @@ export default function WhatsAppStats() {
 
   // Error logs
   const [errorLogs, setErrorLogs] = useState([]);
+  const [errorLogsPage, setErrorLogsPage] = useState(1);
+  const [errorLogsTotalPages, setErrorLogsTotalPages] = useState(1);
+  const [errorLogsTotal, setErrorLogsTotal] = useState(0);
   const [errorLogsLoading, setErrorLogsLoading] = useState(false);
   const [clearingLogs, setClearingLogs] = useState(false);
   const [selectedError, setSelectedError] = useState(null);
@@ -274,7 +277,7 @@ export default function WhatsAppStats() {
   const fetchLogs = useCallback(async (page = 1) => {
     try {
       setLogsLoading(true);
-      const params = new URLSearchParams({ page, per_page: 20 });
+      const params = new URLSearchParams({ page, per_page: 15 });
       if (filterStatus && filterStatus !== "all") params.append("status", filterStatus);
       if (filterDeliveryStatus && filterDeliveryStatus !== "all") params.append("delivery_status", filterDeliveryStatus);
       if (filterCategory && filterCategory !== "all") params.append("template_category", filterCategory);
@@ -294,11 +297,14 @@ export default function WhatsAppStats() {
     }
   }, [authAxios, filterStatus, filterDeliveryStatus, filterCategory, filterSearch, filterDateFrom, filterDateTo]);
 
-  const fetchErrorLogs = useCallback(async () => {
+  const fetchErrorLogs = useCallback(async (page = 1) => {
     try {
       setErrorLogsLoading(true);
-      const res = await authAxios.get("/admin/error-logs?per_page=20&module=whatsapp");
+      const res = await authAxios.get(`/admin/error-logs?page=${page}&per_page=15&module=whatsapp`);
       setErrorLogs(res.data.logs || []);
+      setErrorLogsPage(res.data.page || page);
+      setErrorLogsTotalPages(res.data.total_pages || 1);
+      setErrorLogsTotal(res.data.total || 0);
     } catch {
       toast.error("Failed to load WhatsApp error logs");
     } finally {
@@ -309,7 +315,7 @@ export default function WhatsAppStats() {
   const fetchWebhookEvents = useCallback(async (page = 1, filter = webhookEventFilter) => {
     try {
       setWebhookEventsLoading(true);
-      const params = new URLSearchParams({ page, per_page: 20 });
+      const params = new URLSearchParams({ page, per_page: 15 });
       if (filter && filter !== "all") params.append("event_type", filter);
       const res = await authAxios.get(`/admin/webhook-events?${params.toString()}`);
       setWebhookEvents(res.data.events || []);
@@ -644,7 +650,7 @@ export default function WhatsAppStats() {
             {[
               { id: "message-logs", label: "Message Logs", count: logsTotal },
               { id: "webhook-events", label: "Webhook Events", count: webhookEventsTotal },
-              { id: "error-logs", label: "Error Logs", count: errorLogs.length },
+              { id: "error-logs", label: "Error Logs", count: errorLogsTotal },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1382,6 +1388,21 @@ export default function WhatsAppStats() {
                     ))}
                   </TableBody>
                 </Table>
+              </div>
+            )}
+            {errorLogsTotalPages > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100">
+                <p className="text-xs text-slate-500">
+                  Page {errorLogsPage} of {errorLogsTotalPages} · {errorLogsTotal.toLocaleString()} total
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" onClick={() => fetchErrorLogs(errorLogsPage - 1)} disabled={errorLogsPage <= 1} className="h-7 px-2">
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => fetchErrorLogs(errorLogsPage + 1)} disabled={errorLogsPage >= errorLogsTotalPages} className="h-7 px-2">
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
               </div>
             )}
           </CardContent>

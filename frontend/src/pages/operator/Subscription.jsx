@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -24,6 +24,14 @@ import {
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
 import { loadRazorpayScript } from "../../lib/razorpay";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 import {
   CreditCard,
   Calendar,
@@ -69,6 +77,8 @@ const OperatorSubscription = () => {
   const [walletLoading, setWalletLoading] = useState(false);
   const [topupAmount, setTopupAmount] = useState("");
   const [topupLoading, setTopupLoading] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historySort, setHistorySort] = useState(null);
 
   const fetchSubscription = useCallback(async () => {
     try {
@@ -867,12 +877,19 @@ const OperatorSubscription = () => {
                       <tr className="border-b border-slate-100 bg-slate-50">
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Type</th>
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Description</th>
-                        <th className="text-right px-4 py-3 font-medium text-slate-600">Amount</th>
+                        <SortableAmountHead
+                          asTh
+                          align="right"
+                          label="Amount"
+                          field="total_amount"
+                          sortConfig={historySort}
+                          onSort={(f) => { setHistorySort((p) => toggleSortConfig(p, f)); setHistoryPage(1); }}
+                        />
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Date</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {paymentHistory.map((p, i) => (
+                      {paginateItems(sortItemsByField(paymentHistory, historySort), historyPage, DEFAULT_PAGE_SIZE).pagedItems.map((p, i) => (
                         <tr key={p.id || p.transaction_id || i} className="border-b border-slate-50 hover:bg-slate-50 transition-colors" data-testid={`history-row-${i}`}>
                           <td className="px-4 py-3">
                             <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
@@ -905,6 +922,13 @@ const OperatorSubscription = () => {
                   </table>
                 </div>
               )}
+              <PaginationControls
+                currentPage={paginateItems(paymentHistory, historyPage, DEFAULT_PAGE_SIZE).safePage}
+                totalItems={paymentHistory.length}
+                pageSize={DEFAULT_PAGE_SIZE}
+                onPageChange={setHistoryPage}
+                itemLabel="payments"
+              />
             </CardContent>
           </Card>
         )}

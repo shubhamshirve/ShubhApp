@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../../App";
 import { Button } from "../../components/ui/button";
@@ -36,7 +36,18 @@ import {
   Receipt,
   BarChart3,
   List,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -160,6 +171,10 @@ export default function SubscriberLedgerPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [invPage, setInvPage] = useState(1);
+  const [invSort, setInvSort] = useState(null);
+  const [payPage, setPayPage] = useState(1);
+  const [paySort, setPaySort] = useState(null);
 
   const fetchLedger = useCallback(async () => {
     if (!subscriberId) return;
@@ -187,6 +202,26 @@ export default function SubscriberLedgerPage() {
   const summary  = data?.summary;
   const invoices = data?.invoices || [];
   const allPayments = data?.summary?.all_payments || [];
+
+  const sortedInvoices = useMemo(
+    () => sortItemsByField(invoices, invSort),
+    [invoices, invSort]
+  );
+  const {
+    pagedItems: pagedInvoices,
+    totalItems: totalInvoices,
+    safePage: invSafePage,
+  } = paginateItems(sortedInvoices, invPage, DEFAULT_PAGE_SIZE);
+
+  const sortedPayments = useMemo(
+    () => sortItemsByField(allPayments, paySort),
+    [allPayments, paySort]
+  );
+  const {
+    pagedItems: pagedPayments,
+    totalItems: totalPayments,
+    safePage: paySafePage,
+  } = paginateItems(sortedPayments, payPage, DEFAULT_PAGE_SIZE);
 
   // ── Render loading ──────────────────────────────────────────────────────────
   if (loading && !data) {
@@ -431,7 +466,14 @@ export default function SubscriberLedgerPage() {
                         <TableHead className="text-xs py-3">Invoice #</TableHead>
                         <TableHead className="text-xs py-3">Plan</TableHead>
                         <TableHead className="text-xs py-3">Service Period</TableHead>
-                        <TableHead className="text-xs py-3 text-right">Amount</TableHead>
+                        <SortableAmountHead
+                          align="right"
+                          label="Amount"
+                          field="final_amount"
+                          sortConfig={invSort}
+                          onSort={(f) => { setInvSort((p) => toggleSortConfig(p, f)); setInvPage(1); }}
+                          className="text-xs py-3"
+                        />
                         <TableHead className="text-xs py-3">Due Date</TableHead>
                         <TableHead className="text-xs py-3">Status</TableHead>
                         <TableHead className="text-xs py-3">Paid On</TableHead>
@@ -440,7 +482,7 @@ export default function SubscriberLedgerPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {invoices.map((inv) => {
+                      {pagedInvoices.map((inv) => {
                         const item = (inv.line_items || [])[0] || {};
                         const ModeIcon = PAYMENT_MODE_ICONS[inv.payment_mode] || CreditCard;
                         const isOverdue = inv.status === "overdue" || (
@@ -553,6 +595,13 @@ export default function SubscriberLedgerPage() {
                       })}
                     </TableBody>
                   </Table>
+                  <PaginationControls
+                    currentPage={invSafePage}
+                    totalItems={totalInvoices}
+                    pageSize={DEFAULT_PAGE_SIZE}
+                    onPageChange={setInvPage}
+                    itemLabel="invoices"
+                  />
                 </div>
               )}
             </div>
@@ -561,11 +610,31 @@ export default function SubscriberLedgerPage() {
           {/* ══ TAB: ALL PAYMENTS ══════════════════════════════════════════════ */}
           {activeTab === "payments" && (
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-slate-700">All Payments</h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Chronological record of every payment received — {allPayments.length} entry{allPayments.length !== 1 ? "ies" : ""}
-                </p>
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-700">All Payments</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Chronological record of every payment received — {allPayments.length} entry{allPayments.length !== 1 ? "ies" : ""}
+                  </p>
+                </div>
+                {allPayments.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setPaySort((p) => toggleSortConfig(p, "amount")); setPayPage(1); }}
+                    className="h-7 px-2.5 text-xs gap-1"
+                  >
+                    Amount
+                    {paySort?.field !== "amount" ? (
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                    ) : paySort.order === "asc" ? (
+                      <ArrowUp className="w-3.5 h-3.5 text-slate-900" />
+                    ) : (
+                      <ArrowDown className="w-3.5 h-3.5 text-slate-900" />
+                    )}
+                  </Button>
+                )}
               </div>
 
               {allPayments.length === 0 ? (
@@ -575,7 +644,7 @@ export default function SubscriberLedgerPage() {
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {allPayments.map((p, i) => {
+                  {pagedPayments.map((p, i) => {
                     const ModeIcon = PAYMENT_MODE_ICONS[p.mode] || CreditCard;
                     return (
                       <div key={i} className="px-6 py-4 flex items-center gap-4 hover:bg-slate-50 transition-colors">
@@ -616,6 +685,13 @@ export default function SubscriberLedgerPage() {
                       {fmt(allPayments.reduce((s, p) => s + (p.amount || 0), 0))}
                     </span>
                   </div>
+                  <PaginationControls
+                    currentPage={paySafePage}
+                    totalItems={totalPayments}
+                    pageSize={DEFAULT_PAGE_SIZE}
+                    onPageChange={setPayPage}
+                    itemLabel="payments"
+                  />
                 </div>
               )}
             </div>

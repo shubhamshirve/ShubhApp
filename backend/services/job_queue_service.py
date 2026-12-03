@@ -427,7 +427,7 @@ class JobQueueService:
     async def _run_bulk_invoices(job: dict) -> dict:
         """Handler for bulk_upload_invoices."""
         from routers.wallet import deduct_wallet_for_invoice
-        from services.invoice_helpers import parse_bulk_invoice_date, build_invoice_payload
+        from services.invoice_helpers import parse_bulk_invoice_date, build_invoice_payload, is_due_date_passed
         from models import InvoiceCreate
 
         payload = job["payload"]
@@ -549,7 +549,7 @@ class JobQueueService:
                     "tax_amount": payload_data["tax_amount"],
                     "final_amount": payload_data["final_amount"],
                     "due_date": payload_data["due_date"],
-                    "status": "pending",
+                    "status": "overdue" if is_due_date_passed(due_date) else "pending",
                     "payment_id": None,
                     "operator_id": operator_id,
                     "created_at": now.isoformat(),

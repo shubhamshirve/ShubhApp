@@ -36,6 +36,7 @@ import {
   Settings, CreditCard, Trash2, Plus, Info,
   Database, RefreshCw, RotateCcw, HardDrive, Clock, AlertTriangle, Shield, MessageCircle, Eye, EyeOff, Download, Lock, CheckCircle2, ExternalLink
 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 const DEFAULT_SETTINGS = {
   active_payment_gateway: "razorpay",
@@ -92,6 +93,7 @@ const AdminSettings = () => {
   const navigate = useNavigate();
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [gateways, setGateways] = useState([]);
+  const [gatewayPage, setGatewayPage] = useState(1);
   const [operators, setOperators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showGatewayDialog, setShowGatewayDialog] = useState(false);
@@ -101,6 +103,7 @@ const AdminSettings = () => {
 
   // Backup state
   const [backups, setBackups] = useState([]);
+  const [backupPage, setBackupPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState(null);
   const [restorePassword, setRestorePassword] = useState("");
@@ -1152,7 +1155,7 @@ const AdminSettings = () => {
                           No payment gateways configured.
                         </TableCell>
                       </TableRow>
-                    ) : gateways.map((gw) => (
+                    ) : paginateItems(gateways, gatewayPage, DEFAULT_PAGE_SIZE).pagedItems.map((gw) => (
                       <TableRow key={gw.id}>
                         <TableCell className="font-medium capitalize">{gw.gateway_type}</TableCell>
                         <TableCell className="font-mono text-sm text-slate-700">
@@ -1179,6 +1182,13 @@ const AdminSettings = () => {
                     ))}
                   </TableBody>
                 </Table>
+                <PaginationControls
+                  currentPage={paginateItems(gateways, gatewayPage, DEFAULT_PAGE_SIZE).safePage}
+                  totalItems={gateways.length}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setGatewayPage}
+                  itemLabel="gateways"
+                />
               </CardContent>
             </Card>
           </TabsContent>
@@ -1598,7 +1608,7 @@ const AdminSettings = () => {
                           No backups yet. Click "Create Backup" to start.
                         </TableCell>
                       </TableRow>
-                    ) : backups.map((b) => (
+                    ) : paginateItems(backups, backupPage, DEFAULT_PAGE_SIZE).pagedItems.map((b) => (
                       <TableRow key={b.id}>
                         <TableCell className="text-sm">{formatDate(b.created_at)}</TableCell>
                         <TableCell className="font-mono text-xs text-slate-600">{b.filename}</TableCell>
@@ -1635,6 +1645,13 @@ const AdminSettings = () => {
                     ))}
                   </TableBody>
                 </Table>
+                <PaginationControls
+                  currentPage={paginateItems(backups, backupPage, DEFAULT_PAGE_SIZE).safePage}
+                  totalItems={backups.length}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setBackupPage}
+                  itemLabel="backups"
+                />
               </CardContent>
             </Card>
           </TabsContent>

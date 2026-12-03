@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "../App";
 import {
   Sheet,
@@ -38,6 +38,14 @@ import {
   Smartphone,
   Building2,
 } from "lucide-react";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "./ListControls";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -139,6 +147,8 @@ export default function SubscriberLedger({ subscriberId, subscriberName, open, o
 
   const [data, setData]     = useState(null);
   const [loading, setLoading] = useState(false);
+  const [invPage, setInvPage] = useState(1);
+  const [invSort, setInvSort] = useState(null);
 
   const fetchLedger = useCallback(async () => {
     if (!subscriberId) return;
@@ -165,6 +175,16 @@ export default function SubscriberLedger({ subscriberId, subscriberName, open, o
   const sub     = data?.subscriber;
   const summary = data?.summary;
   const invoices = data?.invoices || [];
+
+  const sortedInvoices = useMemo(
+    () => sortItemsByField(invoices, invSort),
+    [invoices, invSort]
+  );
+  const {
+    pagedItems: pagedInvoices,
+    totalItems: totalInvoices,
+    safePage: invSafePage,
+  } = paginateItems(sortedInvoices, invPage, DEFAULT_PAGE_SIZE);
 
   return (
     <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -318,7 +338,14 @@ export default function SubscriberLedger({ subscriberId, subscriberName, open, o
                           <TableHead className="text-xs py-2">Invoice #</TableHead>
                           <TableHead className="text-xs py-2">Plan</TableHead>
                           <TableHead className="text-xs py-2">Service Period</TableHead>
-                          <TableHead className="text-xs py-2 text-right">Amount</TableHead>
+                          <SortableAmountHead
+                            align="right"
+                            label="Amount"
+                            field="final_amount"
+                            sortConfig={invSort}
+                            onSort={(f) => { setInvSort((p) => toggleSortConfig(p, f)); setInvPage(1); }}
+                            className="text-xs py-2"
+                          />
                           <TableHead className="text-xs py-2">Due Date</TableHead>
                           <TableHead className="text-xs py-2">Status</TableHead>
                           <TableHead className="text-xs py-2">Paid On</TableHead>
@@ -327,7 +354,7 @@ export default function SubscriberLedger({ subscriberId, subscriberName, open, o
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {invoices.map((inv) => {
+                        {pagedInvoices.map((inv) => {
                           const item = (inv.line_items || [])[0] || {};
                           const ModeIcon = PAYMENT_MODE_ICONS[inv.payment_mode] || CreditCard;
                           const isOverdue = inv.status === "overdue" || (
@@ -437,6 +464,13 @@ export default function SubscriberLedger({ subscriberId, subscriberName, open, o
                         })}
                       </TableBody>
                     </Table>
+                    <PaginationControls
+                      currentPage={invSafePage}
+                      totalItems={totalInvoices}
+                      pageSize={DEFAULT_PAGE_SIZE}
+                      onPageChange={setInvPage}
+                      itemLabel="invoices"
+                    />
                   </div>
                 )}
               </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -31,6 +31,14 @@ import {
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Package, Upload, Download, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Search } from "lucide-react";
 import { Checkbox } from "../../components/ui/checkbox";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 
 const VALIDITY_OPTIONS = [
   { value: "monthly",    label: "Monthly" },
@@ -53,6 +61,8 @@ const OperatorPlans = () => {
   const [plans, setPlans] = useState([]);
   const [filteredPlans, setFilteredPlans] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortConfig, setSortConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
@@ -111,7 +121,18 @@ const OperatorPlans = () => {
       );
       setFilteredPlans(filtered);
     }
+    setCurrentPage(1);
   }, [searchQuery, plans]);
+
+  const sortedPlans = useMemo(
+    () => sortItemsByField(filteredPlans, sortConfig),
+    [filteredPlans, sortConfig]
+  );
+  const {
+    pagedItems: paginatedPlans,
+    totalItems: totalPlans,
+    safePage: plansSafePage,
+  } = paginateItems(sortedPlans, currentPage, DEFAULT_PAGE_SIZE);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -329,7 +350,12 @@ const OperatorPlans = () => {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Plan Name</TableHead>
-                    <TableHead>Price</TableHead>
+                    <SortableAmountHead
+                      label="Price"
+                      field="price"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
                     <TableHead>Base Validity</TableHead>
                     <TableHead>Available Tenures</TableHead>
                     <TableHead>Tax</TableHead>
@@ -338,7 +364,7 @@ const OperatorPlans = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredPlans.map((plan) => {
+                  {paginatedPlans.map((plan) => {
                     const tenures = plan.available_validities?.length ? plan.available_validities : [plan.validity];
                     return (
                     <TableRow key={plan.id} data-testid={`plan-row-${plan.id}`}>
@@ -406,6 +432,13 @@ const OperatorPlans = () => {
                   );})}
                 </TableBody>
               </Table>
+              <PaginationControls
+                currentPage={plansSafePage}
+                totalItems={totalPlans}
+                pageSize={DEFAULT_PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                itemLabel="plans"
+              />
             </CardContent>
           </Card>
         )}

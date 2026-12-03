@@ -333,7 +333,7 @@ export default function OperatorWhatsAppStats() {
   const fetchLogs = useCallback(async (page = 1) => {
     setLogsLoading(true);
     try {
-      const params = { page, per_page: 20 };
+      const params = { page, per_page: 15 };
       if (filterStatus         !== "all") params.status          = filterStatus;
       if (filterDeliveryStatus !== "all") params.delivery_status = filterDeliveryStatus;
       if (filterCategory       !== "all") params.template_category = filterCategory;

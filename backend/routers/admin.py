@@ -1195,7 +1195,7 @@ async def get_admin_dashboard(current_user: dict = Depends(require_admin)):
 @router.get("/audit-logs")
 async def get_all_audit_logs(
     skip: int = 0,
-    limit: int = 50,
+    limit: int = 15,
     search: Optional[str] = None,
     action: Optional[str] = None,
     role: Optional[str] = None,
@@ -1308,10 +1308,12 @@ async def get_saas_revenue_report(
 @router.get("/reports/saas-subscriptions")
 async def get_saas_subscriptions(
     page: int = 1,
-    limit: int = 20,
+    limit: int = 15,
     search: str = "",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    sort_by: Optional[str] = "created_at",
+    sort_order: Optional[str] = "desc",
     current_user: dict = Depends(require_admin)
 ):
     """Paginated list of SaaS subscription payments with operator info — for Admin Reports."""
@@ -1352,6 +1354,12 @@ async def get_saas_subscriptions(
             or s in p.get("plan_name", "").lower()
             or s in p.get("email", "").lower()
         ]
+
+    if sort_by in ("base_amount", "discount_amount", "gst_amount", "total_amount"):
+        reverse = (sort_order or "desc").lower() == "desc"
+        payments.sort(key=lambda p: float(p.get(sort_by) or 0), reverse=reverse)
+    elif sort_by == "created_at" and (sort_order or "desc").lower() == "asc":
+        payments.sort(key=lambda p: p.get("created_at") or "")
 
     total_count = len(payments)
     start = (page - 1) * limit
@@ -1720,7 +1728,7 @@ async def get_whatsapp_stats(current_user: dict = Depends(require_admin)):
 @router.get("/whatsapp-message-logs")
 async def get_whatsapp_message_logs(
     page: int = Query(1, ge=1),
-    per_page: int = Query(20, ge=1, le=20),
+    per_page: int = Query(15, ge=1, le=50),
     status: Optional[str] = None,
     delivery_status: Optional[str] = None,
     template: Optional[str] = None,
@@ -1791,7 +1799,7 @@ async def clear_whatsapp_message_logs(current_user: dict = Depends(require_admin
 @router.get("/webhook-events")
 async def get_webhook_events(
     page: int = Query(1, ge=1),
-    per_page: int = Query(20, ge=1, le=50),
+    per_page: int = Query(15, ge=1, le=50),
     event_type: Optional[str] = None,
     current_user: dict = Depends(require_admin),
 ):
@@ -2016,7 +2024,7 @@ async def run_webhook_self_test(request: Request, current_user: dict = Depends(r
 @router.get("/error-logs")
 async def get_error_logs(
     page: int = 1,
-    per_page: int = 50,
+    per_page: int = 15,
     error_type: str = None,
     module: str = None,
     status_code: int = None,

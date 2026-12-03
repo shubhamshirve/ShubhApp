@@ -12,6 +12,7 @@ import {
   Clock, CheckCircle, XCircle, Loader2, Search,
   AlertTriangle, Filter
 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls } from "../../components/ListControls";
 
 const PRIORITY_CONFIG = {
   low:    { label: "Low",    color: "bg-slate-100 text-slate-600" },
@@ -39,12 +40,16 @@ export default function AdminSupport() {
   const [replySending, setReplySending] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [filters, setFilters] = useState({ status: "", priority: "", search: "" });
+  const [page, setPage] = useState(1);
   const bottomRef = useRef(null);
 
-  const fetchTickets = useCallback(async () => {
+  const fetchTickets = useCallback(async (pg = page) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: 50 });
+      const params = new URLSearchParams({
+        skip: String((pg - 1) * DEFAULT_PAGE_SIZE),
+        limit: String(DEFAULT_PAGE_SIZE),
+      });
       if (filters.status) params.set("status", filters.status);
       if (filters.priority) params.set("priority", filters.priority);
       if (filters.search) params.set("search", filters.search);
@@ -57,7 +62,7 @@ export default function AdminSupport() {
       setStats(statsRes.data || {});
     } catch { toast.error("Failed to load tickets"); }
     finally { setLoading(false); }
-  }, [authAxios, filters]);
+  }, [authAxios, filters, page]);
 
   const fetchTicketDetail = useCallback(async (ticketId) => {
     try {
@@ -164,13 +169,13 @@ export default function AdminSupport() {
                 className="pl-9"
                 placeholder="Search tickets..."
                 value={filters.search}
-                onChange={(e) => setFilters(p => ({ ...p, search: e.target.value }))}
+                onChange={(e) => { setFilters(p => ({ ...p, search: e.target.value })); setPage(1); }}
                 data-testid="admin-search-tickets"
               />
             </div>
             <select
               value={filters.status}
-              onChange={(e) => setFilters(p => ({ ...p, status: e.target.value }))}
+              onChange={(e) => { setFilters(p => ({ ...p, status: e.target.value })); setPage(1); }}
               className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white"
               data-testid="admin-status-filter"
             >
@@ -182,7 +187,7 @@ export default function AdminSupport() {
             </select>
             <select
               value={filters.priority}
-              onChange={(e) => setFilters(p => ({ ...p, priority: e.target.value }))}
+              onChange={(e) => { setFilters(p => ({ ...p, priority: e.target.value })); setPage(1); }}
               className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white"
               data-testid="admin-priority-filter"
             >
@@ -242,6 +247,18 @@ export default function AdminSupport() {
                   </Card>
                 ))}
               </div>
+            )}
+            {!loading && total > DEFAULT_PAGE_SIZE && (
+              <Card>
+                <PaginationControls
+                  currentPage={page}
+                  totalItems={total}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setPage}
+                  itemLabel="tickets"
+                  className="border-t-0"
+                />
+              </Card>
             )}
           </>
         )}

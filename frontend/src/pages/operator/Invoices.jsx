@@ -49,6 +49,12 @@ import {
 } from "../../components/ui/popover";
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
+import {
+  DEFAULT_PAGE_SIZE,
+  SortableAmountHead,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 import { format } from "date-fns";
 import { formatDate, formatDateTime } from "../../utils/dateFormat";
 import { 
@@ -245,7 +251,9 @@ const OperatorInvoices = () => {
   const [viewMode, setViewMode] = useState("flat"); // "flat" | "grouped"
   const [expandedSubscribers, setExpandedSubscribers] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 20;
+  const [sortConfig, setSortConfig] = useState(null);
+  const [groupSortConfig, setGroupSortConfig] = useState({ field: "total_due", order: "desc" });
+  const PAGE_SIZE = DEFAULT_PAGE_SIZE;
   const [showDialog, setShowDialog] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState(null);
   const [savingInvoice, setSavingInvoice] = useState(false);
@@ -795,13 +803,16 @@ const OperatorInvoices = () => {
     }
   };
 
-  const filteredInvoices = invoices.filter(inv => {
-    const matchesSearch = 
-      inv.invoice_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      inv.subscriber_name?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === "all" || inv.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const filteredInvoices = useMemo(() => {
+    const filtered = invoices.filter(inv => {
+      const matchesSearch = 
+        inv.invoice_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        inv.subscriber_name?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesStatus = statusFilter === "all" || inv.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+    return sortItemsByField(filtered, sortConfig);
+  }, [invoices, searchTerm, statusFilter, sortConfig]);
 
   // Infer validity label from a line item's service window (in days)
   const getValidityLabel = (item) => {
@@ -849,12 +860,15 @@ const OperatorInvoices = () => {
         g.validity_counts[v] = (g.validity_counts[v] || 0) + 1;
       });
     }
-    // Sort by outstanding amount desc, then by name
+    // Sort by selected group amount field (default: outstanding desc), then by name
+    const sortField = groupSortConfig?.field || "total_due";
+    const dir = groupSortConfig?.order === "asc" ? 1 : -1;
     return Array.from(map.values()).sort((a, b) => {
-      if (b.total_due !== a.total_due) return b.total_due - a.total_due;
+      const diff = (a[sortField] || 0) - (b[sortField] || 0);
+      if (diff !== 0) return diff * dir;
       return a.subscriber_name.localeCompare(b.subscriber_name);
     });
-  }, [filteredInvoices]);
+  }, [filteredInvoices, groupSortConfig]);
 
   const toggleSubscriberExpanded = (key) => {
     setExpandedSubscribers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -951,7 +965,7 @@ const OperatorInvoices = () => {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {invoice.status === "pending" && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
+            {(invoice.status === "pending" || invoice.status === "overdue") && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
               <DropdownMenuItem onClick={() => handleGeneratePaymentLink(invoice.id)}>
                 <Link2 className="w-4 h-4 mr-2 text-blue-600" />
                 Generate Payment Link
@@ -998,7 +1012,7 @@ const OperatorInvoices = () => {
                 Send Reminder
               </DropdownMenuItem>
             )}
-            {(invoice.status === "pending" || invoice.status === "partial") && (
+            {(invoice.status === "pending" || invoice.status === "partial" || invoice.status === "overdue") && (
               <DropdownMenuItem onClick={() => openPaymentConfirmDialog(invoice)}>
                 <CheckCircle className="w-4 h-4 mr-2 text-emerald-600" />
                 {invoice.status === "partial" ? "Record More Payment" : "Mark as Paid"}
@@ -1184,7 +1198,12 @@ const OperatorInvoices = () => {
                         <TableHead>Invoice #</TableHead>
                         <TableHead>Subscriber</TableHead>
                         <TableHead>Items</TableHead>
-                        <TableHead>Amount</TableHead>
+                        <SortableAmountHead
+                          label="Amount"
+                          field="final_amount"
+                          sortConfig={sortConfig}
+                          onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                        />
                         <TableHead>Invoice Date</TableHead>
                         <TableHead>Due Date</TableHead>
                         <TableHead>Status</TableHead>
@@ -1210,11 +1229,29 @@ const OperatorInvoices = () => {
             </div>
           ) : (
             <div className="space-y-3" data-testid="grouped-invoices-view">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 flex-wrap gap-2">
                 <p className="text-sm text-slate-500">
                   {groupedBySubscriber.length} {groupedBySubscriber.length === 1 ? "subscriber" : "subscribers"} · {filteredInvoices.length} invoices
                 </p>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-slate-400">Sort:</span>
+                    <button
+                      type="button"
+                      onClick={() => { setGroupSortConfig((p) => toggleSortConfig(p, "total_due")); setCurrentPage(1); }}
+                      className={`px-2 py-0.5 rounded border text-xs ${groupSortConfig.field === "total_due" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                    >
+                      Outstanding {groupSortConfig.field === "total_due" ? (groupSortConfig.order === "asc" ? "↑" : "↓") : ""}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setGroupSortConfig((p) => toggleSortConfig(p, "total_paid")); setCurrentPage(1); }}
+                      className={`px-2 py-0.5 rounded border text-xs ${groupSortConfig.field === "total_paid" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                    >
+                      Paid {groupSortConfig.field === "total_paid" ? (groupSortConfig.order === "asc" ? "↑" : "↓") : ""}
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={expandAllGroups}
@@ -1232,6 +1269,7 @@ const OperatorInvoices = () => {
                   >
                     Collapse all
                   </button>
+                  </div>
                 </div>
               </div>
 
@@ -1303,7 +1341,12 @@ const OperatorInvoices = () => {
                               <TableRow>
                                 <TableHead>Invoice #</TableHead>
                                 <TableHead>Items</TableHead>
-                                <TableHead>Amount</TableHead>
+                                <SortableAmountHead
+                                  label="Amount"
+                                  field="final_amount"
+                                  sortConfig={sortConfig}
+                                  onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                                />
                                 <TableHead>Invoice Date</TableHead>
                                 <TableHead>Due Date</TableHead>
                                 <TableHead>Status</TableHead>

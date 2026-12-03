@@ -10,6 +10,7 @@ import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import { toast } from "sonner";
 import { Package, Plus, Pencil, Trash2, RefreshCw, IndianRupee, FileText } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 export default function AdminSaaSPlans() {
   const { authAxios } = useAuth();
@@ -19,6 +20,7 @@ export default function AdminSaaSPlans() {
   const [showDialog, setShowDialog] = useState(false);
   const [editingPlan, setEditingPlan] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const emptyForm = {
     name: "",
@@ -115,6 +117,12 @@ export default function AdminSaaSPlans() {
     }
   };
 
+  const {
+    pagedItems: paginatedPlans,
+    totalItems: totalPlans,
+    safePage: plansSafePage,
+  } = paginateItems(plans, currentPage, DEFAULT_PAGE_SIZE);
+
   return (
     <AdminLayout title="SaaS Plans">
       <div className="space-y-6">
@@ -143,8 +151,9 @@ export default function AdminSaaSPlans() {
             </CardContent>
           </Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {plans.map((plan) => (
+            {paginatedPlans.map((plan) => (
               <Card key={plan.id} className="relative hover:shadow-md transition-shadow" data-testid={`plan-card-${plan.id}`}>
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
@@ -200,6 +209,15 @@ export default function AdminSaaSPlans() {
               </Card>
             ))}
           </div>
+          <PaginationControls
+            currentPage={plansSafePage}
+            totalItems={totalPlans}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="plans"
+            className="border-t-0"
+          />
+          </>
         )}
 
         {/* Create / Edit Dialog */}

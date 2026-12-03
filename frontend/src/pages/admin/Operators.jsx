@@ -49,6 +49,7 @@ import {
 } from "../../components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 import { 
   Building2, 
   MoreVertical, 
@@ -88,6 +89,7 @@ const AdminOperators = () => {
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedOperator, setSelectedOperator] = useState(null);
   const [showAssignPlan, setShowAssignPlan] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
@@ -410,6 +412,12 @@ const AdminOperators = () => {
     [operators, searchTerm]
   );
 
+  const {
+    pagedItems: paginatedOperators,
+    totalItems: totalOperators,
+    safePage: operatorsSafePage,
+  } = paginateItems(filteredOperators, currentPage, DEFAULT_PAGE_SIZE);
+
   const getStatusBadge = (status) => {
     const badges = {
       active: "badge-active",
@@ -440,7 +448,7 @@ const AdminOperators = () => {
             <Input
               placeholder="Search operators..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               className="pl-10"
               data-testid="search-operators"
             />
@@ -468,14 +476,14 @@ const AdminOperators = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredOperators.length === 0 ? (
+                {paginatedOperators.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center py-8 text-slate-500">
                       No operators found
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredOperators.map((operator) => (
+                  paginatedOperators.map((operator) => (
                     <TableRow key={operator.id} data-testid={`operator-row-${operator.id}`}>
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -591,6 +599,13 @@ const AdminOperators = () => {
                 )}
               </TableBody>
             </Table>
+            <PaginationControls
+              currentPage={operatorsSafePage}
+              totalItems={totalOperators}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="operators"
+            />
           </CardContent>
         </Card>
 

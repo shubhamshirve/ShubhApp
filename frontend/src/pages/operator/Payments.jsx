@@ -33,6 +33,11 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { formatDate, formatDateTime } from "../../utils/dateFormat";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+} from "../../components/ListControls";
 
 // Payment mode labels
 const MODE_LABELS = {
@@ -82,18 +87,25 @@ export default function OperatorPayments() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [sortConfig, setSortConfig] = useState({ field: "paid_at", order: "desc" });
   const printRef = useRef(null);
 
   // Debounce search
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 350);
+    const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 350);
     return () => clearTimeout(t);
   }, [search]);
 
   const fetchPayments = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: 500 });
+      const params = new URLSearchParams({
+        skip: String((page - 1) * DEFAULT_PAGE_SIZE),
+        limit: String(DEFAULT_PAGE_SIZE),
+        sort_by: sortConfig.field,
+        sort_order: sortConfig.order,
+      });
       if (debouncedSearch) params.set("search", debouncedSearch);
       const res = await authAxios.get(`/operator/payments?${params}`);
       setPayments(res.data.payments || []);
@@ -110,7 +122,15 @@ export default function OperatorPayments() {
     } finally {
       setLoading(false);
     }
-  }, [authAxios, debouncedSearch]);
+  }, [authAxios, debouncedSearch, page, sortConfig]);
+
+  const handleSortAmount = (field) => {
+    setSortConfig((prev) => ({
+      field,
+      order: prev.field === field && prev.order === "desc" ? "asc" : "desc",
+    }));
+    setPage(1);
+  };
 
   useEffect(() => {
     fetchPayments();
@@ -132,7 +152,7 @@ export default function OperatorPayments() {
     serverTopMode || Object.entries(modesCount).sort((a, b) => b[1] - a[1])[0]?.[0] || "—";
 
   // ── Export ─────────────────────────────────────────────────────────────────
-  const exportData = payments.map((p, i) => ({
+  const buildExportRows = (rows) => rows.map((p, i) => ({
     "#": i + 1,
     "Invoice No.": p.invoice_number || "—",
     "Subscriber": p.subscriber_name || "—",
@@ -145,25 +165,47 @@ export default function OperatorPayments() {
     "Status": p.status === "paid" ? "Paid" : "Partial",
   }));
 
-  const handleExportXLSX = () => {
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Payments");
-    XLSX.writeFile(wb, `payments_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast.success("Exported as XLSX");
+  const fetchAllForExport = async () => {
+    const params = new URLSearchParams({
+      skip: "0",
+      limit: "10000",
+      sort_by: sortConfig.field,
+      sort_order: sortConfig.order,
+    });
+    if (debouncedSearch) params.set("search", debouncedSearch);
+    const res = await authAxios.get(`/operator/payments?${params}`);
+    return res.data.payments || [];
   };
 
-  const handleExportCSV = () => {
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const csv = XLSX.utils.sheet_to_csv(ws);
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `payments_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Exported as CSV");
+  const handleExportXLSX = async () => {
+    try {
+      const all = await fetchAllForExport();
+      const ws = XLSX.utils.json_to_sheet(buildExportRows(all));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Payments");
+      XLSX.writeFile(wb, `payments_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast.success("Exported as XLSX");
+    } catch {
+      toast.error("Export failed");
+    }
+  };
+
+  const handleExportCSV = async () => {
+    try {
+      const all = await fetchAllForExport();
+      const ws = XLSX.utils.json_to_sheet(buildExportRows(all));
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `payments_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Exported as CSV");
+    } catch {
+      toast.error("Export failed");
+    }
   };
 
   const handlePrint = () => {
@@ -334,8 +376,20 @@ export default function OperatorPayments() {
                   <TableHead className="w-8 text-center">#</TableHead>
                   <TableHead>Invoice No.</TableHead>
                   <TableHead>Subscriber</TableHead>
-                  <TableHead className="text-right">Invoice Amt</TableHead>
-                  <TableHead className="text-right">Paid Amt</TableHead>
+                  <SortableAmountHead
+                    align="right"
+                    label="Invoice Amt"
+                    field="amount"
+                    sortConfig={sortConfig}
+                    onSort={handleSortAmount}
+                  />
+                  <SortableAmountHead
+                    align="right"
+                    label="Paid Amt"
+                    field="amount_paid"
+                    sortConfig={sortConfig}
+                    onSort={handleSortAmount}
+                  />
                   <TableHead>Mode</TableHead>
                   <TableHead>Payment ID</TableHead>
                   <TableHead>Paid On</TableHead>
@@ -366,7 +420,7 @@ export default function OperatorPayments() {
                   payments.map((p, i) => (
                     <TableRow key={p.id} className="hover:bg-slate-50/50">
                       <TableCell className="text-center text-slate-400 text-xs">
-                        {i + 1}
+                        {(page - 1) * DEFAULT_PAGE_SIZE + i + 1}
                       </TableCell>
                       <TableCell className="font-medium text-[#0066B2] text-sm">
                         {p.invoice_number || `#${p.id?.slice(-6)}`}
@@ -404,13 +458,20 @@ export default function OperatorPayments() {
           {!loading && payments.length > 0 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span>
-                Showing {payments.length} of {total} payments
+                Showing {(page - 1) * DEFAULT_PAGE_SIZE + 1}–{Math.min(page * DEFAULT_PAGE_SIZE, total)} of {total} payments
               </span>
               <span className="font-semibold text-slate-700">
                 Total: {formatCurrency(totalAmount)}
               </span>
             </div>
           )}
+          <PaginationControls
+            currentPage={page}
+            totalItems={total}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="payments"
+          />
         </Card>
       </div>
     </OperatorLayout>

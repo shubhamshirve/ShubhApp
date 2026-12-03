@@ -20,12 +20,14 @@ import {
 import { toast } from "sonner";
 import { ClipboardList, Eye, RefreshCw } from "lucide-react";
 import { formatDateTime } from "../../utils/dateFormat";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 const OperatorAuditLogs = () => {
   const { authAxios } = useAuth();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedLog, setSelectedLog] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     fetchLogs();
@@ -34,8 +36,9 @@ const OperatorAuditLogs = () => {
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const res = await authAxios.get("/operator/audit-logs?limit=100");
+      const res = await authAxios.get("/operator/audit-logs?limit=500");
       setLogs(res.data);
+      setCurrentPage(1);
     } catch (error) {
       if (error.response?.status === 403) {
         toast.error("Audit Logs add-on is not enabled for your plan.");
@@ -102,7 +105,7 @@ const OperatorAuditLogs = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  logs.map((log) => (
+                  paginateItems(logs, currentPage, DEFAULT_PAGE_SIZE).pagedItems.map((log) => (
                     <TableRow key={log.id} data-testid={`audit-row-${log.id}`}>
                       <TableCell className="text-sm text-slate-500">{formatDateTime(log.created_at)}</TableCell>
                       <TableCell>
@@ -130,6 +133,13 @@ const OperatorAuditLogs = () => {
                 )}
               </TableBody>
             </Table>
+            <PaginationControls
+              currentPage={paginateItems(logs, currentPage, DEFAULT_PAGE_SIZE).safePage}
+              totalItems={logs.length}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="logs"
+            />
           </CardContent>
         </Card>
 

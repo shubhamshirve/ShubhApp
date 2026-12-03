@@ -1,7 +1,10 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V8.8)
+## Completed (as of V9.54)
 
+- [x] Unified 15-per-page pagination across all admin and operator lists & grids (`ListControls.jsx` + backend defaults)
+- [x] Amount column sorting across all financial/amount lists (client-side & server-side)
+- [x] Automatic `pending` → `overdue` invoice status transition on due date expiry (cron + startup + real-time sync)
 - [x] Multi-tenant auth (admin / operator / staff) with single-session JWT
 - [x] Email OTP registration and password recovery
 - [x] Multi-plan subscribers (up to 5 plans per subscriber)

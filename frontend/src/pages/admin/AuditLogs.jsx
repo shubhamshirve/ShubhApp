@@ -34,7 +34,7 @@ import {
   Filter, RefreshCw,
 } from "lucide-react";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 15;
 
 const ACTION_OPTIONS = ["create", "update", "delete", "login", "payment", "trigger", "cron_executed"];
 const ROLE_OPTIONS   = ["admin", "operator", "staff"];

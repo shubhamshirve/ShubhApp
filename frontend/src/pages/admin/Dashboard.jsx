@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "../../App";
 import { AdminLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -6,6 +6,14 @@ import { Button } from "../../components/ui/button";
 import { toast } from "sonner";
 import WelcomeModal from "../../components/WelcomeModal";
 import { formatDate } from "../../utils/dateFormat";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 import {
   Building2,
   Users,
@@ -89,6 +97,8 @@ const AdminDashboard = () => {
   const [sysHealth, setSysHealth] = useState(null);
   const [sysLoading, setSysLoading] = useState(false);
   const [sysLastUpdated, setSysLastUpdated] = useState(null);
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [paymentsSort, setPaymentsSort] = useState(null);
 
   // Define fetch functions BEFORE useEffect hooks
   const fetchDashboard = useCallback(async () => {
@@ -125,6 +135,16 @@ const AdminDashboard = () => {
     const id = setInterval(fetchSysHealth, 30_000);
     return () => clearInterval(id);
   }, [fetchSysHealth]);
+
+  const sortedRecentPayments = useMemo(
+    () => sortItemsByField(stats?.recent_payments || [], paymentsSort),
+    [stats?.recent_payments, paymentsSort]
+  );
+  const {
+    pagedItems: pagedRecentPayments,
+    totalItems: recentPaymentsTotal,
+    safePage: recentPaymentsSafePage,
+  } = paginateItems(sortedRecentPayments, paymentsPage, DEFAULT_PAGE_SIZE);
 
   if (loading) {
     return (
@@ -278,15 +298,36 @@ const AdminDashboard = () => {
                       <tr className="border-b border-slate-100 bg-slate-50">
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Operator</th>
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Type</th>
-                        <th className="text-right px-4 py-3 font-medium text-slate-600">Base</th>
-                        <th className="text-right px-4 py-3 font-medium text-slate-600">GST</th>
-                        <th className="text-right px-4 py-3 font-medium text-slate-600">Total</th>
+                        <SortableAmountHead
+                          asTh
+                          align="right"
+                          label="Base"
+                          field="base_amount"
+                          sortConfig={paymentsSort}
+                          onSort={(f) => { setPaymentsSort((p) => toggleSortConfig(p, f)); setPaymentsPage(1); }}
+                        />
+                        <SortableAmountHead
+                          asTh
+                          align="right"
+                          label="GST"
+                          field="gst_amount"
+                          sortConfig={paymentsSort}
+                          onSort={(f) => { setPaymentsSort((p) => toggleSortConfig(p, f)); setPaymentsPage(1); }}
+                        />
+                        <SortableAmountHead
+                          asTh
+                          align="right"
+                          label="Total"
+                          field="total_amount"
+                          sortConfig={paymentsSort}
+                          onSort={(f) => { setPaymentsSort((p) => toggleSortConfig(p, f)); setPaymentsPage(1); }}
+                        />
                         <th className="text-left px-4 py-3 font-medium text-slate-600">Date</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {stats.recent_payments.map((p, i) => (
-                        <tr key={i} className="border-b border-slate-50 hover:bg-slate-50 transition-colors" data-testid={`payment-row-${i}`}>
+                      {pagedRecentPayments.map((p, i) => (
+                        <tr key={p.id || i} className="border-b border-slate-50 hover:bg-slate-50 transition-colors" data-testid={`payment-row-${i}`}>
                           <td className="px-4 py-3 font-medium text-slate-900">{p.operator_name}</td>
                           <td className="px-4 py-3">
                             <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
@@ -308,6 +349,13 @@ const AdminDashboard = () => {
                     </tbody>
                   </table>
                 </div>
+                <PaginationControls
+                  currentPage={recentPaymentsSafePage}
+                  totalItems={recentPaymentsTotal}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setPaymentsPage}
+                  itemLabel="payments"
+                />
               </CardContent>
             </Card>
           </section>

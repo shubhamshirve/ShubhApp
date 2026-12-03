@@ -61,7 +61,7 @@ async def create_ticket(
 @router.get("/operator/support/tickets")
 async def list_operator_tickets(
     skip: int = 0,
-    limit: int = 20,
+    limit: int = 15,
     status: Optional[str] = None,
     current_user: dict = Depends(require_operator),
 ):
@@ -133,7 +133,7 @@ async def add_operator_reply(
 @router.get("/admin/support/tickets")
 async def admin_list_tickets(
     skip: int = 0,
-    limit: int = 25,
+    limit: int = 15,
     status: Optional[str] = None,
     priority: Optional[str] = None,
     operator_id: Optional[str] = None,

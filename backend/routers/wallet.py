@@ -1,6 +1,7 @@
 """Wallet router: operator wallet management, topup, referral system."""
 from fastapi import APIRouter, HTTPException, Depends
 from datetime import datetime, timezone, timedelta
+from typing import Optional
 import math
 import os
 import logging
@@ -217,14 +218,19 @@ async def get_wallet(current_user: dict = Depends(require_operator)):
 
 @router.get("/operator/wallet/transactions")
 async def get_wallet_transactions(
-    skip: int = 0, limit: int = 50,
+    skip: int = 0, limit: int = 15,
+    sort_by: Optional[str] = "created_at",
+    sort_order: Optional[str] = "desc",
     current_user: dict = Depends(require_operator),
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin doesn't have a wallet")
+    valid_sort = {"created_at", "amount", "balance_after"}
+    sort_field = sort_by if sort_by in valid_sort else "created_at"
+    sort_dir = -1 if (sort_order or "desc").lower() == "desc" else 1
     txs = await db.wallet_transactions.find(
         {"operator_id": current_user["operator_id"]}, {"_id": 0}
-    ).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    ).sort(sort_field, sort_dir).skip(skip).limit(limit).to_list(limit)
     total = await db.wallet_transactions.count_documents({"operator_id": current_user["operator_id"]})
     return {"transactions": txs, "total": total}
 

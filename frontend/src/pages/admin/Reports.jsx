@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "../../App";
 import { AdminLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -16,8 +16,15 @@ import {
   BarChart3, IndianRupee, Download, FileText, TrendingUp,
   Search, ChevronLeft, ChevronRight, Tag,
 } from "lucide-react";
+import {
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 15;
 
 const AdminReports = () => {
   const { authAxios } = useAuth();
@@ -27,6 +34,10 @@ const AdminReports = () => {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
+  // Operator revenue list state
+  const [opRevPage, setOpRevPage] = useState(1);
+  const [opRevSort, setOpRevSort] = useState(null);
+
   // Subscriptions list state
   const [subscriptions, setSubscriptions] = useState([]);
   const [subTotal, setSubTotal] = useState(0);
@@ -35,6 +46,8 @@ const AdminReports = () => {
   const [subSearch, setSubSearch] = useState("");
   const [subSearchInput, setSubSearchInput] = useState("");
   const [subLoading, setSubLoading] = useState(false);
+  const [subSortBy, setSubSortBy] = useState("created_at");
+  const [subSortOrder, setSubSortOrder] = useState("desc");
 
   useEffect(() => { fetchReports(); }, []);
 
@@ -58,10 +71,10 @@ const AdminReports = () => {
     }
   };
 
-  const fetchSubscriptions = useCallback(async (page = 1, search = "") => {
+  const fetchSubscriptions = useCallback(async (page = 1, search = "", sortBy = subSortBy, sortOrder = subSortOrder) => {
     setSubLoading(true);
     try {
-      const params = new URLSearchParams({ page, limit: PAGE_SIZE });
+      const params = new URLSearchParams({ page, limit: PAGE_SIZE, sort_by: sortBy, sort_order: sortOrder });
       if (search) params.append("search", search);
       if (startDate) params.append("start_date", startDate);
       if (endDate) params.append("end_date", endDate);
@@ -75,7 +88,14 @@ const AdminReports = () => {
     } finally {
       setSubLoading(false);
     }
-  }, [authAxios, startDate, endDate]);
+  }, [authAxios, startDate, endDate, subSortBy, subSortOrder]);
+
+  const handleSubSort = (field) => {
+    const nextOrder = subSortBy === field && subSortOrder === "desc" ? "asc" : "desc";
+    setSubSortBy(field);
+    setSubSortOrder(nextOrder);
+    fetchSubscriptions(1, subSearch, field, nextOrder);
+  };
 
   // Load subscriptions when SaaS tab is opened (lazy)
   const handleTabChange = (val) => {
@@ -121,6 +141,16 @@ const AdminReports = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
   };
+
+  const sortedByOperator = useMemo(
+    () => sortItemsByField(paymentReport?.by_operator || [], opRevSort),
+    [paymentReport?.by_operator, opRevSort]
+  );
+  const {
+    pagedItems: pagedByOperator,
+    totalItems: totalByOperator,
+    safePage: opRevSafePage,
+  } = paginateItems(sortedByOperator, opRevPage, PAGE_SIZE);
 
   if (loading) {
     return (
@@ -199,8 +229,18 @@ const AdminReports = () => {
                     <TableRow>
                       <TableHead>Company</TableHead>
                       <TableHead>Invoices</TableHead>
-                      <TableHead>Revenue</TableHead>
-                      <TableHead>Tax</TableHead>
+                      <SortableAmountHead
+                        label="Revenue"
+                        field="revenue"
+                        sortConfig={opRevSort}
+                        onSort={(f) => { setOpRevSort((p) => toggleSortConfig(p, f)); setOpRevPage(1); }}
+                      />
+                      <SortableAmountHead
+                        label="Tax"
+                        field="tax"
+                        sortConfig={opRevSort}
+                        onSort={(f) => { setOpRevSort((p) => toggleSortConfig(p, f)); setOpRevPage(1); }}
+                      />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -208,7 +248,7 @@ const AdminReports = () => {
                       <TableRow>
                         <TableCell colSpan={4} className="text-center py-8 text-slate-500">No payment data</TableCell>
                       </TableRow>
-                    ) : paymentReport.by_operator.map((op, idx) => (
+                    ) : pagedByOperator.map((op, idx) => (
                       <TableRow key={idx}>
                         <TableCell className="font-medium">{op.company_name}</TableCell>
                         <TableCell>{op.count}</TableCell>
@@ -218,6 +258,13 @@ const AdminReports = () => {
                     ))}
                   </TableBody>
                 </Table>
+                <PaginationControls
+                  currentPage={opRevSafePage}
+                  totalItems={totalByOperator}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setOpRevPage}
+                  itemLabel="operators"
+                />
               </CardContent>
             </Card>
           </TabsContent>
@@ -306,10 +353,35 @@ const AdminReports = () => {
                           <TableHead>Company</TableHead>
                           <TableHead>Plan</TableHead>
                           <TableHead className="text-center">Months</TableHead>
-                          <TableHead className="text-right">Base</TableHead>
-                          <TableHead className="text-right">Discount</TableHead>
-                          <TableHead className="text-right">GST</TableHead>
-                          <TableHead className="text-right font-semibold">Total</TableHead>
+                          <SortableAmountHead
+                            align="right"
+                            label="Base"
+                            field="base_amount"
+                            sortConfig={{ field: subSortBy, order: subSortOrder }}
+                            onSort={handleSubSort}
+                          />
+                          <SortableAmountHead
+                            align="right"
+                            label="Discount"
+                            field="discount_amount"
+                            sortConfig={{ field: subSortBy, order: subSortOrder }}
+                            onSort={handleSubSort}
+                          />
+                          <SortableAmountHead
+                            align="right"
+                            label="GST"
+                            field="gst_amount"
+                            sortConfig={{ field: subSortBy, order: subSortOrder }}
+                            onSort={handleSubSort}
+                          />
+                          <SortableAmountHead
+                            align="right"
+                            label="Total"
+                            field="total_amount"
+                            sortConfig={{ field: subSortBy, order: subSortOrder }}
+                            onSort={handleSubSort}
+                            className="font-semibold"
+                          />
                           <TableHead>Type</TableHead>
                         </TableRow>
                       </TableHeader>

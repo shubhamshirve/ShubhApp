@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.53 | **Branch:** `live` → auto-deploys to production
+**Version:** V9.54 | **Latest Stable:** V9.53 | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -35,7 +35,9 @@ git push origin live
 ### Billing & Invoicing
 - Multi-plan subscribers — up to 5 plans per subscriber
 - Multi-line invoices with operator branding and public payment links
-- Payments tab (`/operator/payments`) with search, XLSX/CSV export, and printable report
+- Automatic `pending` → `overdue` invoice status transition when IST due date passes (cron + real-time sync)
+- Unified 15-per-page pagination across all admin/operator lists and sorting on all amount columns
+- Payments tab (`/operator/payments`) with search, amount sorting, XLSX/CSV export, and printable report
 - Consistent `dd/mm/yyyy` date formatting across admin and operator dashboards
 - Bulk upload: subscribers (multi-plan CSV), plans, invoices
 - Auto invoice generation via scheduled cron (blocked if wallet < ₹50)
@@ -80,6 +82,7 @@ git push origin live
 |-----|------|
 | Auto Backup | 03:00 |
 | Expiry Check | 00:05 |
+| Overdue Check | 00:10 |
 | Invoice Generation | 08:00 |
 | Reminder Processing | 10:00 |
 | Wallet Check | 09:00 |
@@ -123,5 +126,6 @@ docker-compose.prod.yml   Production
 
 - Invoice generation blocked when operator wallet balance < **₹50**
 - WhatsApp API send costs **₹0.50** per message (deducted from operator wallet)
-- Payment link button only visible for **pending** invoices with gateway keys configured
+- Payment link button visible for **pending** and **overdue** invoices with gateway keys configured
+- Pending invoices automatically transition to **overdue** once their due date passes (IST calendar date)
 - Overdue reminders use `payment_due_reminder` template; on-due-date uses `payment_reminder`

@@ -1,8 +1,9 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-03
+**Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.53
+**Latest Version:** V9.54
+**Latest Stable Update:** V9.53
 
 ---
 
@@ -30,7 +31,9 @@
 - Manual payment link generation for operators
 - Bulk upload via CSV/XLSX
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
-- **Generate Payment Link button** only visible for `status=pending` + gateway configured + `accept_payment_gateway=true` in invoice settings
+- **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
+- **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
+- **Pagination & Amount Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns (`Base`, `GST`, `Total`, `Discount`, `Balance`, `Revenue`, `Tax`, `Price`, `Amount`, `Invoice Amt`, `Paid Amt`)
 - **Invoices page** includes `partial` in status filter; `Edit Invoice` uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
 - **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
 - **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
@@ -74,8 +77,8 @@
 - **Minimum balance ₹50** to generate invoices (cron skips, manual returns HTTP 402)
 
 ### Scheduled Jobs (IST, configurable from admin UI)
-- Auto Backup: 03:00 | Expiry Check: 00:05 | Invoice Generation: 08:00
-- Reminder Processing: 10:00 | Wallet Check: 09:00
+- Auto Backup: 03:00 | Expiry Check: 00:05 | Overdue Check: 00:10 | Invoice Generation: 08:00
+- Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30
 
 ### Other
 - Support tickets, audit logs, automated backups
@@ -93,10 +96,12 @@
 | `backend/routers/admin.py` | Admin API (operators, WA templates, WA stats, settings) |
 | `backend/routers/operator.py` | Operator API (invoices, subscribers, WA sends, payment links) |
 | `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check |
-| `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert |
+| `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert, overdue sync |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
-| `frontend/src/pages/operator/Invoices.jsx` | Invoice CRUD, search, payment recording |
+| `frontend/src/components/ListControls.jsx` | Shared 15-per-page `PaginationControls`, `SortableAmountHead`, sort/page helpers |
+| `frontend/src/components/SubscriberLedger.jsx` | Slide-over subscriber ledger with paginated/sortable invoice history |
+| `frontend/src/pages/operator/Invoices.jsx` | Invoice CRUD, search, pagination, amount sorting, payment recording |
 | `frontend/src/pages/operator/Payments.jsx` | Received payments list + XLSX/CSV/print export |
 | `frontend/src/pages/operator/Announcements.jsx` | Announcements + `SubscriberPicker` multi-select |
 | `frontend/src/utils/dateFormat.js` | Shared `dd/mm/yyyy` date formatting helpers |

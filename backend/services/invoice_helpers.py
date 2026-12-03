@@ -9,6 +9,56 @@ from database import db
 from models import InvoiceCreate, InvoiceUpdate
 
 _VALIDITY_MONTHS = {"monthly": 1, "quarterly": 3, "half_yearly": 6, "yearly": 12}
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def is_due_date_passed(due_date_val, now_utc: Optional[datetime] = None) -> bool:
+    """Return True when the invoice's IST calendar due date is strictly before today (IST)."""
+    if not due_date_val:
+        return False
+    ref_now = now_utc or datetime.now(timezone.utc)
+    today_ist = ref_now.astimezone(IST).date()
+    try:
+        if isinstance(due_date_val, datetime):
+            dt = due_date_val
+        elif isinstance(due_date_val, date_type):
+            return due_date_val < today_ist
+        else:
+            dt = datetime.fromisoformat(str(due_date_val).replace("Z", "+00:00"))
+        due_local_date = dt.astimezone(IST).date() if dt.tzinfo is not None else dt.date()
+        return due_local_date < today_ist
+    except Exception:
+        return False
+
+
+async def sync_overdue_invoices(
+    database=None,
+    operator_id: Optional[str] = None,
+    now_utc: Optional[datetime] = None,
+) -> int:
+    """Transition all pending invoices whose due date has passed to 'overdue'. Returns count updated."""
+    target_db = database if database is not None else db
+    ref_now = now_utc or datetime.now(timezone.utc)
+    query: dict = {"status": "pending", "deleted_at": None}
+    if operator_id:
+        query["operator_id"] = operator_id
+
+    pending_docs = await target_db.invoices.find(
+        query, {"_id": 0, "id": 1, "due_date": 1}
+    ).to_list(None)
+    overdue_ids = [
+        doc["id"]
+        for doc in pending_docs
+        if doc.get("id") and is_due_date_passed(doc.get("due_date"), now_utc=ref_now)
+    ]
+    if not overdue_ids:
+        return 0
+
+    await target_db.invoices.update_many(
+        {"id": {"$in": overdue_ids}, "status": "pending"},
+        {"$set": {"status": "overdue", "updated_at": ref_now.isoformat()}},
+    )
+    return len(overdue_ids)
 
 
 def _price_for_tenure(base_price: float, base_validity: str, selected_validity: str) -> float:

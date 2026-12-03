@@ -39,6 +39,7 @@ import {
   X,
   UserCheck,
 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 // ─── Subscriber picker with search ─────────────────────────────────────────
 const SubscriberPicker = ({ selectedIds, onChange, authAxios }) => {
@@ -211,6 +212,7 @@ const OperatorAnnouncements = () => {
   const [sending, setSending] = useState(false);
   const [dashboardStats, setDashboardStats] = useState(null);
   const [weeklyStats, setWeeklyStats] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [form, setForm] = useState({
     title: "",
     message: "",
@@ -363,7 +365,7 @@ const OperatorAnnouncements = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {announcements.map((item) => (
+                  {paginateItems(announcements, currentPage, DEFAULT_PAGE_SIZE).pagedItems.map((item) => (
                     <TableRow key={item.id} data-testid={`announcement-row-${item.id}`}>
                       <TableCell className="font-medium">{item.title}</TableCell>
                       <TableCell className="text-sm text-slate-500 max-w-[250px] truncate">
@@ -408,6 +410,13 @@ const OperatorAnnouncements = () => {
                 </TableBody>
               </Table>
             )}
+            <PaginationControls
+              currentPage={paginateItems(announcements, currentPage, DEFAULT_PAGE_SIZE).safePage}
+              totalItems={announcements.length}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="announcements"
+            />
           </CardContent>
         </Card>
 

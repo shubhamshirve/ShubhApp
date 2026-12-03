@@ -337,7 +337,16 @@ async def startup_event():
         run_daily_expiry_check,
         run_daily_wallet_check,
         run_daily_operator_report,
+        run_daily_overdue_check,
     )
+
+    try:
+        from services.invoice_helpers import sync_overdue_invoices
+        updated_overdue = await sync_overdue_invoices(db)
+        if updated_overdue:
+            logger.info("Startup overdue sync marked %d invoice(s) as overdue", updated_overdue)
+    except Exception as overdue_err:
+        logger.warning("Startup overdue sync warning (non-fatal): %s", overdue_err)
 
     async def run_daily_backup_job():
         from services.cron_service import log_cron_execution
@@ -435,6 +444,18 @@ async def startup_event():
         hour=expiry_hour,
         minute=expiry_minute,
         id="daily_expiry",
+        args=[db],
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+
+    # Daily overdue invoice transition at 00:10 IST
+    scheduler.add_job(
+        run_daily_overdue_check,
+        "cron",
+        hour=0,
+        minute=10,
+        id="daily_overdue_check",
         args=[db],
         coalesce=True,
         misfire_grace_time=3600,

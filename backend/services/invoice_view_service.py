@@ -92,6 +92,10 @@ async def resolve_invoice_reference(invoice_ref: str, operator_id: Optional[str]
 
 async def get_invoice_view_context(invoice_ref: str, operator_id: Optional[str] = None) -> Dict[str, Any]:
     invoice = await resolve_invoice_reference(invoice_ref, operator_id=operator_id)
+    from services.invoice_helpers import is_due_date_passed, sync_overdue_invoices
+    if invoice.get("status") == "pending" and is_due_date_passed(invoice.get("due_date")):
+        await sync_overdue_invoices(db, operator_id=invoice.get("operator_id"))
+        invoice["status"] = "overdue"
     operator = await db.operators.find_one({"id": invoice["operator_id"], "deleted_at": None}, {"_id": 0})
     if not operator:
         raise HTTPException(status_code=404, detail="Business not found")

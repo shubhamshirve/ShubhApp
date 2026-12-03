@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { loadRazorpayScript } from "../../lib/razorpay";
 import { Puzzle, Check, ExternalLink, ShoppingCart, Zap, Loader2 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 const OperatorAddons = () => {
   const { authAxios, user } = useAuth();
@@ -29,6 +30,7 @@ const OperatorAddons = () => {
   const [coupon, setCoupon] = useState("");
   const [couponResult, setCouponResult] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => { fetchAddons(); fetchSubscription(); }, []);
 
@@ -230,8 +232,9 @@ const OperatorAddons = () => {
             </CardContent>
           </Card>
         ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {addons.map((addon) => {
+            {paginateItems(addons, currentPage, DEFAULT_PAGE_SIZE).pagedItems.map((addon) => {
               const isOwned = addon.status === "purchased" || addon.status === "included_in_plan";
               return (
                 <Card 
@@ -310,6 +313,15 @@ const OperatorAddons = () => {
               );
             })}
           </div>
+          <PaginationControls
+            currentPage={paginateItems(addons, currentPage, DEFAULT_PAGE_SIZE).safePage}
+            totalItems={addons.length}
+            pageSize={DEFAULT_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="add-ons"
+            className="border-t-0"
+          />
+          </>
         )}
 
         {/* Purchase Confirmation Dialog */}

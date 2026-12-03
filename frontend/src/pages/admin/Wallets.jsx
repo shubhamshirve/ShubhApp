@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AdminLayout } from "../../components/Layout";
 import { useAuth } from "../../App";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -17,8 +17,15 @@ import {
 import { toast } from "sonner";
 import {
   Wallet, AlertTriangle, TrendingDown, RefreshCw, Search,
-  PlusCircle, MinusCircle, Lock, Unlock
+  PlusCircle, MinusCircle, Lock, Unlock, ArrowUpDown, ArrowUp, ArrowDown
 } from "lucide-react";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 
 export default function AdminWallets() {
   const { authAxios } = useAuth();
@@ -29,6 +36,10 @@ export default function AdminWallets() {
   const [selectedOperator, setSelectedOperator] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [txLoading, setTxLoading] = useState(false);
+  const [walletPage, setWalletPage] = useState(1);
+  const [walletSort, setWalletSort] = useState(null);
+  const [txPage, setTxPage] = useState(1);
+  const [txSort, setTxSort] = useState(null);
 
   // Adjustment modal state
   const [adjustModal, setAdjustModal] = useState(null); // { operator, type: 'credit'|'debit' }
@@ -44,7 +55,7 @@ export default function AdminWallets() {
   const fetchWallets = async () => {
     setLoading(true);
     try {
-      const res = await authAxios.get("/admin/wallets?limit=100");
+      const res = await authAxios.get("/admin/wallets?limit=500");
       setWallets(res.data.wallets || []);
       setTotal(res.data.total || 0);
     } catch {
@@ -59,8 +70,9 @@ export default function AdminWallets() {
   const fetchTransactions = async (operatorId) => {
     setTxLoading(true);
     try {
-      const res = await authAxios.get(`/admin/wallets/${operatorId}/transactions?limit=50`);
+      const res = await authAxios.get(`/admin/wallets/${operatorId}/transactions?limit=500`);
       setTransactions(res.data || []);
+      setTxPage(1);
     } catch {
       toast.error("Failed to load transactions");
     } finally {
@@ -138,6 +150,33 @@ export default function AdminWallets() {
     !search || w.company_name?.toLowerCase().includes(search.toLowerCase())
   );
 
+  const sortedWallets = useMemo(
+    () => sortItemsByField(filtered, walletSort),
+    [filtered, walletSort]
+  );
+  const {
+    pagedItems: pagedWallets,
+    totalItems: pagedWalletsTotal,
+    safePage: walletSafePage,
+  } = paginateItems(sortedWallets, walletPage, DEFAULT_PAGE_SIZE);
+
+  const sortedTransactions = useMemo(
+    () => sortItemsByField(transactions, txSort),
+    [transactions, txSort]
+  );
+  const {
+    pagedItems: pagedTransactions,
+    totalItems: pagedTxTotal,
+    safePage: txSafePage,
+  } = paginateItems(sortedTransactions, txPage, DEFAULT_PAGE_SIZE);
+
+  const renderSortIcon = (cfg, field) => {
+    if (cfg?.field !== field) return <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />;
+    return cfg.order === "asc"
+      ? <ArrowUp className="w-3.5 h-3.5 text-slate-900" />
+      : <ArrowDown className="w-3.5 h-3.5 text-slate-900" />;
+  };
+
   const criticalCount = wallets.filter(w => w.balance < 100).length;
   const lowCount = wallets.filter(w => w.balance >= 100 && w.balance < 500).length;
   const totalBalance = wallets.reduce((sum, w) => sum + (w.balance || 0), 0);
@@ -194,9 +233,21 @@ export default function AdminWallets() {
             <CardHeader>
               <CardTitle className="text-base flex items-center justify-between">
                 <span>Operator Wallets ({total})</span>
-                <Button variant="ghost" size="sm" onClick={fetchWallets} data-testid="refresh-wallets-btn">
-                  <RefreshCw className="w-4 h-4" />
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setWalletSort((p) => toggleSortConfig(p, "balance")); setWalletPage(1); }}
+                    className="h-7 px-2 text-xs gap-1"
+                    data-testid="sort-wallet-balance-btn"
+                  >
+                    Balance
+                    {renderSortIcon(walletSort, "balance")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={fetchWallets} data-testid="refresh-wallets-btn">
+                    <RefreshCw className="w-4 h-4" />
+                  </Button>
+                </div>
               </CardTitle>
               <div className="relative mt-2">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -204,7 +255,7 @@ export default function AdminWallets() {
                   className="pl-9"
                   placeholder="Search operator..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => { setSearch(e.target.value); setWalletPage(1); }}
                   data-testid="wallet-search"
                 />
               </div>
@@ -215,8 +266,9 @@ export default function AdminWallets() {
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600" />
                 </div>
               ) : (
-                <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                  {filtered.map((w) => (
+                <>
+                <div className="space-y-2">
+                  {pagedWallets.map((w) => (
                     <div
                       key={w.operator_id}
                       className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-slate-50 transition-colors ${
@@ -276,6 +328,15 @@ export default function AdminWallets() {
                   ))}
                   {filtered.length === 0 && <p className="text-sm text-slate-400 text-center py-4">No wallets found</p>}
                 </div>
+                <PaginationControls
+                  currentPage={walletSafePage}
+                  totalItems={pagedWalletsTotal}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setWalletPage}
+                  itemLabel="wallets"
+                  className="px-0 pt-3 mt-3"
+                />
+                </>
               )}
             </CardContent>
           </Card>
@@ -283,8 +344,30 @@ export default function AdminWallets() {
           {/* Transaction Detail */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                {selectedOperator ? `${selectedOperator.company_name} — Transactions` : "Select an operator"}
+              <CardTitle className="text-base flex items-center justify-between gap-2">
+                <span>{selectedOperator ? `${selectedOperator.company_name} — Transactions` : "Select an operator"}</span>
+                {selectedOperator && transactions.length > 0 && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setTxSort((p) => toggleSortConfig(p, "amount")); setTxPage(1); }}
+                      className="h-7 px-2 text-xs gap-1"
+                    >
+                      Amount
+                      {renderSortIcon(txSort, "amount")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setTxSort((p) => toggleSortConfig(p, "balance_after")); setTxPage(1); }}
+                      className="h-7 px-2 text-xs gap-1"
+                    >
+                      Balance
+                      {renderSortIcon(txSort, "balance_after")}
+                    </Button>
+                  </div>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -300,8 +383,9 @@ export default function AdminWallets() {
               ) : transactions.length === 0 ? (
                 <div className="text-center py-8 text-slate-400 text-sm">No transactions found</div>
               ) : (
-                <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                  {transactions.map((tx) => (
+                <>
+                <div className="space-y-2">
+                  {pagedTransactions.map((tx) => (
                     <div key={tx.id} className="flex items-center gap-2 p-2 rounded border border-slate-100 text-sm">
                       <div className="flex-1 min-w-0">
                         <p className="truncate font-medium text-slate-700">{tx.description}</p>
@@ -316,6 +400,15 @@ export default function AdminWallets() {
                     </div>
                   ))}
                 </div>
+                <PaginationControls
+                  currentPage={txSafePage}
+                  totalItems={pagedTxTotal}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setTxPage}
+                  itemLabel="transactions"
+                  className="px-0 pt-3 mt-3"
+                />
+                </>
               )}
             </CardContent>
           </Card>

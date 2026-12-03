@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AdminLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
@@ -14,6 +14,14 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "../../App";
 import { Plus, Trash2, Tag, ToggleLeft, ToggleRight, Percent, DollarSign } from "lucide-react";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  SortableAmountHead,
+  paginateItems,
+  sortItemsByField,
+  toggleSortConfig,
+} from "../../components/ListControls";
 
 export default function AdminDiscountCodes() {
   const { authAxios } = useAuth();
@@ -21,6 +29,8 @@ export default function AdminDiscountCodes() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortConfig, setSortConfig] = useState(null);
   const [form, setForm] = useState({
     code: "",
     description: "",
@@ -99,6 +109,16 @@ export default function AdminDiscountCodes() {
     }
   };
 
+  const sortedCodes = useMemo(
+    () => sortItemsByField(codes, sortConfig),
+    [codes, sortConfig]
+  );
+  const {
+    pagedItems: paginatedCodes,
+    totalItems: totalCodes,
+    safePage: codesSafePage,
+  } = paginateItems(sortedCodes, currentPage, DEFAULT_PAGE_SIZE);
+
   return (
     <AdminLayout title="Discount Codes">
       <div className="space-y-6 animate-fade-in">
@@ -131,7 +151,12 @@ export default function AdminDiscountCodes() {
                     <TableRow>
                       <TableHead>Code</TableHead>
                       <TableHead>Description</TableHead>
-                      <TableHead>Discount</TableHead>
+                      <SortableAmountHead
+                        label="Discount"
+                        field="discount_value"
+                        sortConfig={sortConfig}
+                        onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                      />
                       <TableHead>Expiry</TableHead>
                       <TableHead>Redemptions</TableHead>
                       <TableHead>Status</TableHead>
@@ -139,7 +164,7 @@ export default function AdminDiscountCodes() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {codes.map((c) => (
+                    {paginatedCodes.map((c) => (
                       <TableRow key={c.id}>
                         <TableCell>
                           <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded text-sm">
@@ -196,6 +221,13 @@ export default function AdminDiscountCodes() {
                     ))}
                   </TableBody>
                 </Table>
+                <PaginationControls
+                  currentPage={codesSafePage}
+                  totalItems={totalCodes}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  itemLabel="codes"
+                />
               </div>
             )}
           </CardContent>

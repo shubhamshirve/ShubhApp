@@ -12,6 +12,7 @@ import {
   Plus, MessageSquare, RefreshCw, Send, ChevronLeft,
   Clock, CheckCircle, XCircle, AlertTriangle, Loader2
 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls } from "../../components/ListControls";
 
 const PRIORITY_CONFIG = {
   low:    { label: "Low",    color: "bg-slate-100 text-slate-600" },
@@ -37,21 +38,25 @@ export default function OperatorSupport() {
   const [replyMsg, setReplyMsg] = useState("");
   const [replySending, setReplySending] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [form, setForm] = useState({ title: "", description: "", priority: "medium" });
   const [creating, setCreating] = useState(false);
   const bottomRef = useRef(null);
 
-  const fetchTickets = useCallback(async () => {
+  const fetchTickets = useCallback(async (pg = page) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: 30 });
+      const params = new URLSearchParams({
+        skip: String((pg - 1) * DEFAULT_PAGE_SIZE),
+        limit: String(DEFAULT_PAGE_SIZE),
+      });
       if (statusFilter) params.set("status", statusFilter);
       const res = await authAxios.get(`/operator/support/tickets?${params}`);
       setTickets(res.data.tickets || []);
       setTotal(res.data.total || 0);
     } catch { toast.error("Failed to load tickets"); }
     finally { setLoading(false); }
-  }, [authAxios, statusFilter]);
+  }, [authAxios, statusFilter, page]);
 
   const fetchTicketDetail = useCallback(async (ticketId) => {
     try {
@@ -124,7 +129,7 @@ export default function OperatorSupport() {
               {/* Status filter */}
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
                 className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white"
                 data-testid="support-status-filter"
               >
@@ -261,6 +266,18 @@ export default function OperatorSupport() {
                   </Card>
                 ))}
               </div>
+            )}
+            {!loading && total > DEFAULT_PAGE_SIZE && (
+              <Card>
+                <PaginationControls
+                  currentPage={page}
+                  totalItems={total}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  onPageChange={setPage}
+                  itemLabel="tickets"
+                  className="border-t-0"
+                />
+              </Card>
             )}
           </>
         )}

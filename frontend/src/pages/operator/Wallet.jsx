@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { loadRazorpayScript } from "../../lib/razorpay";
 import {
   Wallet, TrendingUp, TrendingDown, Plus, Copy, Gift, AlertTriangle,
-  ArrowUpRight, ArrowDownLeft, RefreshCw, History
+  ArrowUpRight, ArrowDownLeft, RefreshCw, History, ArrowUpDown, ArrowUp, ArrowDown
 } from "lucide-react";
 
 export default function WalletPage() {
@@ -22,7 +22,9 @@ export default function WalletPage() {
   const [topupLoading, setTopupLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [totalTxns, setTotalTxns] = useState(0);
-  const LIMIT = 20;
+  const [sortBy, setSortBy] = useState("created_at");
+  const [sortOrder, setSortOrder] = useState("desc");
+  const LIMIT = 15;
 
   const fetchWallet = useCallback(async () => {
     try {
@@ -33,15 +35,17 @@ export default function WalletPage() {
     }
   }, [authAxios]);
 
-  const fetchTransactions = useCallback(async (p = 0) => {
+  const fetchTransactions = useCallback(async (p = 0, sBy = sortBy, sOrder = sortOrder) => {
     try {
-      const res = await authAxios.get(`/operator/wallet/transactions?skip=${p * LIMIT}&limit=${LIMIT}`);
+      const res = await authAxios.get(
+        `/operator/wallet/transactions?skip=${p * LIMIT}&limit=${LIMIT}&sort_by=${sBy}&sort_order=${sOrder}`
+      );
       setTransactions(res.data.transactions || []);
       setTotalTxns(res.data.total || 0);
     } catch (err) {
       toast.error("Failed to load transactions");
     }
-  }, [authAxios]);
+  }, [authAxios, sortBy, sortOrder]);
 
   useEffect(() => {
     const load = async () => {
@@ -55,6 +59,14 @@ export default function WalletPage() {
   const handlePageChange = (p) => {
     setPage(p);
     fetchTransactions(p);
+  };
+
+  const handleSort = (field) => {
+    const nextOrder = sortBy === field && sortOrder === "desc" ? "asc" : "desc";
+    setSortBy(field);
+    setSortOrder(nextOrder);
+    setPage(0);
+    fetchTransactions(0, field, nextOrder);
   };
 
   const copyReferralCode = () => {
@@ -334,9 +346,31 @@ export default function WalletPage() {
         {/* Transaction History */}
         <Card data-testid="wallet-transactions-card">
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
+            <CardTitle className="text-base flex items-center gap-2 flex-wrap">
               <History className="w-4 h-4" /> Transaction History
-              <Badge variant="outline" className="ml-auto text-xs">{totalTxns} total</Badge>
+              <div className="ml-auto flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSort("amount")}
+                  className="h-7 px-2 text-xs gap-1"
+                >
+                  Amount
+                  {sortBy !== "amount" ? <ArrowUpDown className="w-3 h-3 text-slate-400" /> : sortOrder === "asc" ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSort("balance_after")}
+                  className="h-7 px-2 text-xs gap-1"
+                >
+                  Balance
+                  {sortBy !== "balance_after" ? <ArrowUpDown className="w-3 h-3 text-slate-400" /> : sortOrder === "asc" ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+                </Button>
+                <Badge variant="outline" className="text-xs">{totalTxns} total</Badge>
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent>

@@ -101,7 +101,7 @@ export default function ErrorLogs() {
       setLoading(true);
       const params = new URLSearchParams();
       params.set("page", page);
-      params.set("per_page", 50);
+      params.set("per_page", 15);
       if (errorType !== "all") params.set("error_type", errorType);
       if (search) params.set("search", search);
       if (statusCode) params.set("status_code", statusCode);

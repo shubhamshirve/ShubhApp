@@ -1,9 +1,29 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.53
+# Current Version: V9.54
+# Latest Stable Update: V9.53
+
+## 2026-12-04
+
+### V9.54 — Pagination (15/page), Amount Column Sorting & Automatic Overdue Invoice Status
+
+- **Unified Pagination (15 per page)**: Added `frontend/src/components/ListControls.jsx` (`DEFAULT_PAGE_SIZE = 15`, `PaginationControls`, `paginateItems`) and applied consistent 15-item pagination across all admin and operator lists, tables, and grids:
+  - **Admin**: `Dashboard.jsx` (Recent Payments), `Operators.jsx`, `SaaSPlans.jsx`, `DiscountCodes.jsx`, `Wallets.jsx` (wallets & transactions), `Reports.jsx` (Revenue by Operator & Recent Subscriptions), `Settings.jsx` (Payment Gateways & Backups), `Support.jsx`, `AuditLogs.jsx`, `Backup.jsx`, `ErrorLogs.jsx`, `WhatsAppStats.jsx` (Message Logs, Webhook Events & Error Logs), `WhatsAppTemplates.jsx`.
+  - **Operator**: `Subscribers.jsx`, `Plans.jsx`, `Invoices.jsx` (Flat & By Subscriber views), `Payments.jsx`, `Reports.jsx`, `SubscriberLedgerPage.jsx` (Invoice History & All Payments), `SubscriberLedger.jsx`, `Wallet.jsx`, `Subscription.jsx` (Payment History), `Addons.jsx`, `Staff.jsx`, `Announcements.jsx`, `AuditLogs.jsx`, `WhatsAppStats.jsx`, `Support.jsx`.
+  - Updated backend default limits to `15` in `backend/routers/admin.py`, `backend/routers/operator.py`, `backend/routers/backup.py`, `backend/routers/wallet.py`, and `backend/routers/support.py`.
+- **Amount Column Sorting**: Added `SortableAmountHead` and `sortItemsByField` (client-side + server-side `sort_by` / `sort_order`) wherever amounts are displayed:
+  - **Admin**: `Dashboard.jsx` (`Base`, `GST`, `Total`), `DiscountCodes.jsx` (`Discount`), `Wallets.jsx` (`Balance`, `Amount`, `Balance After`), `Reports.jsx` (`Revenue`, `Tax`, and server-sorted `Base`, `Discount`, `GST`, `Total` via `GET /api/admin/reports/saas-subscriptions`).
+  - **Operator**: `Plans.jsx` (`Price`), `Invoices.jsx` (`Amount` in Flat & Grouped views + `Outstanding` / `Paid` group sorting), `Payments.jsx` (`Invoice Amt`, `Paid Amt` via `GET /api/operator/payments`), `Reports.jsx` (`Amount`, `Tax` via `GET /api/operator/reports/invoices`), `SubscriberLedgerPage.jsx` & `SubscriberLedger.jsx` (`Amount`), `Wallet.jsx` (`Amount`, `Balance` via `GET /api/operator/wallet/transactions`), `Subscription.jsx` (`Amount`).
+- **Automatic Overdue Invoice Status Transition**:
+  - Added `is_due_date_passed()` and `sync_overdue_invoices()` in `backend/services/invoice_helpers.py` using IST calendar-day comparison (pending invoices transition to `overdue` once their IST due date has passed; `partial`, `paid`, `cancelled`, and `consolidated` invoices are preserved).
+  - Registered `run_daily_overdue_check` (`daily_overdue_check` at `00:10` IST) and startup sync in `backend/server.py` and `backend/services/cron_service.py`, plus real-time sync in dashboard, invoices, reports, ledger, public invoice view (`invoice_view_service.py`), invoice create/update (`operator.py`), and bulk invoice upload (`job_queue_service.py`).
+  - Enabled `Generate Payment Link` and `Mark as Paid` / `Record More Payment` actions for `overdue` invoices in `frontend/src/pages/operator/Invoices.jsx`.
+- **Unit Tests**: Added `backend/tests/test_overdue_pagination_sorting.py` covering IST due-date checks, `sync_overdue_invoices`, `run_daily_overdue_check`, and 15-per-page pagination + amount sorting across payments, SaaS subscriptions, and wallet transactions.
+
+---
 
 ## 2026-12-03
 
-### V9.53 — Payment Totals Parity, Partial Filter, Cancel Revert & Edit Form Fix
+### V9.53 (Latest Stable Update) — Payment Totals Parity, Partial Filter, Cancel Revert & Edit Form Fix
 
 - **Dashboard & Payments Total Collected Parity**: Shared `get_invoice_collected_amount()` and `build_payment_records()` in `backend/services/invoice_helpers.py` used by both `GET /api/operator/dashboard` and `GET /api/operator/payments`. Both now count `paid` invoices by `final_amount` (even when `paid_at` is missing) and `partial` invoices strictly by amount received (`payments_received` / `amount_paid`). Removed the 1000-doc truncation on dashboard revenue and added server-computed `total_collected`, `unique_subscribers`, and `top_mode` in `/operator/payments`, consumed by `Payments.jsx` and formatted consistently in `Dashboard.jsx`.
 - **Invoices Partial Status Filter**: Added `Partial` (`value="partial"`) to the status filter dropdown in `frontend/src/pages/operator/Invoices.jsx` and fixed `groupedBySubscriber` to account for partial `amount_paid` and exclude `consolidated` invoices from outstanding totals.

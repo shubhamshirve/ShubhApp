@@ -192,7 +192,7 @@ async def create_backup(current_user: dict = Depends(require_admin)):
 @router.get("/list")
 async def list_backups(
     page: int = 1,
-    per_page: int = 10,
+    per_page: int = 15,
     current_user: dict = Depends(require_admin),
 ):
     """List all available backups with pagination and aggregate stats."""

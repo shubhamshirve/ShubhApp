@@ -34,6 +34,7 @@ import {
   Info, X, Zap, ChevronDown, ChevronUp, HelpCircle, FlaskConical,
   CheckCircle2, XCircle, Send, Phone
 } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 const TEMPLATE_TYPES = [
   { value: "invoice_notification", label: "Invoice Notification" },
@@ -246,6 +247,7 @@ export default function WhatsAppTemplates() {
   const [variableInput, setVariableInput] = useState("");
   const [selectedVariable, setSelectedVariable] = useState("");
   const [filterType, setFilterType] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [showQuickSetup, setShowQuickSetup] = useState(false);
   const [showHelpTips, setShowHelpTips] = useState(false);
@@ -525,7 +527,7 @@ export default function WhatsAppTemplates() {
         <div className="flex items-center gap-3 flex-wrap">
           <Label className="text-slate-600 text-sm">Filter:</Label>
           <button
-            onClick={() => setFilterType("all")}
+            onClick={() => { setFilterType("all"); setCurrentPage(1); }}
             className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${filterType === "all" ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
           >
             All ({templates.length})
@@ -533,7 +535,7 @@ export default function WhatsAppTemplates() {
           {TEMPLATE_TYPES.map((t) => (
             <button
               key={t.value}
-              onClick={() => setFilterType(t.value)}
+              onClick={() => { setFilterType(t.value); setCurrentPage(1); }}
               className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${filterType === t.value ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
             >
               {t.label} ({templates.filter((tmpl) => tmpl.template_type === t.value).length})
@@ -578,7 +580,7 @@ export default function WhatsAppTemplates() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredTemplates.map((tmpl) => (
+                  {paginateItems(filteredTemplates, currentPage, DEFAULT_PAGE_SIZE).pagedItems.map((tmpl) => (
                     <TableRow key={tmpl.id} className="hover:bg-slate-50">
                       <TableCell>
                         <div>
@@ -697,6 +699,13 @@ export default function WhatsAppTemplates() {
                 </TableBody>
               </Table>
             )}
+            <PaginationControls
+              currentPage={paginateItems(filteredTemplates, currentPage, DEFAULT_PAGE_SIZE).safePage}
+              totalItems={filteredTemplates.length}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="templates"
+            />
           </CardContent>
         </Card>
       </div>

@@ -203,7 +203,10 @@ class CronJobService:
         maintenance = await get_maintenance_state(self.db)
         if maintenance["maintenance_mode"]:
             return {**results, "skipped": True, "reason": maintenance["maintenance_message"]}
-        
+
+        from services.invoice_helpers import sync_overdue_invoices
+        await sync_overdue_invoices(self.db)
+
         now = datetime.now(timezone.utc)
         cutoff_date = (now - timedelta(days=days_overdue)).isoformat()
 
@@ -280,6 +283,16 @@ class CronJobService:
         
         return results
     
+    async def mark_overdue_invoices(self) -> Dict[str, Any]:
+        """Automatically transition pending invoices past their due date to overdue."""
+        results = {"marked_overdue": 0}
+        maintenance = await get_maintenance_state(self.db)
+        if maintenance["maintenance_mode"]:
+            return {**results, "skipped": True, "reason": maintenance["maintenance_message"]}
+        from services.invoice_helpers import sync_overdue_invoices
+        results["marked_overdue"] = await sync_overdue_invoices(self.db)
+        return results
+
     async def check_subscription_expiry(self) -> Dict[str, Any]:
         """
         Check and update operator subscription status
@@ -292,7 +305,10 @@ class CronJobService:
         maintenance = await get_maintenance_state(self.db)
         if maintenance["maintenance_mode"]:
             return {**results, "skipped": True, "reason": maintenance["maintenance_message"]}
-        
+
+        from services.invoice_helpers import sync_overdue_invoices
+        await sync_overdue_invoices(self.db)
+
         now = datetime.now(timezone.utc)
         
         trial_operators = await self.db.operators.find({
@@ -885,6 +901,10 @@ class CronJobService:
         maintenance = await get_maintenance_state(self.db)
         if maintenance["maintenance_mode"]:
             return {**results, "skipped": 1, "reason": maintenance["maintenance_message"]}
+
+        from services.invoice_helpers import sync_overdue_invoices
+        await sync_overdue_invoices(self.db)
+
         now = datetime.now(timezone.utc)
         today = now.date()
 
@@ -1132,6 +1152,15 @@ class CronJobService:
                 results["errors"].append(f"Operator {operator_id}: {str(e)}")
 
         return results
+
+
+async def run_daily_overdue_check(db):
+    """Daily cron job to mark past-due pending invoices as overdue."""
+    service = CronJobService(db)
+    results = await service.mark_overdue_invoices()
+    logger.info(f"Daily overdue invoice check: {results}")
+    await log_cron_execution(db, "daily_overdue_check", "success", results)
+    return results
 
 
 async def run_daily_invoice_generation(db):
@@ -1446,6 +1475,9 @@ async def run_daily_operator_report(db):
     maintenance = await get_maintenance_state(db)
     if maintenance["maintenance_mode"]:
         return {**results, "skipped": 1, "reason": maintenance["maintenance_message"]}
+
+    from services.invoice_helpers import sync_overdue_invoices
+    await sync_overdue_invoices(db)
 
     from services.whatsapp_service import get_whatsapp_service_async, log_whatsapp_message
     wa_service = await get_whatsapp_service_async()

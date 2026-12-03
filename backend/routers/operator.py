@@ -40,6 +40,8 @@ from services.invoice_helpers import (
     build_payment_records,
     sync_subscriber_plans_from_invoice,
     revert_invoice_changes_on_cancel,
+    is_due_date_passed,
+    sync_overdue_invoices,
 )
 from routers.wallet import get_or_create_wallet, deduct_wallet
 
@@ -1118,6 +1120,7 @@ async def get_operator_dashboard(current_user: dict = Depends(require_operator))
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Use admin dashboard")
     operator_id = current_user["operator_id"]
+    await sync_overdue_invoices(db, operator_id=operator_id)
     total_subscribers = await db.subscribers.count_documents({"operator_id": operator_id, "deleted_at": None})
     active_subscribers = await db.subscribers.count_documents({"operator_id": operator_id, "status": "active", "deleted_at": None})
     total_invoices = await db.invoices.count_documents({"operator_id": operator_id, "deleted_at": None})
@@ -1831,6 +1834,7 @@ async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends
     Return full subscriber ledger: subscriber info, all invoices, and financial summary.
     """
     operator_id = current_user.get("operator_id")
+    await sync_overdue_invoices(db, operator_id=operator_id)
 
     subscriber = await db.subscribers.find_one(
         {"id": subscriber_id, "operator_id": operator_id, "deleted_at": None}, {"_id": 0}
@@ -2079,7 +2083,9 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
         "discount": payload["discount"],
         "tax_amount": payload["tax_amount"],
         "final_amount": final_amount,
-        "due_date": payload["due_date"], "status": "pending", "payment_id": None,
+        "due_date": payload["due_date"],
+        "status": "overdue" if is_due_date_passed(data.due_date) else "pending",
+        "payment_id": None,
         "invoice_date": invoice_dt.isoformat(),
         "operator_id": current_user["operator_id"],
         "created_at": now.isoformat(), "updated_at": now.isoformat(), "deleted_at": None
@@ -2195,6 +2201,7 @@ async def get_invoices(
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
+    await sync_overdue_invoices(db, operator_id=current_user["operator_id"])
     query = {"operator_id": current_user["operator_id"], "deleted_at": None}
     if status:
         query["status"] = status
@@ -2213,10 +2220,12 @@ async def get_invoices(
 async def get_received_payments(
     search: Optional[str] = None,
     skip: int = 0,
-    limit: int = 200,
+    limit: int = 15,
+    sort_by: Optional[str] = "paid_at",
+    sort_order: Optional[str] = "desc",
     current_user: dict = Depends(require_operator)
 ):
-    """Return all paid/partial invoices as a payments list, with optional search."""
+    """Return all paid/partial invoices as a payments list, with optional search and sorting."""
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator payments")
     operator_id = current_user["operator_id"]
@@ -2238,6 +2247,12 @@ async def get_received_payments(
             or q in (p.get("payment_mode") or "").lower()
             or q in (p.get("payment_id") or "").lower()
         ]
+
+    if sort_by in ("amount", "amount_paid"):
+        reverse = (sort_order or "desc").lower() == "desc"
+        payments.sort(key=lambda p: float(p.get(sort_by) or 0), reverse=reverse)
+    elif sort_by == "paid_at" and (sort_order or "desc").lower() == "asc":
+        payments.sort(key=lambda p: p.get("paid_at") or "")
 
     total = len(payments)
     total_collected = round(sum(p.get("amount_paid", 0) or 0 for p in payments), 2)
@@ -2288,6 +2303,7 @@ async def update_invoice(
         "tax_amount": payload["tax_amount"],
         "final_amount": payload["final_amount"],
         "due_date": payload["due_date"],
+        "status": "overdue" if is_due_date_passed(data.due_date) else "pending",
         "updated_at": now,
     }
     if data.invoice_date:
@@ -2889,6 +2905,7 @@ async def get_gst_summary(
     end_date = sanitize_text(end_date) if end_date else end_date
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator reports")
+    await sync_overdue_invoices(db, operator_id=current_user["operator_id"])
     query = {"operator_id": current_user["operator_id"], "deleted_at": None}
     if start_date:
         query["created_at"] = {"$gte": start_date}
@@ -2907,6 +2924,7 @@ async def get_gst_summary(
 async def get_pending_overdue_report(current_user: dict = Depends(require_operator)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator reports")
+    await sync_overdue_invoices(db, operator_id=current_user["operator_id"])
     pending = await db.invoices.find(
         {"operator_id": current_user["operator_id"], "status": "pending", "deleted_at": None}, {"_id": 0}
     ).to_list(1000)
@@ -2940,6 +2958,7 @@ async def get_report_invoices(
     sort_order = sanitize_text(sort_order) if sort_order else sort_order
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator reports")
+    await sync_overdue_invoices(db, operator_id=current_user["operator_id"])
     query = {"operator_id": current_user["operator_id"], "deleted_at": None}
 
     # Status filter
@@ -2965,7 +2984,7 @@ async def get_report_invoices(
 
     # Sort
     sort_dir = -1 if sort_order == "desc" else 1
-    valid_sort_fields = {"created_at", "final_amount", "due_date", "invoice_number", "status"}
+    valid_sort_fields = {"created_at", "final_amount", "tax_amount", "due_date", "invoice_number", "status"}
     sort_field = sort_by if sort_by in valid_sort_fields else "created_at"
 
     # Count total
@@ -3067,7 +3086,7 @@ async def get_operator_whatsapp_stats(current_user: dict = Depends(require_opera
 @router.get("/whatsapp-message-logs")
 async def get_operator_whatsapp_message_logs(
     page: int = Query(1, ge=1),
-    per_page: int = Query(20, ge=1, le=20),
+    per_page: int = Query(15, ge=1, le=50),
     status: Optional[str] = None,
     delivery_status: Optional[str] = None,
     template_category: Optional[str] = None,

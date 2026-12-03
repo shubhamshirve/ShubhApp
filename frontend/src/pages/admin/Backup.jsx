@@ -31,7 +31,7 @@ const DEFAULT_PLATFORM_SETTINGS = {
   cron_backup_time: "03:00",
 };
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 15;
 
 const AdminBackup = () => {
   const { authAxios } = useAuth();

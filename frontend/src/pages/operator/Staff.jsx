@@ -23,6 +23,7 @@ import {
 import { Checkbox } from "../../components/ui/checkbox";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, UserCog, Shield } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
 const PERMISSIONS = [
   { id: "view_subscribers", label: "View Subscribers" },
@@ -41,6 +42,7 @@ const OperatorStaff = () => {
   const [showDialog, setShowDialog] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [dashboardStats, setDashboardStats] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -207,7 +209,7 @@ const OperatorStaff = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  staff.map((member) => (
+                  paginateItems(staff, currentPage, DEFAULT_PAGE_SIZE).pagedItems.map((member) => (
                     <TableRow key={member.id} data-testid={`staff-row-${member.id}`}>
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -270,6 +272,13 @@ const OperatorStaff = () => {
                 )}
               </TableBody>
             </Table>
+            <PaginationControls
+              currentPage={paginateItems(staff, currentPage, DEFAULT_PAGE_SIZE).safePage}
+              totalItems={staff.length}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="staff members"
+            />
           </CardContent>
         </Card>
 

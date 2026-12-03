@@ -442,7 +442,7 @@ const OperatorReports = () => {
                         <SortHeader field="invoice_number" label="Invoice #" />
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Subscriber</th>
                         <SortHeader field="final_amount" label="Amount" />
-                        <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Tax</th>
+                        <SortHeader field="tax_amount" label="Tax" />
                         <SortHeader field="status" label="Status" />
                         <SortHeader field="due_date" label="Due Date" />
                         <SortHeader field="created_at" label="Created" />
