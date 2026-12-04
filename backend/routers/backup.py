@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+import asyncio
 import json
 import gzip
 import io
@@ -13,6 +14,7 @@ from database import db
 from dependencies import require_admin
 from utils import generate_id
 from sanitization import SanitizedModel, sanitize_text
+from services.background_runner import spawn_background_thread, get_background_run_status
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +93,22 @@ class RestoreRequest(SanitizedModel):
 
 # ── Internal helpers ────────────────────────────────────────────────────────
 
-async def _do_backup(backup_type: str = "manual") -> dict:
+def _write_backup_gzip(filepath: Path, payload: dict) -> int:
+    """Synchronous gzip+JSON write helper offloaded via asyncio.to_thread."""
+    with gzip.open(filepath, "wt", encoding="utf-8") as f:
+        json.dump(payload, f)
+    return filepath.stat().st_size
+
+
+def _read_backup_gzip(filepath: Path) -> dict:
+    """Synchronous gzip+JSON read helper offloaded via asyncio.to_thread."""
+    with gzip.open(filepath, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+async def _do_backup(backup_type: str = "manual", target_db=None) -> dict:
     """Dump all collections to a gzipped JSON file and record metadata."""
+    worker_db = target_db if target_db is not None else db
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     backup_id = generate_id()
     now = datetime.now(timezone.utc)
@@ -109,17 +125,14 @@ async def _do_backup(backup_type: str = "manual") -> dict:
     for col in COLLECTIONS:
         if col == "backups":
             continue  # backup metadata is rebuilt from files, not restored
-        docs = await db[col].find({}, {"_id": 0}).to_list(200_000)
+        docs = await worker_db[col].find({}, {"_id": 0}).to_list(200_000)
         payload["collections"][col] = docs
         payload["collection_counts"][col] = len(docs)
 
     filename = f"backup_{now.strftime('%Y%m%d_%H%M%S')}_{backup_id[:8]}.json.gz"
     filepath = BACKUP_DIR / filename
 
-    with gzip.open(filepath, "wt", encoding="utf-8") as f:
-        json.dump(payload, f)
-
-    size_bytes = filepath.stat().st_size
+    size_bytes = await asyncio.to_thread(_write_backup_gzip, filepath, payload)
     total_records = sum(payload["collection_counts"].values())
 
     meta = {
@@ -133,7 +146,7 @@ async def _do_backup(backup_type: str = "manual") -> dict:
         "collections": list(payload["collections"].keys()),
         "collection_counts": payload["collection_counts"],
     }
-    await db.backups.insert_one(meta)
+    await worker_db.backups.insert_one(meta)
     logger.info(
         "Backup created: %s (%d bytes, %d records across %d collections)",
         filename, size_bytes, total_records, len(payload["collections"])
@@ -183,10 +196,30 @@ async def _sync_backups_from_disk() -> int:
 
 @router.post("/create")
 async def create_backup(current_user: dict = Depends(require_admin)):
-    """Manually create a full database backup."""
-    meta = await _do_backup("manual")
-    meta.pop("_id", None)
-    return {"message": "Backup created successfully", "backup": meta}
+    """Manually trigger a full database backup in a background thread."""
+    async def _runner(worker_db):
+        meta = await _do_backup("manual", target_db=worker_db)
+        meta.pop("_id", None)
+        return meta
+
+    run_id, _ = spawn_background_thread(
+        _runner,
+        name="backup-create",
+        target_db=db,
+        prevent_overlap=True,
+    )
+    if not run_id:
+        return {
+            "status": "already_running",
+            "queued": False,
+            "message": "A backup is already running in the background.",
+        }
+    return {
+        "status": "started",
+        "queued": True,
+        "run_id": run_id,
+        "message": "Backup started in the background. Refresh in a moment to view it.",
+    }
 
 
 @router.get("/list")
@@ -230,6 +263,47 @@ async def list_backups(
     }
 
 
+async def _do_restore(backup_id: str, data: dict, target_db=None) -> dict:
+    """Restore collections from parsed backup payload inside a worker thread."""
+    worker_db = target_db if target_db is not None else db
+    restored = []
+    skipped = []
+    records_restored = 0
+
+    for col, docs in data["collections"].items():
+        # Never restore backup metadata — it gets rebuilt from disk
+        if col == "backups":
+            skipped.append(col)
+            continue
+        try:
+            await worker_db[col].delete_many({})
+            if docs:
+                await worker_db[col].insert_many(docs)
+                records_restored += len(docs)
+            restored.append(col)
+        except Exception as exc:
+            logger.error("Failed to restore collection %s: %s", col, exc)
+            skipped.append(col)
+
+    # Clear transient collections — stale state must not survive to new server
+    for col in TRANSIENT_COLLECTIONS:
+        try:
+            await worker_db[col].delete_many({})
+        except Exception:
+            pass
+
+    logger.info(
+        "Restore complete — backup_id=%s, collections=%d, records=%d, skipped=%s",
+        backup_id, len(restored), records_restored, skipped
+    )
+    return {
+        "backup_id": backup_id,
+        "collections_restored": restored,
+        "collections_skipped": skipped,
+        "records_restored": records_restored,
+    }
+
+
 @router.post("/restore/{backup_id}")
 async def restore_backup(
     backup_id: str,
@@ -237,15 +311,7 @@ async def restore_backup(
     current_user: dict = Depends(require_admin),
 ):
     """
-    Restore from a backup after password confirmation.
-
-    Safe to use on a fresh server:
-      1. Wipes all existing data in backed-up collections
-      2. Restores every collection from the backup file
-      3. Clears transient collections (background_jobs, password_recovery,
-         pending_registrations) so the new server starts clean
-      4. NOTE: You will need to log in again after restore — user sessions
-         are invalidated when the users collection is replaced.
+    Validate password + backup archive and execute full restore in a background thread.
     """
     backup_id = sanitize_text(backup_id)
 
@@ -263,49 +329,30 @@ async def restore_backup(
     if not filepath.exists():
         raise HTTPException(status_code=404, detail="Backup file not found on disk")
 
-    with gzip.open(filepath, "rt", encoding="utf-8") as f:
-        data = json.load(f)
+    data = await asyncio.to_thread(_read_backup_gzip, filepath)
 
     if "collections" not in data:
         raise HTTPException(status_code=422, detail="Invalid backup file: missing collections key")
 
-    restored = []
-    skipped = []
-    records_restored = 0
-
-    for col, docs in data["collections"].items():
-        # Never restore backup metadata — it gets rebuilt from disk
-        if col == "backups":
-            skipped.append(col)
-            continue
-        try:
-            await db[col].delete_many({})
-            if docs:
-                await db[col].insert_many(docs)
-                records_restored += len(docs)
-            restored.append(col)
-        except Exception as exc:
-            logger.error("Failed to restore collection %s: %s", col, exc)
-            skipped.append(col)
-
-    # Clear transient collections — stale state must not survive to new server
-    for col in TRANSIENT_COLLECTIONS:
-        try:
-            await db[col].delete_many({})
-        except Exception:
-            pass
-
-    logger.info(
-        "Restore complete — backup_id=%s, collections=%d, records=%d, skipped=%s",
-        backup_id, len(restored), records_restored, skipped
+    run_id, _ = spawn_background_thread(
+        lambda worker_db: _do_restore(backup_id, data, target_db=worker_db),
+        name="backup-restore",
+        target_db=db,
+        prevent_overlap=True,
     )
+    if not run_id:
+        return {
+            "status": "already_running",
+            "queued": False,
+            "backup_id": backup_id,
+            "message": "A backup restore is already running in the background.",
+        }
     return {
-        "message": "Backup restored successfully",
+        "status": "started",
+        "queued": True,
+        "run_id": run_id,
         "backup_id": backup_id,
-        "collections_restored": restored,
-        "collections_skipped": skipped,
-        "records_restored": records_restored,
-        "note": "Session invalidated — please log in again with your restored credentials.",
+        "message": "Backup restore started in the background. Please log in again once it completes.",
     }
 
 
@@ -417,14 +464,15 @@ async def upload_backup(
 
 # ── Auto-purge helpers ───────────────────────────────────────────────────────
 
-async def _purge_old_backups(max_age_days: int = BACKUP_RETENTION_DAYS) -> dict:
+async def _purge_old_backups(max_age_days: int = BACKUP_RETENTION_DAYS, target_db=None) -> dict:
     """Delete backups (file + DB record) older than max_age_days.
     Returns a summary of what was deleted.
     """
+    worker_db = target_db if target_db is not None else db
     cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
     cutoff_iso = cutoff.isoformat()
 
-    old_backups = await db.backups.find(
+    old_backups = await worker_db.backups.find(
         {"created_at": {"$lt": cutoff_iso}}, {"_id": 0}
     ).to_list(1000)
 
@@ -438,7 +486,7 @@ async def _purge_old_backups(max_age_days: int = BACKUP_RETENTION_DAYS) -> dict:
         except Exception as e:
             errors.append(f"File delete error {meta['filename']}: {e}")
         try:
-            await db.backups.delete_one({"id": meta["id"]})
+            await worker_db.backups.delete_one({"id": meta["id"]})
             deleted_db += 1
         except Exception as e:
             errors.append(f"DB delete error {meta['id']}: {e}")
@@ -461,7 +509,34 @@ async def purge_old_backups(
     retention_days: int = BACKUP_RETENTION_DAYS,
     current_user: dict = Depends(require_admin),
 ):
-    """Manually trigger deletion of all backups older than retention_days (default: 30)."""
+    """Trigger cleanup of backups older than retention_days in a background thread."""
     retention_days = max(1, min(retention_days, 365))
-    result = await _purge_old_backups(retention_days)
-    return {"message": f"Purged {result['purged_count']} backups older than {retention_days} days", **result}
+    run_id, _ = spawn_background_thread(
+        lambda worker_db: _purge_old_backups(retention_days, target_db=worker_db),
+        name="backup-purge",
+        target_db=db,
+        prevent_overlap=True,
+    )
+    if not run_id:
+        return {
+            "status": "already_running",
+            "queued": False,
+            "retention_days": retention_days,
+            "message": "Old backup cleanup is already running in the background.",
+        }
+    return {
+        "status": "started",
+        "queued": True,
+        "run_id": run_id,
+        "retention_days": retention_days,
+        "message": f"Cleanup of backups older than {retention_days} days started in the background.",
+    }
+
+
+@router.get("/runs/{run_id}")
+async def get_backup_run_status(run_id: str, current_user: dict = Depends(require_admin)):
+    """Check execution status of a background backup/restore/purge run."""
+    status_info = get_background_run_status(run_id)
+    if not status_info:
+        raise HTTPException(status_code=404, detail="Backup task run not found")
+    return status_info

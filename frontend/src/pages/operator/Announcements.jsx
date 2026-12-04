@@ -277,7 +277,12 @@ const OperatorAnnouncements = () => {
         subscriber_ids: form.send_to_all ? [] : form.subscriber_ids,
       };
       const res = await authAxios.post("/operator/announcements", payload);
-      toast.success(`Announcement sent to ${res.data.recipients} subscriber(s)`);
+      const needsBg = payload.send_whatsapp || payload.send_email;
+      toast.success(
+        needsBg
+          ? `Announcement queued for ${res.data.recipients} subscriber(s) — delivering in background`
+          : `Announcement created for ${res.data.recipients} subscriber(s)`
+      );
       setShowDialog(false);
       resetForm();
       fetchAnnouncements();

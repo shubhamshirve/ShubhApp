@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.57
+**Latest Version:** V9.58
 **Latest Stable Update:** V9.57
 
 ---
@@ -35,7 +35,7 @@
 - **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
 - **Pagination & Amount Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns (`Base`, `GST`, `Total`, `Discount`, `Balance`, `Revenue`, `Tax`, `Price`, `Amount`, `Invoice Amt`, `Paid Amt`)
-- **Invoices page** includes `partial` in status filter; `Edit Invoice` uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
+- **Invoices page** includes `partial` in status filter; `Edit Invoice` is enabled for both `pending` and `overdue` invoices (moving due date to today/future resets `overdue` → `pending`); uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
 - **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
 - **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
 - **Cancelled invoices** shown as 5th card in operator dashboard
@@ -56,7 +56,7 @@
   - `payment_due_reminder` — **overdue** (days_diff < 0); separate template assigned in settings
   - `partial_payment` — **partial payment** (`status=partial`); supports `amount_paid`, `amount_paid_raw`, `balance_due`, `balance_due_raw`
   - `payment_confirmation` — payment confirmed
-  - `announcement` — bulk or targeted announcements (`SubscriberPicker` in `Announcements.jsx`, sent via `BackgroundTasks`)
+  - `announcement` — bulk or targeted announcements (`SubscriberPicker` in `Announcements.jsx`, dispatched via `spawn_background_thread` with bounded concurrency)
   - `custom` — generic
 - **Cron reminder logic** (`process_scheduled_reminders`):
   - `days_diff < 0` → uses `payment_due_reminder_template` setting (falls back to `reminder_template`)
@@ -77,9 +77,10 @@
 - Auto-initialized with SaaS plan `monthly_price` when admin creates operator
 - **Minimum balance ₹50** to generate invoices (cron skips, manual returns HTTP 402)
 
-### Scheduled Jobs (IST, configurable from admin UI)
+### Scheduled Jobs & Background Execution (IST, configurable from admin UI)
 - Auto Backup: 03:00 | Expiry Check: 00:05 | Overdue Check: 00:10 | Invoice Generation: 08:00
 - Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30
+- **Thread-isolated background execution** (`backend/services/background_runner.py` + `database._ScopedDBProxy`): scheduled cron jobs, manual cron triggers (`POST /api/admin/cron/*`), announcements (`POST /api/operator/announcements`), manual backups/restore/purge (`POST /api/admin/backup/*`), and post-action invoice/payment WhatsApp notifications run on daemon worker threads with isolated Motor DB clients so UI requests return immediately; PDF generation runs via `asyncio.to_thread`
 
 ### Other
 - Support tickets, audit logs, automated backups
@@ -98,6 +99,8 @@
 | `backend/routers/admin.py` | Admin API (operators, WA templates, WA stats, settings) |
 | `backend/routers/operator.py` | Operator API (invoices, subscribers, WA sends, payment links) |
 | `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check |
+| `backend/services/background_runner.py` | Thread-isolated daemon runner (`spawn_background_thread`, overlap guard, status tracking) |
+| `backend/database.py` | Motor connection + `_ScopedDBProxy` (`ContextVar`) for thread-isolated DB handles |
 | `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert, overdue sync |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |

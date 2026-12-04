@@ -77,6 +77,10 @@ class _FakeColl:
     async def insert_one(self, doc):
         self.docs.append(copy.deepcopy(doc))
 
+    async def insert_many(self, docs):
+        for doc in docs:
+            self.docs.append(copy.deepcopy(doc))
+
     async def update_one(self, query, update):
         for doc in self.docs:
             if self._match(doc, query):
@@ -107,6 +111,10 @@ class _FakeDB:
         self.wallet_transactions = _FakeColl(collections.get("wallet_transactions"))
         self.subscribers = _FakeColl(collections.get("subscribers"))
         self.users = _FakeColl(collections.get("users"))
+        self.announcements = _FakeColl(collections.get("announcements"))
+        self.notification_queue = _FakeColl(collections.get("notification_queue"))
+        self.whatsapp_templates = _FakeColl(collections.get("whatsapp_templates"))
+        self.operator_wallets = _FakeColl(collections.get("operator_wallets"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -417,5 +425,414 @@ def test_operator_dashboard_pending_value_includes_overdue_and_partial(monkeypat
         assert stats["total_value_pending_this_month"] == 1600.0
         # Collected revenue: 350 + 200 + 900 = 1450.0
         assert stats["total_revenue"] == 1450.0
+
+    asyncio.run(_run())
+
+
+def test_update_invoice_allows_overdue_and_recalculates_status(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    import routers.operator as op_router
+    from models import InvoiceUpdate, InvoiceLineItem
+
+    now = datetime.now(timezone.utc)
+    past_due = (now - timedelta(days=4)).isoformat()
+    future_due = (now + timedelta(days=7)).isoformat()
+    start_d = now - timedelta(days=34)
+    end_d = now - timedelta(days=4)
+
+    fake_db = _FakeDB(
+        invoices=[
+            {
+                "id": "inv-overdue",
+                "invoice_number": "INV-100",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "subscriber_name": "Alice",
+                "line_items": [{"plan_id": "p1", "plan_name": "Basic", "is_custom": False, "base_amount": 500.0, "discount": 0.0, "tax_amount": 0.0, "final_amount": 500.0, "service_start_date": start_d.isoformat(), "service_end_date": end_d.isoformat()}],
+                "base_amount": 500.0,
+                "discount": 0.0,
+                "tax_amount": 0.0,
+                "final_amount": 500.0,
+                "status": "overdue",
+                "due_date": past_due,
+                "created_at": start_d.isoformat(),
+                "deleted_at": None,
+            },
+            {
+                "id": "inv-paid",
+                "invoice_number": "INV-101",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "subscriber_name": "Alice",
+                "line_items": [],
+                "base_amount": 500.0,
+                "discount": 0.0,
+                "tax_amount": 0.0,
+                "final_amount": 500.0,
+                "status": "paid",
+                "due_date": past_due,
+                "created_at": start_d.isoformat(),
+                "deleted_at": None,
+            },
+        ],
+        subscribers=[{"id": "sub1", "name": "Alice", "operator_id": "op1", "plans": [], "deleted_at": None}],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_build_payload(_op_id, data):
+        item = data.line_items[0]
+        final = item.base_amount - item.discount
+        return {
+            "subscriber": {"id": data.subscriber_id, "name": "Alice"},
+            "line_items": [{
+                "plan_id": None,
+                "plan_name": item.description,
+                "description": item.description,
+                "is_custom": True,
+                "base_amount": item.base_amount,
+                "discount": item.discount,
+                "tax_amount": 0.0,
+                "final_amount": final,
+                "service_start_date": item.service_start_date.isoformat(),
+                "service_end_date": item.service_end_date.isoformat(),
+            }],
+            "base_amount": item.base_amount,
+            "discount": item.discount,
+            "tax_amount": 0.0,
+            "final_amount": final,
+            "due_date": data.due_date.isoformat(),
+        }
+
+    async def fake_sync(*_args, **_kwargs):
+        return None
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "_build_invoice_payload", fake_build_payload)
+    monkeypatch.setattr(op_router, "_sync_subscriber_plans_from_invoice", fake_sync)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+
+    user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        # 1. Editing overdue invoice with past due date keeps status="overdue"
+        res_past = await op_router.update_invoice(
+            "inv-overdue",
+            InvoiceUpdate(
+                subscriber_id="sub1",
+                line_items=[InvoiceLineItem(is_custom=True, description="Adjusted Plan", base_amount=650.0, discount=50.0, service_start_date=start_d, service_end_date=end_d)],
+                due_date=datetime.fromisoformat(past_due),
+            ),
+            current_user=user,
+        )
+        assert res_past.status == "overdue"
+        assert res_past.final_amount == 600.0
+
+        # 2. Moving due_date into the future transitions edited overdue invoice back to "pending"
+        res_future = await op_router.update_invoice(
+            "inv-overdue",
+            InvoiceUpdate(
+                subscriber_id="sub1",
+                line_items=[InvoiceLineItem(is_custom=True, description="Extended Plan", base_amount=700.0, discount=0.0, service_start_date=start_d, service_end_date=end_d)],
+                due_date=datetime.fromisoformat(future_due),
+            ),
+            current_user=user,
+        )
+        assert res_future.status == "pending"
+        assert res_future.final_amount == 700.0
+
+        # 3. Paid invoice must still be blocked
+        with pytest.raises(HTTPException) as exc:
+            await op_router.update_invoice(
+                "inv-paid",
+                InvoiceUpdate(
+                    subscriber_id="sub1",
+                    line_items=[InvoiceLineItem(is_custom=True, description="X", base_amount=100.0, discount=0.0, service_start_date=start_d, service_end_date=end_d)],
+                    due_date=datetime.fromisoformat(future_due),
+                ),
+                current_user=user,
+            )
+        assert exc.value.status_code == 400
+
+    asyncio.run(_run())
+
+
+def test_manual_cron_triggers_execute_in_background_thread(monkeypatch):
+    import threading
+    import time
+    import routers.admin as admin_router
+    import services.cron_service as cron_mod
+    from services.background_runner import get_background_run_status
+
+    fake_db = _FakeDB()
+    monkeypatch.setattr(admin_router, "db", fake_db)
+
+    observed = {"done": False, "is_main_thread": None}
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    async def fake_wallet_cron(worker_db):
+        time.sleep(0.05)
+        observed["is_main_thread"] = threading.current_thread() is threading.main_thread()
+        observed["done"] = True
+        assert worker_db is fake_db
+        return {"checked": 3, "reminders_sent": 1, "suspended": 0, "errors": []}
+
+    monkeypatch.setattr(admin_router, "log_audit", fake_audit)
+    monkeypatch.setattr(cron_mod, "run_daily_wallet_check", fake_wallet_cron)
+
+    admin_user = {"role": "admin", "id": "admin1", "name": "Admin"}
+
+    async def _run():
+        t0 = time.monotonic()
+        res = await admin_router.trigger_wallet_check(current_user=admin_user)
+        elapsed = time.monotonic() - t0
+        assert res["status"] == "started"
+        assert res["queued"] is True
+        assert res["action"] == "check_wallet"
+        assert res["run_id"]
+        assert elapsed < 0.04  # Returned immediately without awaiting the cron work
+
+        # Wait briefly for background worker thread to finish
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            st = get_background_run_status(res["run_id"])
+            if st and st.get("status") == "completed":
+                break
+            await asyncio.sleep(0.02)
+
+        final_st = get_background_run_status(res["run_id"])
+        assert final_st["status"] == "completed"
+        assert observed["done"] is True
+        assert observed["is_main_thread"] is False
+
+    asyncio.run(_run())
+
+
+def test_create_announcement_dispatches_to_background_thread(monkeypatch):
+    import threading
+    import time
+    import routers.operator as op_router
+    from models import AnnouncementCreate
+    from services.background_runner import get_background_run_status
+
+    fake_db = _FakeDB(
+        subscribers=[
+            {"id": "s1", "operator_id": "op1", "name": "Sub 1", "whatsapp_number": "919999999901", "status": "active", "deleted_at": None},
+            {"id": "s2", "operator_id": "op1", "name": "Sub 2", "whatsapp_number": "919999999902", "status": "active", "deleted_at": None},
+        ],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_false(_op_id):
+        return False
+
+    async def fake_addon(_op_id, code):
+        return code == "announcement"
+
+    thread_flags = {"is_main_thread": None}
+    orig_sender = op_router._send_announcement_notifications
+
+    async def tracked_sender(**kwargs):
+        time.sleep(0.05)
+        thread_flags["is_main_thread"] = threading.current_thread() is threading.main_thread()
+        return await orig_sender(**kwargs)
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_false)
+    monkeypatch.setattr(op_router, "_has_addon", fake_addon)
+    monkeypatch.setattr(op_router, "_send_announcement_notifications", tracked_sender)
+
+    user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        t0 = time.monotonic()
+        res = await op_router.create_announcement(
+            AnnouncementCreate(
+                title="Maintenance Notice",
+                message="Scheduled upgrade tonight at 11 PM.",
+                send_whatsapp=True,
+                send_email=False,
+                send_to_all=True,
+            ),
+            current_user=user,
+        )
+        elapsed = time.monotonic() - t0
+        assert res["status"] == "started"
+        assert res["recipients"] == 2
+        assert res["run_id"]
+        assert elapsed < 0.04
+
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            st = get_background_run_status(res["run_id"])
+            if st and st.get("status") == "completed":
+                break
+            await asyncio.sleep(0.02)
+
+        assert get_background_run_status(res["run_id"])["status"] == "completed"
+        assert thread_flags["is_main_thread"] is False
+        assert len(fake_db.announcements.docs) == 1
+        assert len(fake_db.notification_queue.docs) == 2
+
+    asyncio.run(_run())
+
+
+def test_backup_create_and_purge_execute_in_background_thread(monkeypatch):
+    import threading
+    import time
+    import routers.backup as backup_router
+    from services.background_runner import get_background_run_status
+
+    fake_db = _FakeDB()
+    monkeypatch.setattr(backup_router, "db", fake_db)
+
+    observed = {"backup_main": None, "purge_main": None}
+
+    async def fake_do_backup(backup_type="manual", target_db=None):
+        time.sleep(0.05)
+        observed["backup_main"] = threading.current_thread() is threading.main_thread()
+        return {"id": "b1", "filename": "b1.json.gz", "type": backup_type}
+
+    async def fake_purge(max_age_days=30, target_db=None):
+        time.sleep(0.05)
+        observed["purge_main"] = threading.current_thread() is threading.main_thread()
+        return {"purged_count": 2, "files_removed": 2}
+
+    monkeypatch.setattr(backup_router, "_do_backup", fake_do_backup)
+    monkeypatch.setattr(backup_router, "_purge_old_backups", fake_purge)
+
+    admin_user = {"role": "admin", "id": "admin1", "name": "Admin"}
+
+    async def _run():
+        t0 = time.monotonic()
+        res = await backup_router.create_backup(current_user=admin_user)
+        assert time.monotonic() - t0 < 0.04
+        assert res["status"] == "started"
+        assert res["queued"] is True
+
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            st = get_background_run_status(res["run_id"])
+            if st and st.get("status") == "completed":
+                break
+            await asyncio.sleep(0.02)
+        assert get_background_run_status(res["run_id"])["status"] == "completed"
+        assert observed["backup_main"] is False
+
+        res_purge = await backup_router.purge_old_backups(retention_days=30, current_user=admin_user)
+        assert res_purge["status"] == "started"
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            st = get_background_run_status(res_purge["run_id"])
+            if st and st.get("status") == "completed":
+                break
+            await asyncio.sleep(0.02)
+        assert get_background_run_status(res_purge["run_id"])["status"] == "completed"
+        assert observed["purge_main"] is False
+
+    asyncio.run(_run())
+
+
+def test_pdf_renders_off_main_thread_and_mark_paid_wa_runs_in_background(monkeypatch):
+    import threading
+    import time
+    import routers.operator as op_router
+    import services.pdf_service as pdf_mod
+    import services.whatsapp_service as wa_mod
+    from models import InvoiceStatusUpdate
+
+    now = datetime.now(timezone.utc)
+    fake_db = _FakeDB(
+        invoices=[
+            {
+                "id": "inv-1",
+                "invoice_number": "INV-001",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "subscriber_name": "Alice",
+                "plan_id": "p1",
+                "line_items": [],
+                "final_amount": 500.0,
+                "status": "pending",
+                "due_date": now.isoformat(),
+                "created_at": now.isoformat(),
+                "deleted_at": None,
+            }
+        ],
+        operators=[{"id": "op1", "company_name": "Acme", "deleted_at": None}],
+        subscribers=[{"id": "sub1", "name": "Alice", "whatsapp_number": "919999999999", "deleted_at": None}],
+        global_settings=[{"type": "whatsapp_template_settings", "payment_confirmation_template": "payment_confirmation"}],
+    )
+    fake_db.operator_plans = _FakeColl([{"id": "p1", "name": "Basic"}])
+    fake_db.invoice_settings = _FakeColl([])
+    fake_db.payment_gateways = _FakeColl([])
+    fake_db.whatsapp_templates = _FakeColl([])
+
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_false(_op_id):
+        return False
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    async def fake_public_url(_inv):
+        return "https://example.com/invoice/INV-001"
+
+    observed = {"pdf_main": None, "wa_main": None, "wa_done": False}
+
+    class FakePDFService:
+        def generate_invoice_pdf(self, **_kwargs):
+            observed["pdf_main"] = threading.current_thread() is threading.main_thread()
+            return b"%PDF-1.4\n"
+
+    class FakeWAService:
+        async def send_payment_confirmation(self, **_kwargs):
+            time.sleep(0.05)
+            observed["wa_main"] = threading.current_thread() is threading.main_thread()
+            observed["wa_done"] = True
+            return {"messages": [{"id": "wamid.1"}], "contacts": [{"wa_id": "919999999999"}]}
+
+    async def fake_get_wa():
+        return FakeWAService()
+
+    async def fake_log_wa(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_false)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+    monkeypatch.setattr(pdf_mod, "InvoicePDFService", FakePDFService)
+    monkeypatch.setattr(wa_mod, "get_whatsapp_service_async", fake_get_wa)
+    monkeypatch.setattr(wa_mod, "log_whatsapp_message", fake_log_wa)
+    monkeypatch.setattr("services.invoice_view_service.build_public_invoice_url_from_env", fake_public_url)
+
+    user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        pdf_resp = await op_router.get_invoice_pdf("inv-1", current_user=user)
+        assert pdf_resp.body == b"%PDF-1.4\n"
+        assert observed["pdf_main"] is False  # Rendered off the main event loop thread
+
+        t0 = time.monotonic()
+        res = await op_router.update_invoice_status(
+            "inv-1",
+            InvoiceStatusUpdate(status="paid", payment_mode="cash"),
+            current_user=user,
+        )
+        assert time.monotonic() - t0 < 0.04  # Returned immediately without waiting on WhatsApp API
+        assert res["message"] == "Invoice marked as paid"
+
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and not observed["wa_done"]:
+            await asyncio.sleep(0.02)
+        assert observed["wa_done"] is True
+        assert observed["wa_main"] is False
 
     asyncio.run(_run())

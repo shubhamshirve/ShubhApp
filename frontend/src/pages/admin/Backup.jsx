@@ -81,8 +81,15 @@ const AdminBackup = () => {
     setCreating(true);
     try {
       const res = await authAxios.post("/admin/backup/create");
-      toast.success(`Backup created: ${res.data.backup.filename}`);
-      fetchBackups(1);
+      if (res.data?.status === "already_running") {
+        toast.info(res.data.message || "A backup is already running in the background.");
+      } else if (res.data?.queued || res.data?.status === "started") {
+        toast.success(res.data.message || "Backup started in the background.");
+        setTimeout(() => fetchBackups(1), 2500);
+      } else {
+        toast.success(`Backup created: ${res.data.backup.filename}`);
+        fetchBackups(1);
+      }
     } catch (e) {
       toast.error(e.response?.data?.detail || "Backup failed");
     } finally {
@@ -96,12 +103,17 @@ const AdminBackup = () => {
     setPurging(true);
     try {
       const res = await authAxios.post("/admin/backup/purge-old");
-      if (res.data.purged_count > 0) {
+      if (res.data?.status === "already_running") {
+        toast.info(res.data.message || "Old backup cleanup is already running in the background.");
+      } else if (res.data?.queued || res.data?.status === "started") {
+        toast.success(res.data.message || `Cleanup of backups older than ${days} days started in background.`);
+        setTimeout(() => fetchBackups(1), 2000);
+      } else if (res.data.purged_count > 0) {
         toast.success(`Purged ${res.data.purged_count} backup(s) older than ${days} days`);
+        fetchBackups(1);
       } else {
         toast.info("No old backups found to purge");
       }
-      fetchBackups(1);
     } catch (e) {
       toast.error(e.response?.data?.detail || "Purge failed");
     } finally {
@@ -125,9 +137,15 @@ const AdminBackup = () => {
     setRestoring(true);
     try {
       const res = await authAxios.post(`/admin/backup/restore/${restoreTarget.id}`, { password });
-      toast.success(
-        `Restored successfully — ${res.data.records_restored} records across ${res.data.collections_restored.length} collections`
-      );
+      if (res.data?.status === "already_running") {
+        toast.info(res.data.message || "Restore is already running in the background.");
+      } else if (res.data?.queued || res.data?.status === "started") {
+        toast.success(res.data.message || "Backup restore started in the background.");
+      } else {
+        toast.success(
+          `Restored successfully — ${res.data.records_restored} records across ${res.data.collections_restored.length} collections`
+        );
+      }
       setRestoreTarget(null);
       setPassword("");
     } catch (e) {

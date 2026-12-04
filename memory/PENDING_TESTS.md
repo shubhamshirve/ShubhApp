@@ -1,10 +1,10 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54–V9.57)
+## Recently Verified (V9.54–V9.58)
 
-- [x] `test_overdue_pagination_sorting.py` & `test_invoice_totals_and_cancel.py` — 11 offline unit tests passed (IST due-date check, `sync_overdue_invoices`, `run_daily_overdue_check`, 15/page limits and amount sorting on payments, SaaS subscriptions, wallet transactions, operator audit log coercion/serialization, and dashboard `total_pending_value` / `total_value_pending_this_month` including overdue + partial balances)
-- [x] `py_compile` passed across all modified backend Python modules
-- [x] `@babel/parser` JSX syntax verification passed across all 29 created/modified frontend `.jsx` files (`npm run build` requires installing `xlsx` via `npm install` in frontend environment)
+- [x] `test_overdue_pagination_sorting.py` & `test_invoice_totals_and_cancel.py` — 16 offline unit tests passed (IST due-date check, `sync_overdue_invoices`, `run_daily_overdue_check`, 15/page limits and amount sorting, operator audit log coercion, dashboard `total_pending_value` / `total_value_pending_this_month` with overdue + partial balances, overdue invoice editing & status recalculation, background-thread cron triggers, background announcement delivery, background backup/purge, thread-offloaded PDF rendering, and background mark-paid WhatsApp dispatch)
+- [x] `py_compile` passed across all modified backend Python modules (`database.py`, `background_runner.py`, `admin.py`, `operator.py`, `backup.py`, `public.py`, `server.py`)
+- [x] `@babel/parser` JSX syntax verification passed across all modified frontend `.jsx` files (`Backup.jsx`, `Settings.jsx`, `Invoices.jsx`, `Announcements.jsx`; `npm run build` requires installing `xlsx` via `npm install` in frontend environment)
 
 ## Recently Verified (V8.6–V8.8)
 

@@ -1,6 +1,28 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.57
+# Current Version: V9.58
 # Latest Stable Update: V9.57
+
+## 2026-12-04
+
+### V9.58 — Overdue Invoice Editing & Background Worker Threads
+
+- **Edit Overdue Invoices**:
+  - Updated `PUT /api/operator/invoices/{invoice_id}` (`backend/routers/operator.py`) to accept both `pending` and `overdue` invoices, removed a stray undefined `if status == "cancelled":` block inside `update_invoice`, and recalculated status via `is_due_date_passed(data.due_date)` (extending an overdue invoice's due date to today or future automatically resets status to `pending`).
+  - Enabled **Edit Invoice** in the action menu for `overdue` invoices alongside `pending` in `frontend/src/pages/operator/Invoices.jsx`.
+- **Daemon Background Thread Runner**:
+  - Added thread/event-loop-isolated `database._ScopedDBProxy` (`ContextVar` + `create_isolated_db()` in `backend/database.py`) and `spawn_background_thread()` (`backend/services/background_runner.py`) with overlap protection and in-memory run status tracking so background work executes on dedicated daemon threads with isolated Motor clients rather than blocking Uvicorn's main event loop thread.
+- **Cron Jobs & Announcements in Background Threads**:
+  - Updated all 6 manual cron trigger endpoints in `backend/routers/admin.py` (`generate-invoices`, `send-reminders`, `process-scheduled-reminders`, `check-expiry`, `check-wallet`, `send-operator-report`) to return immediately (`status: "started"`, `queued: true`, `run_id`), execute on background daemon threads, and added `GET /api/admin/cron/runs/{run_id}`.
+  - Updated scheduled APScheduler cron jobs (`daily_backup`, `daily_invoices`, `daily_reminders`, `daily_expiry`, `daily_overdue_check`, `daily_wallet_check`, `daily_operator_report`, and 30s `process_background_jobs`) in `backend/server.py` to dispatch onto daemon worker threads.
+  - Updated `POST /api/operator/announcements` (`backend/routers/operator.py`) to count recipients synchronously, defer fetching up to 10,000 subscribers and sending WhatsApp/email notifications to a daemon worker thread with bounded concurrency (`asyncio.Semaphore(10)`) and batch `insert_many` queueing.
+  - Updated UI handlers in `frontend/src/pages/admin/Settings.jsx` and `frontend/src/pages/operator/Announcements.jsx` to surface immediate background status toasts without locking the screen.
+- **Backup, PDF & Invoice WhatsApp Offloading**:
+  - Updated `POST /api/admin/backup/create`, `POST /api/admin/backup/restore/{backup_id}`, and `POST /api/admin/backup/purge-old` (`backend/routers/backup.py`) to run via `spawn_background_thread` with gzip/JSON disk I/O offloaded to `asyncio.to_thread`, added `GET /api/admin/backup/runs/{run_id}`, and updated `frontend/src/pages/admin/Backup.jsx` & `Settings.jsx`.
+  - Offloaded ReportLab PDF rendering and QR code generation to `asyncio.to_thread` in `GET /api/operator/invoices/{invoice_id}/pdf` (`backend/routers/operator.py`) and `GET /api/public/invoice/{invoice_ref}/pdf` (`backend/routers/public.py`).
+  - Moved post-action WhatsApp notifications in `create_invoice` (`POST /api/operator/invoices`) and `update_invoice_status` (`paid` & `partial` in `PUT /api/operator/invoices/{invoice_id}/status`) onto daemon worker threads.
+- **Unit Tests**: Expanded `backend/tests/test_overdue_pagination_sorting.py` to 16 passing offline tests (covering overdue invoice edit + status recalculation, background cron trigger dispatch, background announcement delivery, background backup/purge, thread-offloaded PDF rendering, and background payment-paid WhatsApp send).
+
+---
 
 ## 2026-12-04
 

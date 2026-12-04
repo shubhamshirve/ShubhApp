@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.57 (Stable) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.58 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -34,7 +34,7 @@ git push origin live
 
 ### Billing & Invoicing
 - Multi-plan subscribers — up to 5 plans per subscriber
-- Multi-line invoices with operator branding and public payment links
+- Multi-line invoices with operator branding, overdue invoice editing, and public payment links
 - Automatic `pending` → `overdue` invoice status transition when IST due date passes (cron + real-time sync)
 - Dashboard `Total Pending Value` and `Pending This Month` include `pending`, `overdue`, and remaining unpaid balances of `partial` invoices
 - Unified 15-per-page pagination across all admin/operator lists and sorting on all amount columns
@@ -74,7 +74,8 @@ git push origin live
 
 ### Infrastructure
 - Installable PWA (manifest + service worker)
-- Admin-configurable scheduled jobs (IST timezone)
+- Admin-configurable scheduled jobs (IST timezone) executed on isolated background worker threads
+- Thread-offloaded background execution for manual cron triggers, announcements, backups/restore/purge, PDF generation, and invoice/payment WhatsApp sends (`background_runner.py`)
 - DB-backed env settings (`env_service.py`)
 - Server reboot auto-start & latest image updater (`vps-restart.sh`)
 

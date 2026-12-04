@@ -1,6 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.57)
+## Completed (as of V9.58)
+
+- [x] Editable overdue invoices (`pending` & `overdue` edit support with automatic due-date status recalculation)
+- [x] Background daemon-thread execution (`background_runner.py`) for scheduled & manual cron jobs, announcements, backups/restore/purge, PDF generation, and invoice/payment WhatsApp sends
 
 - [x] Dashboard pending value (`Total Pending Value` & `Pending This Month`) includes `pending`, `overdue`, and unpaid `partial` invoice balances
 

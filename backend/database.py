@@ -1,5 +1,6 @@
 """Database connection module."""
 from motor.motor_asyncio import AsyncIOMotorClient
+from contextvars import ContextVar
 from pathlib import Path
 from dotenv import load_dotenv
 import os
@@ -49,7 +50,31 @@ if not os.environ.get("DB_NAME"):
     db_name = parsed.path.lstrip("/") or "saas_db"
 
 client = AsyncIOMotorClient(mongo_url)
-db = client[db_name]
+_default_db = client[db_name]
+_scoped_db: ContextVar = ContextVar("scoped_db", default=None)
+
+
+class _ScopedDBProxy:
+    """Resolve `database.db` to a thread/loop-isolated DB when running in a background worker."""
+
+    def _target(self):
+        scoped = _scoped_db.get()
+        return scoped if scoped is not None else _default_db
+
+    def __getattr__(self, name):
+        return getattr(self._target(), name)
+
+    def __getitem__(self, name):
+        return self._target()[name]
+
+
+db = _ScopedDBProxy()
+
+
+def create_isolated_db():
+    """Create a fresh AsyncIOMotorClient/DB pair bound to the caller's running event loop."""
+    thread_client = AsyncIOMotorClient(mongo_url)
+    return thread_client, thread_client[db_name]
 
 
 async def close_db():

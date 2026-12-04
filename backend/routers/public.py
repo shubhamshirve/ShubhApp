@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from datetime import datetime, timezone
+import asyncio
 import logging
 
 from database import db
@@ -221,27 +222,31 @@ async def get_public_invoice_pdf(invoice_ref: str):
     inv_settings = context["invoice_settings"]
     operator_id = invoice["operator_id"]
 
-    qr_code = None
-    if invoice.get("payment_link"):
-        gateway = await _get_payment_gateway_for_operator(operator_id)
-        if gateway:
+    template = inv_settings.get("invoice_template", "classic")
+
+    def _render_pdf() -> bytes:
+        qr_code = None
+        if invoice.get("payment_link") and gateway:
             try:
                 rz = RazorpayService(gateway["api_key"], gateway["api_secret"])
                 qr_code = rz.generate_qr_code(invoice["payment_link"])
             except Exception:
                 pass
+        pdf_service = InvoicePDFService()
+        return pdf_service.generate_invoice_pdf(
+            invoice_data=invoice,
+            operator_data={**(operator or {}), **(inv_settings or {})},
+            subscriber_data=subscriber or {},
+            plan_data=plan or {},
+            qr_code_base64=qr_code,
+            template=template,
+        )
 
-    template = inv_settings.get("invoice_template", "classic")
+    gateway = None
+    if invoice.get("payment_link"):
+        gateway = await _get_payment_gateway_for_operator(operator_id)
 
-    pdf_service = InvoicePDFService()
-    pdf_bytes = pdf_service.generate_invoice_pdf(
-        invoice_data=invoice,
-        operator_data={**(operator or {}), **(inv_settings or {})},
-        subscriber_data=subscriber or {},
-        plan_data=plan or {},
-        qr_code_base64=qr_code,
-        template=template,
-    )
+    pdf_bytes = await asyncio.to_thread(_render_pdf)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

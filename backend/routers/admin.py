@@ -26,6 +26,7 @@ from sanitization import SanitizedModel, sanitize_filename
 from services.global_settings_store import get_global_settings_doc, save_global_settings_doc
 from services.scheduler_settings import DEFAULT_CRON_SCHEDULES, merge_cron_schedule_settings, split_cron_time
 from services.email_service import EmailServiceError, get_email_providers_async
+from services.background_runner import spawn_background_thread, get_background_run_status
 from routers.wallet import get_or_create_wallet, credit_wallet
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -1395,78 +1396,126 @@ async def get_saas_subscriptions(
 
 # ─── Cron Triggers ───────────────────────────────────────────────────────────
 
+def _dispatch_cron_job(action: str, label: str, current_user: dict, runner):
+    """Run a manually triggered cron job on a dedicated background daemon thread."""
+    from services.cron_service import log_cron_execution
+
+    async def _run(worker_db):
+        results = await runner(worker_db)
+        await log_audit(
+            current_user["id"], current_user["name"], current_user["role"],
+            "trigger", "cron_jobs", None, {"action": action, "results": results},
+            ip_address=current_user.get("_ip_address"),
+        )
+        return results
+
+    async def _on_error(worker_db, exc: Exception):
+        await log_cron_execution(worker_db, action, "failed", {}, error=str(exc))
+
+    run_id, _ = spawn_background_thread(
+        _run,
+        name=f"cron-{action}",
+        target_db=db,
+        prevent_overlap=True,
+        on_error=_on_error,
+    )
+    if not run_id:
+        return {
+            "status": "already_running",
+            "queued": False,
+            "action": action,
+            "message": f"{label} is already running in the background.",
+        }
+    return {
+        "status": "started",
+        "queued": True,
+        "run_id": run_id,
+        "action": action,
+        "message": f"{label} started in the background. Check Audit Logs for results.",
+    }
+
+
 @router.post("/cron/generate-invoices")
 async def trigger_invoice_generation(current_user: dict = Depends(require_admin)):
     from services.cron_service import CronJobService
     platform_settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0}) or {}
     days_before = int(platform_settings.get("auto_invoice_days_before", 3) or 3)
-    service = CronJobService(db)
-    results = await service.generate_upcoming_invoices(days_before=days_before)
-    await log_audit(
-        current_user["id"], current_user["name"], current_user["role"],
-        "trigger", "cron_jobs", None, {"action": "generate_invoices", "results": results},
-        ip_address=current_user.get("_ip_address")
-    )
-    return results
+
+    async def _runner(worker_db):
+        service = CronJobService(worker_db)
+        return await service.generate_upcoming_invoices(days_before=days_before)
+
+    return _dispatch_cron_job("generate_invoices", "Invoice Generation", current_user, _runner)
 
 
 @router.post("/cron/send-reminders")
 async def trigger_reminders(current_user: dict = Depends(require_admin)):
     from services.cron_service import CronJobService
-    service = CronJobService(db)
-    return await service.send_overdue_reminders(days_overdue=1)
+
+    async def _runner(worker_db):
+        service = CronJobService(worker_db)
+        return await service.send_overdue_reminders(days_overdue=1)
+
+    return _dispatch_cron_job("send_reminders", "Overdue Reminders", current_user, _runner)
 
 
 @router.post("/cron/process-scheduled-reminders")
 async def trigger_scheduled_reminders(current_user: dict = Depends(require_admin)):
-    """Manually trigger processing of operator-configured scheduled reminders."""
+    """Manually trigger processing of operator-configured scheduled reminders in background."""
     from services.cron_service import CronJobService
-    service = CronJobService(db)
-    results = await service.process_scheduled_reminders()
-    await log_audit(
-        current_user["id"], current_user["name"], current_user["role"],
-        "trigger", "cron_jobs", None, {"action": "process_scheduled_reminders", "results": results},
-        ip_address=current_user.get("_ip_address")
-    )
-    return results
+
+    async def _runner(worker_db):
+        service = CronJobService(worker_db)
+        return await service.process_scheduled_reminders()
+
+    return _dispatch_cron_job("process_scheduled_reminders", "Scheduled Reminders", current_user, _runner)
 
 
 @router.post("/cron/check-expiry")
 async def trigger_expiry_check(current_user: dict = Depends(require_admin)):
     from services.cron_service import run_daily_expiry_check
-    results = await run_daily_expiry_check(db)
-    await log_audit(
-        current_user["id"], current_user["name"], current_user["role"],
-        "trigger", "cron_jobs", None, {"action": "check_expiry", "results": results},
-        ip_address=current_user.get("_ip_address")
+
+    return _dispatch_cron_job(
+        "check_expiry",
+        "Expiry Check",
+        current_user,
+        lambda worker_db: run_daily_expiry_check(worker_db),
     )
-    return results
 
 
 @router.post("/cron/check-wallet")
 async def trigger_wallet_check(current_user: dict = Depends(require_admin)):
-    """Manually trigger the daily wallet balance check & operator WA alerts."""
+    """Manually trigger the daily wallet balance check & operator WA alerts in background."""
     from services.cron_service import run_daily_wallet_check
-    results = await run_daily_wallet_check(db)
-    await log_audit(
-        current_user["id"], current_user["name"], current_user["role"],
-        "trigger", "cron_jobs", None, {"action": "check_wallet", "results": results},
-        ip_address=current_user.get("_ip_address")
+
+    return _dispatch_cron_job(
+        "check_wallet",
+        "Wallet Check",
+        current_user,
+        lambda worker_db: run_daily_wallet_check(worker_db),
     )
-    return results
 
 
 @router.post("/cron/send-operator-report")
 async def trigger_operator_report(current_user: dict = Depends(require_admin)):
-    """Manually trigger the daily operator WA report. Returns per-operator results."""
+    """Manually trigger the daily operator WA report in background."""
     from services.cron_service import run_daily_operator_report
-    results = await run_daily_operator_report(db)
-    await log_audit(
-        current_user["id"], current_user["name"], current_user["role"],
-        "trigger", "cron_jobs", None, {"action": "send_operator_report", "results": results},
-        ip_address=current_user.get("_ip_address")
+
+    return _dispatch_cron_job(
+        "send_operator_report",
+        "Operator Report",
+        current_user,
+        lambda worker_db: run_daily_operator_report(worker_db),
     )
-    return results
+
+
+@router.get("/cron/runs/{run_id}")
+async def get_cron_run_status(run_id: str, current_user: dict = Depends(require_admin)):
+    """Check execution status of a background cron run by run_id."""
+    status_info = get_background_run_status(run_id)
+    if not status_info:
+        raise HTTPException(status_code=404, detail="Cron run not found")
+    return status_info
 
 
 @router.get("/cron/status")

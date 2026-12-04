@@ -50,6 +50,7 @@ from routers.support import router as support_router
 from services.global_settings_store import get_global_settings_doc
 from services.scheduler_settings import merge_cron_schedule_settings, split_cron_time
 from services.job_queue_service import JobQueueService
+from services.background_runner import spawn_background_thread
 from config import LOG_LEVEL, IS_PRODUCTION
 
 # ── Logging ────────────────────────────────────────────────────────────────
@@ -402,9 +403,28 @@ async def startup_event():
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
     scheduler.add_listener(scheduler_listener, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
 
-    # Daily auto-backup at 03:00 IST
+    async def _bg_cron_error(worker_db, exc: Exception, job_id: str):
+        try:
+            from services.cron_service import log_cron_execution
+            await log_cron_execution(worker_db, job_id, "failed", {}, error=str(exc))
+        except Exception as _e:
+            logger.warning(f"Failed to write cron failure audit log for {job_id}: {_e}")
+
+    def _run_scheduled_in_background(job_id: str, runner):
+        """Return an async trigger that immediately offloads a scheduled job to a daemon thread."""
+        async def _trigger():
+            spawn_background_thread(
+                runner,
+                name=f"sched-{job_id}",
+                target_db=db,
+                prevent_overlap=True,
+                on_error=lambda wdb, exc: _bg_cron_error(wdb, exc, job_id),
+            )
+        return _trigger
+
+    # Daily auto-backup at 03:00 IST (runs in daemon thread so gzip/json dump never blocks event loop)
     scheduler.add_job(
-        run_daily_backup_job,
+        _run_scheduled_in_background("daily_backup", lambda _wdb: run_daily_backup_job()),
         "cron",
         hour=backup_hour,
         minute=backup_minute,
@@ -415,67 +435,62 @@ async def startup_event():
 
     # Daily auto-invoice generation at 08:00 IST
     scheduler.add_job(
-        run_daily_invoice_generation,
+        _run_scheduled_in_background("daily_invoices", run_daily_invoice_generation),
         "cron",
         hour=invoice_hour,
         minute=invoice_minute,
         id="daily_invoices",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )
 
     # Daily scheduled reminder processing at 10:00 IST
     scheduler.add_job(
-        run_daily_reminder_processing,
+        _run_scheduled_in_background("daily_reminders", run_daily_reminder_processing),
         "cron",
         hour=reminder_hour,
         minute=reminder_minute,
         id="daily_reminders",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )
 
     # Daily subscription expiry check at 00:05 IST
     scheduler.add_job(
-        run_daily_expiry_check,
+        _run_scheduled_in_background("daily_expiry", run_daily_expiry_check),
         "cron",
         hour=expiry_hour,
         minute=expiry_minute,
         id="daily_expiry",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )
 
     # Daily overdue invoice transition at 00:10 IST
     scheduler.add_job(
-        run_daily_overdue_check,
+        _run_scheduled_in_background("daily_overdue_check", run_daily_overdue_check),
         "cron",
         hour=0,
         minute=10,
         id="daily_overdue_check",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )
 
     # Daily wallet balance check at 09:00 IST
     scheduler.add_job(
-        run_daily_wallet_check,
+        _run_scheduled_in_background("daily_wallet_check", run_daily_wallet_check),
         "cron",
         hour=wallet_hour,
         minute=wallet_minute,
         id="daily_wallet_check",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )
 
-    # Background job processor - runs every 30 seconds
+    # Background job processor - runs every 30 seconds in a daemon thread
     scheduler.add_job(
-        JobQueueService.process_next_job,
+        _run_scheduled_in_background("process_background_jobs", lambda _wdb: JobQueueService.process_next_job()),
         "interval",
         seconds=30,
         id="process_background_jobs",
@@ -485,12 +500,11 @@ async def startup_event():
 
     # Daily operator report at 09:30 IST
     scheduler.add_job(
-        run_daily_operator_report,
+        _run_scheduled_in_background("daily_operator_report", run_daily_operator_report),
         "cron",
         hour=report_hour,
         minute=report_minute,
         id="daily_operator_report",
-        args=[db],
         coalesce=True,
         misfire_grace_time=3600,
     )

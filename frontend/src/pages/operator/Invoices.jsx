@@ -984,7 +984,7 @@ const OperatorInvoices = () => {
               <Download className="w-4 h-4 mr-2 text-slate-600" />
               Download PDF
             </DropdownMenuItem>
-            {invoice.status === "pending" && (
+            {(invoice.status === "pending" || invoice.status === "overdue") && (
               <DropdownMenuItem onClick={() => handleEditInvoice(invoice)}>
                 <Pencil className="w-4 h-4 mr-2 text-blue-600" />
                 Edit Invoice
@@ -1382,7 +1382,7 @@ const OperatorInvoices = () => {
             <DialogHeader>
               <DialogTitle>{editingInvoice ? "Edit Invoice" : "Create Invoice"}</DialogTitle>
               <DialogDescription>
-                {editingInvoice ? "Update the pending invoice details before payment is collected" : "Generate a new invoice with multiple line items"}
+                {editingInvoice ? "Update the invoice details before payment is collected" : "Generate a new invoice with multiple line items"}
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-6">

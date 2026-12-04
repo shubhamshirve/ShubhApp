@@ -452,13 +452,19 @@ const AdminSettings = () => {
     try {
       const res = await authAxios.post(`/admin/cron/${job.endpoint}`);
       const result = res.data;
-      const summary = typeof result === "object"
-        ? Object.entries(result)
-            .filter(([k]) => !["errors"].includes(k))
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(", ")
-        : JSON.stringify(result);
-      toast.success(`${job.label} completed — ${summary}`);
+      if (result?.status === "already_running") {
+        toast.info(result.message || `${job.label} is already running in the background.`);
+      } else if (result?.queued || result?.status === "started") {
+        toast.success(result.message || `${job.label} started in background.`);
+      } else {
+        const summary = typeof result === "object"
+          ? Object.entries(result)
+              .filter(([k]) => !["errors"].includes(k))
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(", ")
+          : JSON.stringify(result);
+        toast.success(`${job.label} completed — ${summary}`);
+      }
     } catch (err) {
       toast.error(err.response?.data?.detail || `Failed to run ${job.label}`);
     } finally {
@@ -546,8 +552,15 @@ const AdminSettings = () => {
     setCreating(true);
     try {
       const res = await authAxios.post("/admin/backup/create");
-      toast.success(`Backup created: ${res.data.backup.filename}`);
-      fetchBackups();
+      if (res.data?.status === "already_running") {
+        toast.info(res.data.message || "Backup is already running in the background.");
+      } else if (res.data?.queued || res.data?.status === "started") {
+        toast.success(res.data.message || "Backup started in the background.");
+        setTimeout(() => fetchBackups(), 2500);
+      } else {
+        toast.success(`Backup created: ${res.data.backup.filename}`);
+        fetchBackups();
+      }
     } catch (e) {
       toast.error(e.response?.data?.detail || "Backup failed");
     } finally {
@@ -571,7 +584,13 @@ const AdminSettings = () => {
     setRestoring(true);
     try {
       const res = await authAxios.post(`/admin/backup/restore/${restoreTarget.id}`, { password: restorePassword });
-      toast.success(`Restored — ${res.data.records_restored} records across ${res.data.collections_restored.length} collections`);
+      if (res.data?.status === "already_running") {
+        toast.info(res.data.message || "Restore is already running in the background.");
+      } else if (res.data?.queued || res.data?.status === "started") {
+        toast.success(res.data.message || "Backup restore started in the background.");
+      } else {
+        toast.success(`Restored — ${res.data.records_restored} records across ${res.data.collections_restored.length} collections`);
+      }
       setRestoreTarget(null);
       setRestorePassword("");
     } catch (e) {
