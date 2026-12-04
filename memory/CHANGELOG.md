@@ -1,6 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.58
+# Current Version: V9.59
 # Latest Stable Update: V9.57
+
+## 2026-12-04
+
+### V9.59 — Operator & Admin Audit Logs Filtering
+
+- **Operator Audit Logs Backend Filtering**: Updated `GET /api/operator/audit-logs` (`backend/routers/operator.py`) to accept optional `search`, `action`, `role`, `module`, `date_from`, and `date_to` query filters (matching `user_name`, `action`, `module`, `ip_address`, case-insensitive action/role/module filtering, and inclusive `date_to` end-of-day range up to `T23:59:59.999999`).
+- **Admin Audit Logs Filter Fix**: Updated `GET /api/admin/audit-logs` (`backend/routers/admin.py`) so `module` filters work even when combined with `search`, included `action` in `search`, made `date_to` inclusive up to `T23:59:59.999999`, and expanded action/role/module dropdown options in `frontend/src/pages/admin/AuditLogs.jsx`.
+- **Operator Audit Logs Filter Bar**: Updated `frontend/src/pages/operator/AuditLogs.jsx` with a full filter bar (search input, Action / Role / Module selects with dynamic option discovery, From/To date range inputs, Apply Filters, Clear with active filter count badge, Refresh, and 15/page pagination).
+- **Unit Tests**: Added `test_operator_and_admin_audit_logs_filters` in `backend/tests/test_overdue_pagination_sorting.py` (17/17 offline unit tests passing).
+
+---
 
 ## 2026-12-04
 

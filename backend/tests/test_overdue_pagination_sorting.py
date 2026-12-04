@@ -58,6 +58,13 @@ class _FakeColl:
                     return False
                 if "$lte" in val and (doc_val is None or doc_val > val["$lte"]):
                     return False
+                if "$regex" in val:
+                    import re
+                    if doc_val is None:
+                        return False
+                    flags = re.IGNORECASE if "i" in val.get("$options", "") else 0
+                    if not re.search(val["$regex"], str(doc_val), flags):
+                        return False
             elif doc_val != val:
                 return False
         return True
@@ -834,5 +841,92 @@ def test_pdf_renders_off_main_thread_and_mark_paid_wa_runs_in_background(monkeyp
             await asyncio.sleep(0.02)
         assert observed["wa_done"] is True
         assert observed["wa_main"] is False
+
+    asyncio.run(_run())
+
+
+def test_operator_and_admin_audit_logs_filters(monkeypatch):
+    import routers.operator as op_router
+    import routers.admin as admin_router
+
+    logs_seed = [
+        {
+            "id": "a1",
+            "user_id": "u1",
+            "user_name": "Alice Operator",
+            "role": "operator",
+            "action": "create",
+            "module": "invoices",
+            "old_value": None,
+            "new_value": {"invoice_number": "INV-01"},
+            "ip_address": "10.0.0.1",
+            "operator_id": "op1",
+            "created_at": "2026-12-01T10:00:00+00:00",
+        },
+        {
+            "id": "a2",
+            "user_id": "u2",
+            "user_name": "Bob Staff",
+            "role": "staff",
+            "action": "status_change",
+            "module": "invoice",
+            "old_value": {"status": "pending"},
+            "new_value": {"status": "paid"},
+            "ip_address": "10.0.0.2",
+            "operator_id": "op1",
+            "created_at": "2026-12-03T15:30:00+00:00",
+        },
+        {
+            "id": "a3",
+            "user_id": "adm1",
+            "user_name": "Super Admin",
+            "role": "admin",
+            "action": "reply",
+            "module": "support_tickets",
+            "old_value": {"ticket_id": "t1"},
+            "new_value": {"preview": "Resolved"},
+            "ip_address": "10.0.0.3",
+            "operator_id": "op1",
+            "created_at": "2026-12-04T23:59:59+00:00",
+        },
+    ]
+
+    fake_db = _FakeDB(audit_logs=logs_seed)
+    monkeypatch.setattr(op_router, "db", fake_db)
+    monkeypatch.setattr(admin_router, "db", fake_db)
+
+    async def fake_has_addon(_op_id, code):
+        return code == "audit_log"
+
+    monkeypatch.setattr(op_router, "_has_addon", fake_has_addon)
+
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+    admin_user = {"role": "admin", "id": "adm1", "name": "Super Admin"}
+
+    async def _run():
+        # Filter by action + module
+        op_filtered = await op_router.get_operator_audit_logs(
+            action="status_change", module="invoice", current_user=op_user
+        )
+        assert [l.id for l in op_filtered] == ["a2"]
+
+        # Filter by role + date_from + date_to inclusive of end-of-day
+        op_date = await op_router.get_operator_audit_logs(
+            role="admin", date_from="2026-12-04", date_to="2026-12-04", current_user=op_user
+        )
+        assert [l.id for l in op_date] == ["a3"]
+
+        # Filter by search + module combined in admin endpoint
+        adm_res = await admin_router.get_all_audit_logs(
+            search="Bob", module="invoice", current_user=admin_user
+        )
+        assert adm_res["total"] == 1
+        assert [l["id"] for l in adm_res["logs"]] == ["a2"]
+
+        # Admin date_to inclusive of 23:59:59
+        adm_end = await admin_router.get_all_audit_logs(
+            date_from="2026-12-04", date_to="2026-12-04", current_user=admin_user
+        )
+        assert [l["id"] for l in adm_end["logs"]] == ["a3"]
 
     asyncio.run(_run())

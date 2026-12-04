@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.58 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.59 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -68,7 +68,7 @@ git push origin live
 ### Admin
 - Wallet management with GST-exclusive crediting (auto-init on operator create)
 - WhatsApp Stats & Reports dashboard
-- Support tickets, audit logs, automated backups
+- Support tickets, filterable audit logs (Admin & Operator: search, action, role, module, date range), automated backups
 - Maintenance mode, cache management
 - Discount codes, referral codes
 

@@ -36,12 +36,18 @@ import {
 
 const PAGE_SIZE = 15;
 
-const ACTION_OPTIONS = ["create", "update", "delete", "login", "payment", "trigger", "cron_executed"];
-const ROLE_OPTIONS   = ["admin", "operator", "staff"];
+const ACTION_OPTIONS = [
+  "create", "update", "status_change", "delete", "login",
+  "payment", "reply", "upload", "trigger", "cron_executed",
+  "admin_credit", "admin_debit", "test",
+];
+const ROLE_OPTIONS   = ["admin", "operator", "staff", "system"];
 const MODULE_OPTIONS = [
-  "auth", "operators", "saas_plans", "subscribers", "invoices",
-  "payment_gateways", "whatsapp_config", "settings", "addons",
-  "staff", "announcements", "discount_codes", "cron_jobs", "backup",
+  "auth", "operators", "saas_plans", "subscribers", "invoice", "invoices",
+  "payment_gateways", "operator_wallet", "whatsapp_config", "whatsapp_template_settings",
+  "global_settings", "email_settings", "security_settings", "env_settings",
+  "settings", "addons", "staff", "announcements", "discount_codes",
+  "support_tickets", "cron_jobs", "backup",
 ];
 
 const AdminAuditLogs = () => {

@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-04
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.58
+**Latest Version:** V9.59
 **Latest Stable Update:** V9.57
 
 ---
@@ -88,7 +88,7 @@
 - Discount codes, referral codes
 - Installable PWA
 - **Staff management** (no destructive delete access)
-- **Operator Audit Logs** (`GET /api/operator/audit-logs` in `backend/routers/operator.py`): normalizes legacy string/non-dict `old_value`/`new_value` values and `Z`/missing timestamps so support ticket and legacy audit records serialize without 500 errors
+- **Operator Audit Logs** (`GET /api/operator/audit-logs` in `backend/routers/operator.py` & `frontend/src/pages/operator/AuditLogs.jsx`): normalizes legacy string/non-dict `old_value`/`new_value` values and `Z`/missing timestamps so support ticket and legacy audit records serialize without 500 errors; supports full filtering (`search`, `action`, `role`, `module`, `date_from`, `date_to`) alongside Admin Audit Logs (`backend/routers/admin.py`)
 
 ---
 

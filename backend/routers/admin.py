@@ -1206,18 +1206,19 @@ async def get_all_audit_logs(
     current_user: dict = Depends(require_admin),
 ):
     query: dict = {}
-    # Text search across user_name, module, ip_address
+    # Text search across user_name, action, module, ip_address
     if search:
         query["$or"] = [
-            {"user_name": {"$regex": search, "$options": "i"}},
-            {"module":    {"$regex": search, "$options": "i"}},
-            {"ip_address":{"$regex": search, "$options": "i"}},
+            {"user_name":  {"$regex": search, "$options": "i"}},
+            {"action":     {"$regex": search, "$options": "i"}},
+            {"module":     {"$regex": search, "$options": "i"}},
+            {"ip_address": {"$regex": search, "$options": "i"}},
         ]
     if action:
         query["action"] = action
     if role:
         query["role"] = role
-    if module and not search:
+    if module:
         query["module"] = {"$regex": module, "$options": "i"}
     if date_from or date_to:
         date_q: dict = {}
@@ -1225,7 +1226,7 @@ async def get_all_audit_logs(
             date_q["$gte"] = date_from
         if date_to:
             # include the full end day
-            date_q["$lt"] = date_to + "T23:59:59"
+            date_q["$lte"] = date_to + "T23:59:59.999999"
         query["created_at"] = date_q
 
     total = await db.audit_logs.count_documents(query)

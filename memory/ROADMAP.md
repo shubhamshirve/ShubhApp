@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.58)
+## Completed (as of V9.59)
+
+- [x] Operator & Admin Audit Logs filtering (`search`, `action`, `role`, `module`, `date_from`, `date_to`) with unified 15/page pagination
 
 - [x] Editable overdue invoices (`pending` & `overdue` edit support with automatic due-date status recalculation)
 - [x] Background daemon-thread execution (`background_runner.py`) for scheduled & manual cron jobs, announcements, backups/restore/purge, PDF generation, and invoice/payment WhatsApp sends

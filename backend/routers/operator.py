@@ -3098,14 +3098,54 @@ def _coerce_audit_dt(value) -> datetime:
 
 @router.get("/audit-logs", response_model=List[AuditLogResponse])
 async def get_operator_audit_logs(
-    skip: int = 0, limit: int = 50, current_user: dict = Depends(require_operator)
+    skip: int = 0,
+    limit: int = 50,
+    search: Optional[str] = None,
+    action: Optional[str] = None,
+    role: Optional[str] = None,
+    module: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    current_user: dict = Depends(require_operator),
 ):
     if current_user["role"] == "admin" and not current_user.get("impersonated_by"):
         raise HTTPException(status_code=400, detail="Use admin audit logs endpoint")
     if not await _has_addon(current_user["operator_id"], "audit_log"):
         raise HTTPException(status_code=403, detail="Audit Logs add-on is not enabled for your plan.")
+
+    import re
+    search = sanitize_text(search).strip() if search else None
+    action = sanitize_text(action).strip() if action else None
+    role = sanitize_text(role).strip() if role else None
+    module = sanitize_text(module).strip() if module else None
+    date_from = sanitize_text(date_from).strip() if date_from else None
+    date_to = sanitize_text(date_to).strip() if date_to else None
+
+    query: dict = {"operator_id": current_user["operator_id"]}
+    if search:
+        esc = re.escape(search)
+        query["$or"] = [
+            {"user_name": {"$regex": esc, "$options": "i"}},
+            {"action": {"$regex": esc, "$options": "i"}},
+            {"module": {"$regex": esc, "$options": "i"}},
+            {"ip_address": {"$regex": esc, "$options": "i"}},
+        ]
+    if action:
+        query["action"] = {"$regex": f"^{re.escape(action)}$", "$options": "i"}
+    if role:
+        query["role"] = {"$regex": f"^{re.escape(role)}$", "$options": "i"}
+    if module:
+        query["module"] = {"$regex": re.escape(module), "$options": "i"}
+    if date_from or date_to:
+        date_q: dict = {}
+        if date_from:
+            date_q["$gte"] = date_from
+        if date_to:
+            date_q["$lte"] = date_to + "T23:59:59.999999"
+        query["created_at"] = date_q
+
     logs = await db.audit_logs.find(
-        {"operator_id": current_user["operator_id"]}, {"_id": 0}
+        query, {"_id": 0}
     ).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     result = []
     for log in logs:
