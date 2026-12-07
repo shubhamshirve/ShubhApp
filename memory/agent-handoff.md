@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-08
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.60
+**Latest Version:** V9.61
 **Latest Stable Update:** V9.57
 
 ---
@@ -69,7 +69,7 @@
 
 ### WhatsApp Stats (`/admin/whatsapp-stats`)
 - Stats: total, today, this month, sent, failed, success rate
-- 7-day bar chart, breakdown by category and trigger
+- 7-day daily activity cards (`ActivityDayCards` in admin & operator `WhatsAppStats.jsx`), breakdown by category and trigger
 - Paginated message logs table (filterable by status, category, date range, search)
 - WhatsApp error logs section (from `error_logs` filtered by module)
 - API: `GET /admin/whatsapp-stats`, `GET /admin/whatsapp-message-logs`, `DELETE /admin/whatsapp-message-logs`

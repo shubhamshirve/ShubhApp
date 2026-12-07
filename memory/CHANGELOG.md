@@ -1,6 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.60
+# Current Version: V9.61
 # Latest Stable Update: V9.57
+
+## 2026-12-08
+
+### V9.61 — WhatsApp Stats Daily Activity Cards
+
+- **WhatsApp Stats UI (`frontend/src/pages/admin/WhatsAppStats.jsx`, `frontend/src/pages/operator/WhatsAppStats.jsx`)**:
+  - Replaced `MiniBarChart` under **Last 7 Days Activity** on both Admin and Operator WhatsApp Stats pages with responsive daily activity cards (`ActivityDayCards`).
+  - Each day card shows `dd/mm`, weekday, total messages sent/failed, and individual `Sent` / `Failed` counts alongside a 7-day totals summary bar (`7-Day Total`, `Sent`, `Failed`).
+
+---
 
 ## 2026-12-08
 

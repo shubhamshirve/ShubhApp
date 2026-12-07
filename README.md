@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.60 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.61 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -57,7 +57,7 @@ git push origin live
 - Announcement **SubscriberPicker** for targeted multi-select or send-to-all delivery
 - Template assignment per category in admin settings
 - **Template testing:** Send test messages to any phone number directly from the template list
-- **WA Stats page:** Message logs, delivery stats, 7-day chart, error logs
+- **WA Stats page:** Message logs, delivery stats, 7-day daily activity cards, error logs
 - All sends logged to `whatsapp_message_logs` collection (operator, template, status, message ID)
 
 ### Auth & Access

@@ -1,7 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.60)
+## Completed (as of V9.61)
 
+- [x] WhatsApp Stats 7-day daily activity cards replacing bar charts (`WhatsAppStats.jsx` Admin & Operator)
 - [x] Edit Subscriber modal stable `_rowKey` plan row deletion & placeholder fixes (`Subscribers.jsx`)
 - [x] Tenure-scoped subscriber plan discounts (`discount_validity` + `get_applicable_plan_discount()`)
 - [x] WhatsApp `partial_payment_template` persistence across `/admin/whatsapp-template-settings`

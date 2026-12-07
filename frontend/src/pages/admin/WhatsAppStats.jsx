@@ -40,7 +40,6 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  BarChart2,
   Clock,
   Send,
   Filter,
@@ -168,45 +167,71 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue", trend = 
   );
 }
 
-function MiniBarChart({ data }) {
+function ActivityDayCards({ data }) {
   if (!data || data.length === 0) {
     return (
       <div className="flex items-center justify-center h-24 text-slate-400 text-sm">
-        No data available
+        <div className="text-center">
+          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+          <p>No message data for last 7 days</p>
+        </div>
       </div>
     );
   }
-  const maxVal = Math.max(...data.map(d => d.sent + d.failed), 1);
+
+  const formatDayLabel = (iso) => {
+    if (!iso) return { ddmmyyyy: "—", weekday: "" };
+    const parts = String(iso).slice(0, 10).split("-");
+    if (parts.length !== 3) return { ddmmyyyy: iso, weekday: "" };
+    const [y, m, d] = parts;
+    const dt = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+    const weekday = dt.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+    return { ddmmyyyy: `${d}/${m}`, weekday };
+  };
+
+  const totalSent = data.reduce((s, d) => s + (d.sent || 0), 0);
+  const totalFailed = data.reduce((s, d) => s + (d.failed || 0), 0);
+  const totalAll = totalSent + totalFailed;
+
   return (
-    <div className="flex items-end gap-1.5 h-24 px-1">
-      {data.map((d, i) => {
-        const totalH = ((d.sent + d.failed) / maxVal) * 100;
-        const sentH = (d.sent / (d.sent + d.failed || 1)) * totalH;
-        const failedH = totalH - sentH;
-        return (
-          <div key={d.date || `bar-${i}`} className="flex-1 flex flex-col items-center gap-0.5 group relative">
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
+        {data.map((d, i) => {
+          const sent = d.sent || 0;
+          const failed = d.failed || 0;
+          const total = sent + failed;
+          const { ddmmyyyy, weekday } = formatDayLabel(d.date);
+          return (
             <div
-              className="w-full rounded-t flex flex-col-reverse"
-              style={{ height: `${Math.max(totalH, 2)}%` }}
-              title={`${d.date}\nSent: ${d.sent}\nFailed: ${d.failed}`}
+              key={d.date || `day-${i}`}
+              className={`rounded-lg border p-3 transition-colors ${
+                total > 0 ? "bg-white border-slate-200" : "bg-slate-50/70 border-slate-100"
+              }`}
             >
-              {failedH > 0 && (
-                <div
-                  className="w-full bg-red-300 rounded-t-sm"
-                  style={{ height: `${(failedH / totalH) * 100}%` }}
-                />
-              )}
-              <div
-                className="w-full bg-green-400 rounded-b-sm"
-                style={{ height: `${(sentH / totalH) * 100}%` }}
-              />
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span className="font-medium text-slate-700">{ddmmyyyy}</span>
+                <span>{weekday}</span>
+              </div>
+              <p className="text-xl font-bold text-slate-800 mt-1.5">{total}</p>
+              <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs">
+                <div className="flex items-center justify-between text-emerald-700">
+                  <span>Sent</span>
+                  <span className="font-semibold">{sent}</span>
+                </div>
+                <div className={`flex items-center justify-between ${failed > 0 ? "text-red-600" : "text-slate-400"}`}>
+                  <span>Failed</span>
+                  <span className="font-semibold">{failed}</span>
+                </div>
+              </div>
             </div>
-            <span className="text-[9px] text-slate-400 hidden group-hover:block absolute -bottom-4 whitespace-nowrap">
-              {d.date?.slice(5)}
-            </span>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-500">
+        <span>7-Day Total: <strong className="text-slate-700">{totalAll.toLocaleString()}</strong></span>
+        <span className="text-emerald-700">Sent: <strong>{totalSent.toLocaleString()}</strong></span>
+        <span className={totalFailed > 0 ? "text-red-600" : "text-slate-400"}>Failed: <strong>{totalFailed.toLocaleString()}</strong></span>
+      </div>
     </div>
   );
 }
@@ -559,47 +584,19 @@ export default function WhatsAppStats() {
           </>
         ) : null}
 
-        {/* Activity Chart + Breakdown */}
+        {/* 7-Day Activity Cards + Breakdown */}
         {stats && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* 7-day activity */}
+            {/* 7-day activity cards */}
             <Card className="lg:col-span-2">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <BarChart2 className="w-4 h-4 text-slate-400" />
+                  <Calendar className="w-4 h-4 text-slate-400" />
                   Last 7 Days Activity
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {stats.recent_7_days && stats.recent_7_days.length > 0 ? (
-                  <div>
-                    <MiniBarChart data={stats.recent_7_days} />
-                    <div className="flex items-center gap-4 mt-3 text-xs text-slate-500">
-                      <span className="flex items-center gap-1">
-                        <span className="w-3 h-2 bg-green-400 rounded-sm inline-block" /> Sent
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="w-3 h-2 bg-red-300 rounded-sm inline-block" /> Failed
-                      </span>
-                    </div>
-                    <div className="mt-3 grid grid-cols-7 gap-1">
-                      {stats.recent_7_days.map((d, i) => (
-                        <div key={d.date || `day-${i}`} className="text-center">
-                          <p className="text-[10px] text-slate-400">{d.date?.slice(5)}</p>
-                          <p className="text-xs font-medium text-green-600">{d.sent}</p>
-                          {d.failed > 0 && <p className="text-xs text-red-500">-{d.failed}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center h-24 text-slate-400 text-sm">
-                    <div className="text-center">
-                      <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                      <p>No message data for last 7 days</p>
-                    </div>
-                  </div>
-                )}
+                <ActivityDayCards data={stats.recent_7_days} />
               </CardContent>
             </Card>
 
