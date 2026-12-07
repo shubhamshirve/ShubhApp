@@ -1,6 +1,10 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.59)
+## Completed (as of V9.60)
+
+- [x] Edit Subscriber modal stable `_rowKey` plan row deletion & placeholder fixes (`Subscribers.jsx`)
+- [x] Tenure-scoped subscriber plan discounts (`discount_validity` + `get_applicable_plan_discount()`)
+- [x] WhatsApp `partial_payment_template` persistence across `/admin/whatsapp-template-settings`
 
 - [x] Operator & Admin Audit Logs filtering (`search`, `action`, `role`, `module`, `date_from`, `date_to`) with unified 15/page pagination
 

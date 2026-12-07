@@ -1423,6 +1423,10 @@ async def create_subscriber(data: SubscriberCreate, current_user: dict = Depends
         # Determine effective validity (selected_validity overrides plan.validity)
         validity = p.selected_validity or op_plan.get("validity", "monthly")
         plan_dict["selected_validity"] = validity
+        if float(plan_dict.get("discount") or 0) > 0:
+            plan_dict["discount_validity"] = p.discount_validity or validity
+        else:
+            plan_dict["discount_validity"] = None
 
         # Calculate expiry: start + N calendar months - 1 day
         if p.plan_start_date:
@@ -1722,6 +1726,15 @@ async def update_subscriber(subscriber_id: str, data: SubscriberCreate, current_
         # Determine effective validity (selected_validity overrides plan.validity)
         validity = p.selected_validity or op_plan.get("validity", "monthly")
         plan_dict["selected_validity"] = validity
+        if float(plan_dict.get("discount") or 0) > 0:
+            if p.discount_validity:
+                plan_dict["discount_validity"] = p.discount_validity
+            elif existing_plan and float(existing_plan.get("discount") or 0) == float(plan_dict.get("discount") or 0) and existing_plan.get("discount_validity"):
+                plan_dict["discount_validity"] = existing_plan["discount_validity"]
+            else:
+                plan_dict["discount_validity"] = validity
+        else:
+            plan_dict["discount_validity"] = None
 
         if p.plan_start_date and (not existing_plan or existing_plan.get("plan_start_date") != p.plan_start_date):
             # Start date changed or new plan — recalculate expiry using the EFFECTIVE validity

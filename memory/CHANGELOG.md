@@ -1,6 +1,23 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.59
+# Current Version: V9.60
 # Latest Stable Update: V9.57
+
+## 2026-12-08
+
+### V9.60 — Subscriber Modal Fixes, Tenure-Scoped Discounts & Partial Payment Template Persistence
+
+- **Edit Subscriber Modal Plan Deletion & Placeholder Fixes (`frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Replaced array-index plan row keys (`key={`plan-row-${index}`}`) and `openPlanCombo` index tracking with stable per-row `_rowKey` identifiers (`createPlanRow()`) so deleting a plan row no longer shifts state or Radix `<Select>` / `<Popover>` values onto remaining plans.
+  - Stored zero/empty discounts as `""` so `placeholder="0"` displays properly and users can edit/clear discounts without sticky zeroes; added `plan.plan_name` fallback on the Plan combobox, normalized `YYYY-MM-DD` date values (`toDateInputValue()`), ensured Tenure `<Select>` options always include the active validity, pre-populated `openEditDialog` immediately (with `activeEditIdRef` guard), and reset modal state cleanly on close/cancel.
+- **Tenure-Scoped Subscriber Plan Discounts (`backend/models.py`, `backend/services/invoice_helpers.py`, `backend/services/cron_service.py`, `backend/routers/operator.py`, `backend/services/job_queue_service.py`, `frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Added `discount_validity: Optional[str]` on `SubscriberPlan` to bind each plan discount to the tenure it was configured for.
+  - Added `get_applicable_plan_discount()` in `backend/services/invoice_helpers.py` and wired it into `_create_auto_invoice` and `_create_first_invoice` (`CronJobService`) so a discount set on one tenure (e.g. ₹500 on `yearly`) is never applied to a different invoice tenure (e.g. `monthly`), clamping discounts cleanly to `[0, base_amount]`.
+  - Updated `sync_subscriber_plans_from_invoice()` to preserve/backfill `discount_validity` before updating `selected_validity`, persisted `discount_validity` on subscriber create/update/bulk upload, and cleared stale cross-tenure discounts when switching plans or tenures in the Subscriber modal.
+- **WhatsApp Partial Payment Template Assignment Fix (`backend/models.py`, `backend/routers/admin.py`)**:
+  - Added `partial_payment_template: Optional[str]` to `WhatsAppTemplateSettings` (`backend/models.py`) and wired it into `GET` and `PUT /api/admin/whatsapp-template-settings` (`backend/routers/admin.py`) so assigned Partial Payment templates persist instead of reverting to "— Not Assigned —".
+- **Unit Tests**: Added `test_subscriber_discount_scoped_by_tenure_in_sync_and_cron` and `test_whatsapp_template_settings_persists_partial_payment_template` in `backend/tests/test_overdue_pagination_sorting.py` (19/19 offline tests passing).
+
+---
 
 ## 2026-12-04
 

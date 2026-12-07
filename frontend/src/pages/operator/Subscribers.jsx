@@ -75,10 +75,12 @@ const OperatorSubscribers = () => {
   const [bulkResult, setBulkResult] = useState(null);
   const [limitError, setLimitError] = useState(null); // for plan limit exceeded errors
 
-  // Track which plan-row combobox is open (by row index, null = none)
+  // Track which plan-row combobox is open (by unique _rowKey, null = none)
   const [openPlanCombo, setOpenPlanCombo] = useState(null);
   const [subFieldErrors, setSubFieldErrors] = useState({});
   const fileInputRef = useRef(null);
+  const rowKeyCounter = useRef(0);
+  const activeEditIdRef = useRef(null);
   // Always keep a fresh copy of plans accessible inside async state updaters
   const plansRef = useRef(plans);
   useEffect(() => { plansRef.current = plans; }, [plans]);
@@ -126,21 +128,41 @@ const OperatorSubscribers = () => {
     } catch { return ""; }
   };
   const todayStr = () => new Date().toISOString().slice(0, 10);
+  const toDateInputValue = (val, fallback = "") => {
+    if (!val) return fallback;
+    const s = String(val).trim();
+    return s.length >= 10 ? s.slice(0, 10) : fallback;
+  };
+  const nextRowKey = () => {
+    rowKeyCounter.current += 1;
+    return `plan-row-${rowKeyCounter.current}`;
+  };
+  const createPlanRow = (p = {}) => {
+    const rawDiscount = p.discount;
+    const discountVal =
+      rawDiscount === 0 || rawDiscount === "0" || rawDiscount === null || rawDiscount === undefined || rawDiscount === ""
+        ? ""
+        : String(rawDiscount);
+    return {
+      _rowKey: p._rowKey || nextRowKey(),
+      plan_id: p.plan_id || "",
+      plan_name: p.plan_name || "",
+      selected_validity: p.selected_validity || "",
+      plan_start_date: toDateInputValue(p.plan_start_date, todayStr()),
+      plan_expiry_date: toDateInputValue(p.plan_expiry_date, ""),
+      discount: discountVal,
+      discount_validity: discountVal ? (p.discount_validity || p.selected_validity || "") : "",
+    };
+  };
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => ({
     name: "",
     whatsapp_number: "",
     email: "",
     address: "",
     generate_first_invoice: false,
-    plans: [{
-      plan_id: "",
-      selected_validity: "",
-      plan_start_date: todayStr(),
-      plan_expiry_date: "",
-      discount: 0
-    }]
-  });
+    plans: [createPlanRow()],
+  }));
 
   useEffect(() => {
     fetchSubscribers();
@@ -247,7 +269,8 @@ const OperatorSubscribers = () => {
 
     for (const p of formData.plans) {
       if (!p.plan_id) { toast.error("Please select a plan for all entries"); return; }
-      if (p.discount < 0) { toast.error("Discount cannot be negative"); return; }
+      const disc = parseFloat(p.discount || 0);
+      if (Number.isNaN(disc) || disc < 0) { toast.error("Discount cannot be negative"); return; }
     }
 
     const payload = {
@@ -256,6 +279,14 @@ const OperatorSubscribers = () => {
       email: sanitize(formData.email),
       address: sanitize(formData.address),
       whatsapp_number: phoneDigits,
+      plans: formData.plans.map(({ _rowKey, ...rest }) => {
+        const disc = Math.max(0, parseFloat(rest.discount || 0) || 0);
+        return {
+          ...rest,
+          discount: disc,
+          discount_validity: disc > 0 ? (rest.discount_validity || rest.selected_validity || null) : null,
+        };
+      }),
     };
     try {
       if (editingSubscriber) {
@@ -328,47 +359,36 @@ const OperatorSubscribers = () => {
     }
   };
 
+  const mapSubscriberToForm = (sub) => ({
+    name: sub?.name || "",
+    whatsapp_number: sub?.whatsapp_number || "",
+    email: sub?.email || "",
+    address: sub?.address || "",
+    generate_first_invoice: false,
+    plans: (sub?.plans && sub.plans.length > 0 ? sub.plans : [{}]).map((p) => createPlanRow(p)),
+  });
+
   const openEditDialog = async (subscriber) => {
+    activeEditIdRef.current = subscriber.id;
+    setOpenPlanCombo(null);
+    setSubFieldErrors({});
     setEditingSubscriber(subscriber);
+    // Populate immediately from cached row so previous modal state never flashes
+    setFormData(mapSubscriberToForm(subscriber));
     setShowDialog(true);
     // Fetch fresh subscriber data so plan dates reflect latest invoice syncs
     try {
       const res = await authAxios.get(`/operator/subscribers/${subscriber.id}`);
-      const fresh = res.data;
-      setFormData({
-        name: fresh.name,
-        whatsapp_number: fresh.whatsapp_number,
-        email: fresh.email || "",
-        address: fresh.address || "",
-        generate_first_invoice: false,
-        plans: (fresh.plans || []).map(p => ({
-          plan_id: p.plan_id,
-          plan_start_date: p.plan_start_date || todayStr(),
-          plan_expiry_date: p.plan_expiry_date || "",
-          discount: p.discount || 0,
-          selected_validity: p.selected_validity || "",
-        }))
-      });
+      if (activeEditIdRef.current === subscriber.id) {
+        setFormData(mapSubscriberToForm(res.data));
+      }
     } catch {
-      // Fallback to cached data if fetch fails
-      setFormData({
-        name: subscriber.name,
-        whatsapp_number: subscriber.whatsapp_number,
-        email: subscriber.email || "",
-        address: subscriber.address || "",
-        generate_first_invoice: false,
-        plans: (subscriber.plans || []).map(p => ({
-          plan_id: p.plan_id,
-          plan_start_date: p.plan_start_date || todayStr(),
-          plan_expiry_date: p.plan_expiry_date || "",
-          discount: p.discount || 0,
-          selected_validity: p.selected_validity || "",
-        }))
-      });
+      // Cached row already populated above
     }
   };
 
   const resetForm = () => {
+    activeEditIdRef.current = null;
     setOpenPlanCombo(null);
     setEditingSubscriber(null);
     setSubFieldErrors({});
@@ -378,30 +398,26 @@ const OperatorSubscribers = () => {
       email: "",
       address: "",
       generate_first_invoice: false,
-      plans: [{
-        plan_id: "",
-        plan_start_date: todayStr(),
-        plan_expiry_date: "",
-        discount: 0
-      }]
+      plans: [createPlanRow()],
     });
   };
 
   const addPlanRow = () => {
     setFormData(prev => ({
       ...prev,
-      plans: [...prev.plans, { plan_id: "", plan_start_date: todayStr(), plan_expiry_date: "", discount: 0 }]
+      plans: [...prev.plans, createPlanRow()],
     }));
   };
 
-  const removePlanRow = (index) => {
+  const removePlanRow = (rowKey) => {
+    setOpenPlanCombo(prev => (prev === rowKey ? null : prev));
     setFormData(prev => ({
       ...prev,
-      plans: prev.plans.filter((_, i) => i !== index)
+      plans: prev.plans.filter(p => p._rowKey !== rowKey),
     }));
   };
 
-  const updatePlanRow = (index, field, value) => {
+  const updatePlanRow = (rowKey, field, value) => {
     // Calculate planDef OUTSIDE the functional updater to avoid stale closure issues
     // At this point, `plans` is the current state value from the last render
     const currentPlanId = field === "plan_id" ? value : null;
@@ -410,22 +426,36 @@ const OperatorSubscribers = () => {
       : null;
 
     setFormData(prev => {
-      const updated = prev.plans.map((p, i) => {
-        if (i !== index) return p;
+      const updated = prev.plans.map((p) => {
+        if (p._rowKey !== rowKey) return p;
         const newRow = { ...p, [field]: value };
         // Use the planDef computed outside the updater (not stale)
         const planDef = planDefForUpdate || plans.find(pl => pl.id === newRow.plan_id) || plansRef.current.find(pl => pl.id === newRow.plan_id);
 
-        // When plan changes, reset selected_validity to base validity and recalc expiry
+        // When plan changes, update plan_name, reset selected_validity & discount, and recalc expiry
         if (field === "plan_id" && planDef) {
+          newRow.plan_name = planDef.name || "";
           newRow.selected_validity = planDef.validity;
+          newRow.discount = "";
+          newRow.discount_validity = "";
           if (newRow.plan_start_date) {
             newRow.plan_expiry_date = calcExpiry(newRow.plan_start_date, planDef.validity);
           }
         }
-        // When tenure changes, recalc expiry using selected_validity
-        if (field === "selected_validity" && newRow.plan_start_date) {
-          newRow.plan_expiry_date = calcExpiry(newRow.plan_start_date, value);
+        // When tenure changes, clear tenure-specific discount if it belonged to a different tenure
+        if (field === "selected_validity") {
+          if (newRow.discount && p.discount_validity && p.discount_validity !== value) {
+            newRow.discount = "";
+            newRow.discount_validity = "";
+          }
+          if (newRow.plan_start_date) {
+            newRow.plan_expiry_date = calcExpiry(newRow.plan_start_date, value);
+          }
+        }
+        // When discount is edited, bind its validity to the active tenure
+        if (field === "discount") {
+          const discNum = parseFloat(value || 0);
+          newRow.discount_validity = discNum > 0 ? (newRow.selected_validity || planDef?.validity || "") : "";
         }
         // When start_date changes, recalc expiry using current selected_validity or plan validity
         if (field === "plan_start_date" && planDef) {
@@ -844,7 +874,13 @@ const OperatorSubscribers = () => {
         )}
 
         {/* Create/Edit Dialog */}
-        <Dialog open={showDialog} onOpenChange={setShowDialog}>
+        <Dialog
+          open={showDialog}
+          onOpenChange={(isOpen) => {
+            setShowDialog(isOpen);
+            if (!isOpen) resetForm();
+          }}
+        >
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingSubscriber ? "Edit Subscriber" : "Add New Subscriber"}</DialogTitle>
@@ -920,17 +956,25 @@ const OperatorSubscribers = () => {
                 </div>
 
                 <div className="space-y-4">
-                  {formData.plans.map((plan, index) => {
+                  {formData.plans.map((plan) => {
                     const planDef = plans.find(p => p.id === plan.plan_id);
+                    const rowKey = plan._rowKey;
+                    const effectiveValidity = plan.selected_validity || planDef?.validity || "";
+                    const baseAvail = planDef?.available_validities?.length
+                      ? planDef.available_validities
+                      : planDef ? [planDef.validity] : [];
+                    const avail = effectiveValidity && !baseAvail.includes(effectiveValidity)
+                      ? [...baseAvail, effectiveValidity]
+                      : baseAvail;
                     return (
-                      <div key={`plan-row-${index}`} className="p-4 bg-slate-50 rounded-lg relative border border-slate-100">
+                      <div key={rowKey} className="p-4 bg-slate-50 rounded-lg relative border border-slate-100">
                         {formData.plans.length > 1 && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white border shadow-sm text-red-500"
-                            onClick={() => removePlanRow(index)}
+                            onClick={() => removePlanRow(rowKey)}
                           >
                             <Trash2 className="w-3 h-3" />
                           </Button>
@@ -941,9 +985,9 @@ const OperatorSubscribers = () => {
                           <div className="space-y-2">
                             <Label>Plan *</Label>
                             <Popover
-                              open={openPlanCombo === index}
+                              open={openPlanCombo === rowKey}
                               onOpenChange={(isOpen) =>
-                                setOpenPlanCombo(isOpen ? index : null)
+                                setOpenPlanCombo(isOpen ? rowKey : null)
                               }
                             >
                               <PopoverTrigger asChild>
@@ -951,15 +995,14 @@ const OperatorSubscribers = () => {
                                   type="button"
                                   variant="outline"
                                   role="combobox"
-                                  aria-expanded={openPlanCombo === index}
+                                  aria-expanded={openPlanCombo === rowKey}
                                   className="w-full justify-between font-normal text-left h-10 px-3"
                                 >
                                   <span className="truncate">
                                     {plan.plan_id
-                                      ? (() => {
-                                          const d = plans.find(p => p.id === plan.plan_id);
-                                          return d ? `${d.name} — ₹${d.price}/${d.validity}` : "Select plan";
-                                        })()
+                                      ? (planDef
+                                          ? `${planDef.name} — ₹${planDef.price}/${planDef.validity}`
+                                          : (plan.plan_name || <span className="text-muted-foreground">Select plan</span>))
                                       : <span className="text-muted-foreground">Select plan</span>
                                     }
                                   </span>
@@ -979,7 +1022,7 @@ const OperatorSubscribers = () => {
                                         key={p.id}
                                         value={p.name}
                                         onSelect={() => {
-                                          updatePlanRow(index, "plan_id", p.id);
+                                          updatePlanRow(rowKey, "plan_id", p.id);
                                           setOpenPlanCombo(null);
                                         }}
                                       >
@@ -1006,34 +1049,26 @@ const OperatorSubscribers = () => {
                           {/* Tenure selector */}
                           <div className="space-y-2">
                             <Label>Tenure</Label>
-                            {(() => {
-                              const planDef = plans.find(pl => pl.id === plan.plan_id);
-                              const avail = planDef?.available_validities?.length
-                                ? planDef.available_validities
-                                : planDef ? [planDef.validity] : [];
-                              return (
-                                <Select
-                                  value={plan.selected_validity || planDef?.validity || ""}
-                                  onValueChange={(v) => updatePlanRow(index, "selected_validity", v)}
-                                  disabled={!planDef || avail.length <= 1}
-                                >
-                                  <SelectTrigger>
-                                    <SelectValue placeholder="Select tenure" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {avail.map(v => {
-                                      const labels = { monthly:"Monthly", quarterly:"Quarterly", half_yearly:"Half-Yearly", yearly:"Yearly" };
-                                      const price = planDef ? priceForTenure(planDef.price, planDef.validity, v) : 0;
-                                      return (
-                                        <SelectItem key={v} value={v}>
-                                          {labels[v] || v} — ₹{price.toLocaleString('en-IN')}
-                                        </SelectItem>
-                                      );
-                                    })}
-                                  </SelectContent>
-                                </Select>
-                              );
-                            })()}
+                            <Select
+                              value={effectiveValidity}
+                              onValueChange={(v) => updatePlanRow(rowKey, "selected_validity", v)}
+                              disabled={!planDef || avail.length <= 1}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select tenure" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {avail.map(v => {
+                                  const labels = { monthly:"Monthly", quarterly:"Quarterly", half_yearly:"Half-Yearly", yearly:"Yearly" };
+                                  const price = planDef ? priceForTenure(planDef.price, planDef.validity, v) : 0;
+                                  return (
+                                    <SelectItem key={v} value={v}>
+                                      {labels[v] || v}{planDef ? ` — ₹${price.toLocaleString('en-IN')}` : ""}
+                                    </SelectItem>
+                                  );
+                                })}
+                              </SelectContent>
+                            </Select>
                           </div>
 
                           {/* Plan start date */}
@@ -1042,7 +1077,7 @@ const OperatorSubscribers = () => {
                             <Input
                               type="date"
                               value={plan.plan_start_date || ""}
-                              onChange={(e) => updatePlanRow(index, "plan_start_date", e.target.value)}
+                              onChange={(e) => updatePlanRow(rowKey, "plan_start_date", e.target.value)}
                             />
                           </div>
 
@@ -1055,8 +1090,7 @@ const OperatorSubscribers = () => {
                             <Input
                               type="date"
                               value={plan.plan_expiry_date || ""}
-                              onChange={(e) => updatePlanRow(index, "plan_expiry_date", e.target.value)}
-                              placeholder="Auto-calculated"
+                              onChange={(e) => updatePlanRow(rowKey, "plan_expiry_date", e.target.value)}
                               title="Auto-calculated from start date + tenure. You can override this."
                             />
                           </div>
@@ -1066,8 +1100,8 @@ const OperatorSubscribers = () => {
                             <Label>Discount (₹)</Label>
                             <Input
                               type="number"
-                              value={plan.discount}
-                              onChange={(e) => updatePlanRow(index, "discount", parseFloat(e.target.value) || 0)}
+                              value={plan.discount === 0 || plan.discount === "0" || plan.discount === null || plan.discount === undefined ? "" : plan.discount}
+                              onChange={(e) => updatePlanRow(rowKey, "discount", e.target.value)}
                               min="0"
                               placeholder="0"
                             />
@@ -1110,7 +1144,7 @@ const OperatorSubscribers = () => {
               </div>
 
               <div className="flex justify-end gap-2 pt-4 border-t">
-                <Button type="button" variant="outline" onClick={() => setShowDialog(false)}>
+                <Button type="button" variant="outline" onClick={() => { setShowDialog(false); resetForm(); }}>
                   Cancel
                 </Button>
                 <Button type="submit" data-testid="save-subscriber-btn">

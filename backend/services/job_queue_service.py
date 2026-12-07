@@ -381,6 +381,7 @@ class JobQueueService:
                     "plan_expiry_date": expiry_dt.strftime("%Y-%m-%d"),
                     "billing_date": start_dt.day,
                     "discount": disc,
+                    "discount_validity": selected_validity if disc > 0 else None,
                     "status": "active",
                 })
 

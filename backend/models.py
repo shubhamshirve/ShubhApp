@@ -348,6 +348,7 @@ class SubscriberPlan(SanitizedModel):
     # ── Legacy field (backward compat only, no longer drives billing) ──────────
     billing_date: Optional[int] = None      # Day of month 1-28, kept for existing records
     discount: float = 0
+    discount_validity: Optional[str] = None  # Tenure for which `discount` was configured
     status: str = "active"  # active, inactive
 
 
@@ -755,6 +756,7 @@ class WhatsAppTemplateSettings(SanitizedModel):
     invoice_template: Optional[str] = None
     reminder_template: Optional[str] = None
     payment_confirmation_template: Optional[str] = None
+    partial_payment_template: Optional[str] = None
     announcement_template: Optional[str] = None
     payment_due_reminder_template: Optional[str] = None  # Template for overdue invoice payment due reminders
 

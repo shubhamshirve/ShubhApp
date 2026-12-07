@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-04
+**Last Updated:** 2026-12-08
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.59
+**Latest Version:** V9.60
 **Latest Stable Update:** V9.57
 
 ---
@@ -23,6 +23,8 @@
 
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)
+- Plan discounts carry `discount_validity` so auto/first-invoice generation applies a subscriber discount only when the invoice tenure matches the discount's configured tenure (`get_applicable_plan_discount()` in `backend/services/invoice_helpers.py`)
+- Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs for plan rows, normalizes `YYYY-MM-DD` dates, and renders placeholders cleanly
 - Bulk upload via CSV/XLSX: columns `plan_name_1..5`, `billing_date_1..5`, `discount_1..5`
 - Duplicate WhatsApp check on bulk upload; subscriber limit enforced from SaaS plan
 
@@ -54,7 +56,7 @@
   - `invoice_notification` — new invoice (before due date cron + auto-invoice)
   - `payment_reminder` — on due date
   - `payment_due_reminder` — **overdue** (days_diff < 0); separate template assigned in settings
-  - `partial_payment` — **partial payment** (`status=partial`); supports `amount_paid`, `amount_paid_raw`, `balance_due`, `balance_due_raw`
+  - `partial_payment` — **partial payment** (`status=partial`, persisted in `whatsapp_template_settings.partial_payment_template`); supports `amount_paid`, `amount_paid_raw`, `balance_due`, `balance_due_raw`
   - `payment_confirmation` — payment confirmed
   - `announcement` — bulk or targeted announcements (`SubscriberPicker` in `Announcements.jsx`, dispatched via `spawn_background_thread` with bounded concurrency)
   - `custom` — generic

@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.59 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.60 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -41,7 +41,7 @@ git push origin live
 - Payments tab (`/operator/payments`) with search, amount sorting, XLSX/CSV export, and printable report
 - Consistent `dd/mm/yyyy` date formatting across admin and operator dashboards
 - Bulk upload: subscribers (multi-plan CSV), plans, invoices
-- Auto invoice generation via scheduled cron (blocked if wallet < ₹50)
+- Auto invoice generation via scheduled cron (blocked if wallet < ₹50) with tenure-scoped subscriber plan discounts (`discount_validity`)
 - Cancelled invoice tracking in operator dashboard
 
 ### Payments

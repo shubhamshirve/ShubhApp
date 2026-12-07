@@ -70,6 +70,29 @@ def _price_for_tenure(base_price: float, base_validity: str, selected_validity: 
     return round(base_price / base_m * sel_m, 2)
 
 
+def get_applicable_plan_discount(
+    p_info: dict,
+    invoice_validity: str,
+    base_amount: float,
+    plan_base_validity: str = "monthly",
+) -> float:
+    """
+    Apply a subscriber plan's discount only when its configured tenure matches
+    the invoice tenure being billed, clamped cleanly to [0, base_amount].
+    """
+    raw_discount = float(p_info.get("discount") or 0)
+    if raw_discount <= 0 or base_amount <= 0:
+        return 0.0
+    discount_validity = (
+        p_info.get("discount_validity")
+        or p_info.get("selected_validity")
+        or plan_base_validity
+    )
+    if discount_validity != invoice_validity:
+        return 0.0
+    return round(min(float(base_amount), raw_discount), 2)
+
+
 # ─── WhatsApp config helpers ──────────────────────────────────────────────────
 
 async def get_platform_whatsapp_config():
@@ -639,6 +662,16 @@ async def sync_subscriber_plans_from_invoice(
                 if pid not in existing_snapshot:
                     existing_snapshot[pid] = {"existed": True, "plan": dict(existing_sp)}
                     snapshot_changed = True
+                # Preserve the tenure that an existing discount belongs to before selected_validity shifts
+                if float(existing_sp.get("discount") or 0) > 0 and not existing_sp.get("discount_validity"):
+                    prior_validity = existing_sp.get("selected_validity")
+                    if not prior_validity:
+                        op_plan_doc = await db.operator_plans.find_one(
+                            {"id": pid, "deleted_at": None}, {"_id": 0, "validity": 1}
+                        )
+                        prior_validity = (op_plan_doc or {}).get("validity")
+                    if prior_validity:
+                        existing_sp["discount_validity"] = prior_validity
                 existing_sp["plan_expiry_date"] = new_expiry_str
                 old_start_str = existing_sp.get("plan_start_date") or ""
                 if new_start_str and (force or not old_start_str or new_start_str > old_start_str):

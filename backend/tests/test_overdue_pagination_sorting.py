@@ -88,13 +88,19 @@ class _FakeColl:
         for doc in docs:
             self.docs.append(copy.deepcopy(doc))
 
-    async def update_one(self, query, update):
+    async def update_one(self, query, update, upsert=False):
         for doc in self.docs:
             if self._match(doc, query):
                 if "$set" in update:
                     for k, v in update["$set"].items():
                         doc[k] = copy.deepcopy(v)
-                break
+                return
+        if upsert:
+            new_doc = {k: copy.deepcopy(v) for k, v in query.items() if not isinstance(v, dict)}
+            if "$set" in update:
+                for k, v in update["$set"].items():
+                    new_doc[k] = copy.deepcopy(v)
+            self.docs.append(new_doc)
 
     async def update_many(self, query, update):
         matched = 0
@@ -122,6 +128,8 @@ class _FakeDB:
         self.notification_queue = _FakeColl(collections.get("notification_queue"))
         self.whatsapp_templates = _FakeColl(collections.get("whatsapp_templates"))
         self.operator_wallets = _FakeColl(collections.get("operator_wallets"))
+        self.operator_plans = _FakeColl(collections.get("operator_plans"))
+        self.payment_gateways = _FakeColl(collections.get("payment_gateways"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -928,5 +936,136 @@ def test_operator_and_admin_audit_logs_filters(monkeypatch):
             date_from="2026-12-04", date_to="2026-12-04", current_user=admin_user
         )
         assert [l["id"] for l in adm_end["logs"]] == ["a3"]
+
+    asyncio.run(_run())
+
+
+def test_subscriber_discount_scoped_by_tenure_in_sync_and_cron(monkeypatch):
+    from services.invoice_helpers import get_applicable_plan_discount, sync_subscriber_plans_from_invoice
+    import utils as utils_mod
+
+    # 1. Direct helper checks
+    p_yearly = {"plan_id": "p1", "selected_validity": "yearly", "discount": 500.0, "discount_validity": "yearly"}
+    assert get_applicable_plan_discount(p_yearly, "yearly", 6000.0, "monthly") == 500.0
+    assert get_applicable_plan_discount(p_yearly, "monthly", 500.0, "monthly") == 0.0
+    assert get_applicable_plan_discount(p_yearly, "quarterly", 1500.0, "monthly") == 0.0
+
+    # Clamp discount to base_amount if discount exceeds plan price on matching tenure
+    p_capped = {"plan_id": "p1", "selected_validity": "monthly", "discount": 800.0, "discount_validity": "monthly"}
+    assert get_applicable_plan_discount(p_capped, "monthly", 500.0, "monthly") == 500.0
+
+    # 2. Legacy subscriber without discount_validity gets a manual monthly invoice -> preserves discount_validity="yearly"
+    fake_db = _FakeDB(
+        operators=[{"id": "op1", "company_name": "Acme", "charge_gst": False, "deleted_at": None}],
+        operator_plans=[{"id": "p1", "name": "Broadband 500", "price": 500.0, "validity": "monthly", "tax_percentage": 0, "tax_type": "none", "deleted_at": None}],
+        subscribers=[{
+            "id": "sub1",
+            "operator_id": "op1",
+            "name": "User A",
+            "whatsapp_number": "919999999999",
+            "plans": [{
+                "plan_id": "p1",
+                "plan_name": "Broadband 500",
+                "selected_validity": "yearly",
+                "plan_start_date": "2025-12-01",
+                "plan_expiry_date": "2026-11-30",
+                "discount": 500.0,
+                "status": "active",
+            }],
+            "deleted_at": None,
+        }],
+        invoices=[{"id": "inv-manual-m", "operator_id": "op1", "line_items": [], "plan_sync_snapshot": {}}],
+        operator_wallets=[{"operator_id": "op1", "balance": 1000.0}],
+    )
+
+    counter = {"n": 1}
+
+    async def fake_inv_num(_db):
+        counter["n"] += 1
+        return f"INV-AUTO-{counter['n']}"
+
+    monkeypatch.setattr(utils_mod, "generate_invoice_number_atomic", fake_inv_num)
+
+    async def _run():
+        # Manual monthly invoice updates selected_validity to "monthly", must retain discount_validity="yearly"
+        await sync_subscriber_plans_from_invoice(
+            fake_db,
+            "sub1",
+            [{
+                "plan_id": "p1",
+                "plan_name": "Broadband 500",
+                "is_custom": False,
+                "selected_validity": "monthly",
+                "service_start_date": "2026-12-01T00:00:00+00:00",
+                "service_end_date": "2026-12-31T00:00:00+00:00",
+            }],
+            force=True,
+            invoice_id="inv-manual-m",
+        )
+        updated_sub = await fake_db.subscribers.find_one({"id": "sub1"})
+        sp = updated_sub["plans"][0]
+        assert sp["selected_validity"] == "monthly"
+        assert sp["discount"] == 500.0
+        assert sp["discount_validity"] == "yearly"
+
+        # Auto-invoice generation for monthly must NOT apply Rs 500 yearly discount
+        svc = CronJobService(fake_db)
+        inv_monthly = await svc._create_auto_invoice(
+            {"id": "op1", "company_name": "Acme", "charge_gst": False},
+            updated_sub,
+            [sp],
+        )
+        assert inv_monthly is not None
+        assert inv_monthly["base_amount"] == 500.0
+        assert inv_monthly["discount"] == 0.0
+        assert inv_monthly["final_amount"] == 500.0
+
+        # Mark monthly invoice paid so previous-pending carry-forward isn't added onto the next check
+        await fake_db.invoices.update_one({"id": inv_monthly["id"]}, {"$set": {"status": "paid"}})
+
+        # Auto-invoice generation when billed on yearly MUST still apply Rs 500 discount
+        sp_yearly = {**sp, "selected_validity": "yearly"}
+        inv_yearly = await svc._create_auto_invoice(
+            {"id": "op1", "company_name": "Acme", "charge_gst": False},
+            updated_sub,
+            [sp_yearly],
+        )
+        assert inv_yearly is not None
+        assert inv_yearly["base_amount"] == 6000.0
+        assert inv_yearly["discount"] == 500.0
+        assert inv_yearly["final_amount"] == 5500.0
+
+    asyncio.run(_run())
+
+
+def test_whatsapp_template_settings_persists_partial_payment_template(monkeypatch):
+    import routers.admin as admin_router
+    from models import WhatsAppTemplateSettings
+
+    fake_db = _FakeDB()
+    monkeypatch.setattr(admin_router, "db", fake_db)
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(admin_router, "log_audit", fake_audit)
+    admin_user = {"role": "admin", "id": "adm1", "name": "Admin"}
+
+    async def _run():
+        # Empty settings includes partial_payment_template default
+        initial = await admin_router.get_whatsapp_template_settings(current_user=admin_user)
+        assert initial["partial_payment_template"] == ""
+
+        # Saving partial_payment_template persists and returns on GET
+        await admin_router.update_whatsapp_template_settings(
+            WhatsAppTemplateSettings(
+                invoice_template="inv_tpl",
+                partial_payment_template="partial_payment_v1",
+            ),
+            current_user=admin_user,
+        )
+        loaded = await admin_router.get_whatsapp_template_settings(current_user=admin_user)
+        assert loaded["invoice_template"] == "inv_tpl"
+        assert loaded["partial_payment_template"] == "partial_payment_v1"
 
     asyncio.run(_run())

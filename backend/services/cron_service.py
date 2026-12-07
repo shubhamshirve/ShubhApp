@@ -467,7 +467,10 @@ class CronJobService:
                 base_amount = round(plan.get("price", 0) / base_months * svc_months, 2)
             else:
                 base_amount = plan.get("price", 0)
-            discount = p_info.get("discount", 0)
+            from services.invoice_helpers import get_applicable_plan_discount
+            discount = get_applicable_plan_discount(
+                p_info, effective_validity, base_amount, plan_base_validity=validity
+            )
 
             tax_amount = 0
             if can_charge_gst and plan.get("tax_percentage", 0) > 0:
@@ -718,8 +721,6 @@ class CronJobService:
             else:
                 service_end = service_start + timedelta(days=service_days)
 
-            discount = float(p_info.get("discount", 0))
-
             # Scale base price to the effective tenure
             base_months = VALIDITY_MONTHS.get(base_validity, 1)
             sel_months = VALIDITY_MONTHS.get(effective_validity, base_months)
@@ -728,6 +729,11 @@ class CronJobService:
                 base_amount = round(raw_price / base_months * sel_months, 2)
             else:
                 base_amount = raw_price
+
+            from services.invoice_helpers import get_applicable_plan_discount
+            discount = get_applicable_plan_discount(
+                p_info, effective_validity, base_amount, plan_base_validity=base_validity
+            )
 
             tax_amount = 0.0
             if can_charge_gst and plan.get("tax_percentage", 0) > 0:
