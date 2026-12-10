@@ -23,7 +23,10 @@ export function sortItemsByField(items, sortConfig, valueGetter) {
     if (!Number.isNaN(numA) && !Number.isNaN(numB)) {
       return (numA - numB) * dir;
     }
-    return String(rawA ?? "").localeCompare(String(rawB ?? "")) * dir;
+    return String(rawA ?? "").localeCompare(String(rawB ?? ""), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    }) * dir;
   });
 }
 

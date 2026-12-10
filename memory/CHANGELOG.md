@@ -1,6 +1,20 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.63
+# Current Version: V9.64
 # Latest Stable Update: V9.57
+
+## 2026-12-11
+
+### V9.64 — Sorting for Plans & SaaS Plans Lists
+
+- **Operator Plans Sorting (`frontend/src/pages/operator/Plans.jsx`)**:
+  - Made all columns in the Operator Plans table sortable via clickable headers: **Plan Name**, **Price**, **Base Validity** (chronological by months: Monthly → Yearly), **Available Tenures** (count), **Tax** (`0` when `tax_type === "none"`), and **Status**.
+  - Added a synchronized **Sort** dropdown (`PLAN_SORT_OPTIONS`) next to search (`Name`, `Price`, `Validity`, `Tax %` ascending/descending) resetting pagination to page 1.
+- **Admin SaaS Plans Sorting (`frontend/src/pages/admin/SaaSPlans.jsx`)**:
+  - Added a **Sort** dropdown (`SAAS_PLAN_SORT_OPTIONS`) in the SaaS Plans header to sort plan cards by **Name**, **Monthly Price**, or **Per Invoice Price** ascending/descending, resetting pagination to page 1.
+- **Natural String Sorting (`frontend/src/components/ListControls.jsx`)**:
+  - Updated `sortItemsByField` string comparisons to use case-insensitive natural ordering (`localeCompare(..., undefined, { numeric: true, sensitivity: "base" })`).
+
+---
 
 ## 2026-12-10
 

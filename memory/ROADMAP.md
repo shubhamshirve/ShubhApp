@@ -1,7 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.63)
+## Completed (as of V9.64)
 
+- [x] Sorting controls on Operator Plans (`Plans.jsx`: all columns + synced Sort selector) & Admin SaaS Plans (`SaaSPlans.jsx`: Name, Monthly Price, Per Invoice Price) with natural string ordering (`ListControls.jsx`)
 - [x] **Remind All** status filter (`pending`, `partial`, `overdue` selection) with live count/cost preview and background dispatch (`Invoices.jsx`)
 - [x] Removed `Migrate to Expiry Billing` button from Subscribers page (`Subscribers.jsx`)
 - [x] Auto-delete Audit Logs older than 3 months (`cleanup_old_audit_logs()` + daily cron) with retention banner on Admin & Operator Audit Logs pages

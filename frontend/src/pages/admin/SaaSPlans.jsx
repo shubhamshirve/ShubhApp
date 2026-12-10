@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AdminLayout } from "../../components/Layout";
 import { useAuth } from "../../App";
 import { Button } from "../../components/ui/button";
@@ -7,10 +7,32 @@ import { Label } from "../../components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Checkbox } from "../../components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import { toast } from "sonner";
 import { Package, Plus, Pencil, Trash2, RefreshCw, IndianRupee, FileText } from "lucide-react";
-import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
+import {
+  DEFAULT_PAGE_SIZE,
+  PaginationControls,
+  paginateItems,
+  sortItemsByField,
+} from "../../components/ListControls";
+
+const SAAS_PLAN_SORT_OPTIONS = [
+  { value: "default", label: "Sort: Default" },
+  { value: "name:asc", label: "Name (A → Z)" },
+  { value: "name:desc", label: "Name (Z → A)" },
+  { value: "monthly_price:asc", label: "Monthly Price (Low → High)" },
+  { value: "monthly_price:desc", label: "Monthly Price (High → Low)" },
+  { value: "per_invoice_price:asc", label: "Per Invoice (Low → High)" },
+  { value: "per_invoice_price:desc", label: "Per Invoice (High → Low)" },
+];
 
 export default function AdminSaaSPlans() {
   const { authAxios } = useAuth();
@@ -21,6 +43,7 @@ export default function AdminSaaSPlans() {
   const [editingPlan, setEditingPlan] = useState(null);
   const [saving, setSaving] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [sortConfig, setSortConfig] = useState(null);
 
   const emptyForm = {
     name: "",
@@ -117,24 +140,60 @@ export default function AdminSaaSPlans() {
     }
   };
 
+  const sortedPlans = useMemo(
+    () =>
+      sortItemsByField(plans, sortConfig, (plan, field) => {
+        if (field === "monthly_price") return Number(plan?.monthly_price ?? 0);
+        if (field === "per_invoice_price") return Number(plan?.per_invoice_price ?? 10);
+        if (field === "name") return plan?.name || "";
+        return plan?.[field];
+      }),
+    [plans, sortConfig]
+  );
+
+  const sortSelectValue = sortConfig?.field ? `${sortConfig.field}:${sortConfig.order}` : "default";
+  const handleSortChange = (val) => {
+    if (val === "default") {
+      setSortConfig(null);
+    } else {
+      const [field, order] = val.split(":");
+      setSortConfig({ field, order });
+    }
+    setCurrentPage(1);
+  };
+
   const {
     pagedItems: paginatedPlans,
     totalItems: totalPlans,
     safePage: plansSafePage,
-  } = paginateItems(plans, currentPage, DEFAULT_PAGE_SIZE);
+  } = paginateItems(sortedPlans, currentPage, DEFAULT_PAGE_SIZE);
 
   return (
     <AdminLayout title="SaaS Plans">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">SaaS Plans</h2>
             <p className="text-sm text-slate-500">All prices are exclusive of GST — 18% GST will be added at checkout</p>
           </div>
-          <Button onClick={openCreate} className="bg-[#0066B2] hover:bg-[#004080] text-white" data-testid="create-plan-btn">
-            <Plus className="w-4 h-4 mr-2" /> New Plan
-          </Button>
+          <div className="flex items-center gap-2">
+            <Select value={sortSelectValue} onValueChange={handleSortChange}>
+              <SelectTrigger className="w-52" data-testid="saas-plans-sort-select">
+                <SelectValue placeholder="Sort plans" />
+              </SelectTrigger>
+              <SelectContent>
+                {SAAS_PLAN_SORT_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button onClick={openCreate} className="bg-[#0066B2] hover:bg-[#004080] text-white" data-testid="create-plan-btn">
+              <Plus className="w-4 h-4 mr-2" /> New Plan
+            </Button>
+          </div>
         </div>
 
         {/* Plans Grid */}

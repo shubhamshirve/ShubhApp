@@ -55,6 +55,37 @@ const priceForTenure = (basePrice, baseValidity, targetValidity) => {
   return Math.round((basePrice / bm * tm) * 100) / 100;
 };
 
+const getPlanSortValue = (plan, field) => {
+  switch (field) {
+    case "validity":
+      return VALIDITY_MONTHS[plan?.validity] || 0;
+    case "tenures_count":
+      return plan?.available_validities?.length ? plan.available_validities.length : 1;
+    case "tax_percentage":
+      return plan?.tax_type === "none" ? 0 : Number(plan?.tax_percentage || 0);
+    case "price":
+      return Number(plan?.price || 0);
+    case "name":
+      return plan?.name || "";
+    case "status":
+      return plan?.status || "";
+    default:
+      return plan?.[field];
+  }
+};
+
+const PLAN_SORT_OPTIONS = [
+  { value: "default", label: "Sort: Default" },
+  { value: "name:asc", label: "Name (A → Z)" },
+  { value: "name:desc", label: "Name (Z → A)" },
+  { value: "price:asc", label: "Price (Low → High)" },
+  { value: "price:desc", label: "Price (High → Low)" },
+  { value: "validity:asc", label: "Validity (Short → Long)" },
+  { value: "validity:desc", label: "Validity (Long → Short)" },
+  { value: "tax_percentage:asc", label: "Tax % (Low → High)" },
+  { value: "tax_percentage:desc", label: "Tax % (High → Low)" },
+];
+
 const OperatorPlans = () => {
   const { authAxios, user } = useAuth();
   const isStaff = user?.role === "staff";
@@ -125,9 +156,19 @@ const OperatorPlans = () => {
   }, [searchQuery, plans]);
 
   const sortedPlans = useMemo(
-    () => sortItemsByField(filteredPlans, sortConfig),
+    () => sortItemsByField(filteredPlans, sortConfig, getPlanSortValue),
     [filteredPlans, sortConfig]
   );
+  const sortSelectValue = sortConfig?.field ? `${sortConfig.field}:${sortConfig.order}` : "default";
+  const handleSortSelect = (val) => {
+    if (val === "default") {
+      setSortConfig(null);
+    } else {
+      const [field, order] = val.split(":");
+      setSortConfig({ field, order });
+    }
+    setCurrentPage(1);
+  };
   const {
     pagedItems: paginatedPlans,
     totalItems: totalPlans,
@@ -301,6 +342,18 @@ const OperatorPlans = () => {
                 className="pl-10"
               />
             </div>
+            <Select value={sortSelectValue} onValueChange={handleSortSelect}>
+              <SelectTrigger className="w-full sm:w-48" data-testid="plans-sort-select">
+                <SelectValue placeholder="Sort plans" />
+              </SelectTrigger>
+              <SelectContent>
+                {PLAN_SORT_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               variant="outline"
               onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
@@ -349,17 +402,42 @@ const OperatorPlans = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Plan Name</TableHead>
+                    <SortableAmountHead
+                      label="Plan Name"
+                      field="name"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
                     <SortableAmountHead
                       label="Price"
                       field="price"
                       sortConfig={sortConfig}
                       onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
                     />
-                    <TableHead>Base Validity</TableHead>
-                    <TableHead>Available Tenures</TableHead>
-                    <TableHead>Tax</TableHead>
-                    <TableHead>Status</TableHead>
+                    <SortableAmountHead
+                      label="Base Validity"
+                      field="validity"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
+                    <SortableAmountHead
+                      label="Available Tenures"
+                      field="tenures_count"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
+                    <SortableAmountHead
+                      label="Tax"
+                      field="tax_percentage"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
+                    <SortableAmountHead
+                      label="Status"
+                      field="status"
+                      sortConfig={sortConfig}
+                      onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
+                    />
                     <TableHead className="w-[100px] text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>

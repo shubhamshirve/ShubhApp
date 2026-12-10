@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-10
+**Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.63
+**Latest Version:** V9.64
 **Latest Stable Update:** V9.57
 
 ---
@@ -36,7 +36,7 @@
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
 - **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
-- **Pagination & Amount Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns (`Base`, `GST`, `Total`, `Discount`, `Balance`, `Revenue`, `Tax`, `Price`, `Amount`, `Invoice Amt`, `Paid Amt`)
+- **Pagination & Amount/Plan Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns, plus full sorting on Operator Plans (`Plan Name`, `Price`, `Base Validity`, `Available Tenures`, `Tax`, `Status` + toolbar Sort selector in `Plans.jsx`) and Admin SaaS Plans (`Name`, `Monthly Price`, `Per Invoice Price` selector in `SaaSPlans.jsx`) using natural case-insensitive string ordering in `sortItemsByField`
 - **Invoices page** includes `partial` in status filter; `Edit Invoice` is enabled for both `pending` and `overdue` invoices (moving due date to today/future resets `overdue` → `pending`); uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
 - **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
 - **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
