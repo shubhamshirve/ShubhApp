@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { Card, CardContent } from "../../components/ui/card";
@@ -77,10 +77,8 @@ import {
   ExternalLink,
   Pencil,
   Trash2,
-  Upload,
-  FileSpreadsheet,
+  Wallet,
   AlertCircle,
-  XCircle,
   Loader2,
   Smartphone,
   ChevronsUpDown,
@@ -267,15 +265,14 @@ const OperatorInvoices = () => {
     payment_date: new Date(),
     amount_paid: "",
   });
-  const [showBulkDialog, setShowBulkDialog] = useState(false);
-  const [bulkFile, setBulkFile] = useState(null);
-  const [bulkUploading, setBulkUploading] = useState(false);
-  const [bulkResult, setBulkResult] = useState(null);
+  const [showRemindAllDialog, setShowRemindAllDialog] = useState(false);
+  const [remindAllPreview, setRemindAllPreview] = useState(null);
+  const [remindAllPreviewLoading, setRemindAllPreviewLoading] = useState(false);
+  const [remindAllSending, setRemindAllSending] = useState(false);
   const [dashboardStats, setDashboardStats] = useState(null);
   const [sendingWebJS, setSendingWebJS] = useState(null); // invoice id being sent via WebJS
   const [invoiceSettings, setInvoiceSettings] = useState(null);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
-  const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({
     subscriber_id: "",
     line_items: [{
@@ -416,61 +413,35 @@ const OperatorInvoices = () => {
     }
   };
 
-  const handleDownloadSample = async () => {
+  const handleOpenRemindAll = async () => {
+    setShowRemindAllDialog(true);
+    setRemindAllPreview(null);
+    setRemindAllPreviewLoading(true);
     try {
-      const res = await authAxios.get("/operator/invoices/sample-csv", { responseType: "blob" });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "invoices_sample.csv";
-      document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch {
-      toast.error("Failed to download sample");
-    }
-  };
-
-  const pollJobStatusInBackground = async (jobId) => {
-    const maxAttempts = 300;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        const res = await authAxios.get(`/operator/jobs/${jobId}`);
-        const { status, result, error } = res.data;
-
-        if (status === "completed") {
-          await fetchInvoices();
-          await fetchDashboard();
-          return;
-        } else if (status === "failed") {
-          return;
-        }
-        await new Promise(resolve => setTimeout(resolve, 3000));
-      } catch (e) {
-        return;
-      }
-    }
-  };
-
-  const handleBulkUpload = async () => {
-    if (!bulkFile) return;
-    setBulkUploading(true);
-    setBulkResult(null);
-    try {
-      const form = new FormData();
-      form.append("file", bulkFile);
-      const res = await authAxios.post("/operator/invoices/bulk-upload", form, {
-        headers: { "Content-Type": "multipart/form-data" }
-      });
-      const { job_id } = res.data;
-      toast.success("File uploaded successfully. Processing in background...");
-      // Close dialog immediately
-      setShowBulkDialog(false);
-      setBulkUploading(false);
-      // Start background polling without awaiting
-      pollJobStatusInBackground(job_id);
+      const res = await authAxios.get("/operator/invoices/remind-all/preview");
+      setRemindAllPreview(res.data);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Upload failed");
-      setBulkUploading(false);
+      toast.error(error.response?.data?.detail || "Failed to calculate reminder cost and wallet balance");
+      setShowRemindAllDialog(false);
+    } finally {
+      setRemindAllPreviewLoading(false);
+    }
+  };
+
+  const handleConfirmRemindAll = async () => {
+    setRemindAllSending(true);
+    try {
+      const res = await authAxios.post("/operator/invoices/remind-all");
+      toast.success(
+        res.data?.message ||
+          "WhatsApp payment reminders queued in the background. Wallet will be deducted per message sent."
+      );
+      setShowRemindAllDialog(false);
+      setRemindAllPreview(null);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Failed to start Remind All");
+    } finally {
+      setRemindAllSending(false);
     }
   };
 
@@ -1121,11 +1092,13 @@ const OperatorInvoices = () => {
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
+              onClick={handleOpenRemindAll}
               disabled={isReadOnly}
+              data-testid="remind-all-invoices-btn"
+              className="border-amber-300 text-amber-800 hover:bg-amber-50"
             >
-              <Upload className="w-4 h-4 mr-2" />
-              Bulk Upload
+              <Bell className="w-4 h-4 mr-2 text-amber-600" />
+              Remind All
             </Button>
             <Button 
               onClick={() => { resetForm(); setShowDialog(true); }}
@@ -1592,79 +1565,151 @@ const OperatorInvoices = () => {
         </Dialog>
 
         <Dialog
-          open={showBulkDialog}
+          open={showRemindAllDialog}
           onOpenChange={(open) => {
-            setShowBulkDialog(open);
-            if (!open) {
-              setBulkFile(null);
-              setBulkResult(null);
+            if (!remindAllSending) {
+              setShowRemindAllDialog(open);
+              if (!open) setRemindAllPreview(null);
             }
           }}
         >
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-                Bulk Upload Invoices
+                <Bell className="w-5 h-5 text-amber-600" />
+                Remind All Pending & Overdue Invoices
               </DialogTitle>
               <DialogDescription>
-                Upload a CSV or XLSX file to create multiple invoices at once.
+                Send WhatsApp payment reminders in the background to all pending, partially paid, and overdue invoices.
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4">
-              <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-blue-800">Download Sample File</p>
-                  <p className="text-xs text-blue-600 mt-0.5">
-                    Columns: subscriber_whatsapp_number, plan_name, base_amount, discount, service_start_date, service_end_date, due_date
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" className="shrink-0 border-blue-200 text-blue-700" onClick={handleDownloadSample}>
-                  <Download className="w-3.5 h-3.5 mr-1" /> Sample CSV
-                </Button>
-              </div>
 
-              <div
-                className="border-2 border-dashed border-slate-200 rounded-lg p-6 text-center cursor-pointer hover:border-slate-400 transition-colors"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  className="hidden"
-                  onChange={(e) => { setBulkFile(e.target.files?.[0] || null); setBulkResult(null); }}
-                />
-                <Upload className="w-8 h-8 mx-auto mb-2 text-slate-400" />
-                {bulkFile ? (
-                  <p className="text-sm font-medium text-slate-700">{bulkFile.name}</p>
-                ) : (
-                  <p className="text-sm text-slate-500">Click to select CSV or XLSX file</p>
-                )}
+            {remindAllPreviewLoading ? (
+              <div className="flex flex-col items-center justify-center py-8 gap-2 text-sm text-slate-500">
+                <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
+                <span>Calculating eligible invoices and wallet cost...</span>
               </div>
-
-              {bulkResult && (
-                <div className="bg-slate-50 rounded-lg p-3 space-y-2">
-                  <div className="flex gap-4 text-sm">
-                    <span className="flex items-center gap-1 text-emerald-700"><CheckCircle className="w-4 h-4" /> {bulkResult.created} created</span>
-                    <span className="flex items-center gap-1 text-amber-600"><AlertCircle className="w-4 h-4" /> {bulkResult.skipped} skipped</span>
-                    <span className="flex items-center gap-1 text-red-600"><XCircle className="w-4 h-4" /> {bulkResult.errors?.length || 0} errors</span>
+            ) : remindAllPreview ? (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">Eligible Invoices (with WhatsApp)</span>
+                    <span className="font-semibold text-slate-900">{remindAllPreview.eligible_count}</span>
                   </div>
-                  {bulkResult.errors?.length > 0 && (
-                    <div className="text-xs text-red-600 space-y-0.5 max-h-24 overflow-y-auto">
-                      {bulkResult.errors.map((e, i) => <div key={`inv-err-${e.row}-${i}`}>Row {e.row}: {e.reason}</div>)}
-                    </div>
+                  <div className="flex flex-wrap gap-2 text-xs text-slate-600 pt-1">
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                      Pending: {remindAllPreview.status_counts?.pending ?? 0}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800">
+                      Partial: {remindAllPreview.status_counts?.partial ?? 0}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-red-100 text-red-800">
+                      Overdue: {remindAllPreview.status_counts?.overdue ?? 0}
+                    </span>
+                  </div>
+                  {remindAllPreview.skipped_no_phone > 0 && (
+                    <p className="text-xs text-amber-700 pt-1">
+                      {remindAllPreview.skipped_no_phone} invoice(s) skipped because subscriber has no WhatsApp number.
+                    </p>
                   )}
                 </div>
-              )}
 
-              <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" onClick={() => setShowBulkDialog(false)}>Close</Button>
-                <Button className="flex-1" onClick={handleBulkUpload} disabled={!bulkFile || bulkUploading}>
-                  {bulkUploading ? "Uploading..." : "Upload File"}
-                </Button>
+                <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">Fee per WhatsApp message</span>
+                    <span className="font-medium text-slate-900">
+                      ₹{Number(remindAllPreview.per_message_cost ?? 0.5).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-blue-200/70 pt-2">
+                    <span className="font-medium text-slate-800">Amount deducted from Wallet</span>
+                    <span className="font-bold text-blue-800">
+                      ₹{Number(remindAllPreview.total_cost ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="flex items-center gap-1">
+                      <Wallet className="w-3.5 h-3.5" />
+                      Current Wallet Balance
+                    </span>
+                    <span className="font-medium text-slate-800">
+                      ₹{Number(remindAllPreview.wallet_balance ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>Balance After Deduction</span>
+                    <span
+                      className={`font-semibold ${
+                        remindAllPreview.sufficient_balance ? "text-emerald-700" : "text-red-600"
+                      }`}
+                    >
+                      ₹{Number(remindAllPreview.balance_after ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                {!remindAllPreview.has_whatsapp_addon && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>WhatsApp Notifications add-on is not enabled for your plan.</span>
+                  </div>
+                )}
+                {remindAllPreview.has_whatsapp_addon && !remindAllPreview.whatsapp_configured && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>WhatsApp is not configured. Please contact admin.</span>
+                  </div>
+                )}
+                {remindAllPreview.eligible_count === 0 && (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>No pending, partially paid, or overdue invoices with subscriber WhatsApp numbers found.</span>
+                  </div>
+                )}
+                {remindAllPreview.eligible_count > 0 && !remindAllPreview.sufficient_balance && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Insufficient wallet balance. Please recharge your wallet with at least{" "}
+                      <strong>
+                        ₹{(Number(remindAllPreview.total_cost) - Number(remindAllPreview.wallet_balance)).toFixed(2)}
+                      </strong>{" "}
+                      more to send all reminders.
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => {
+                      setShowRemindAllDialog(false);
+                      setRemindAllPreview(null);
+                    }}
+                    disabled={remindAllSending}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    className="flex-1 bg-amber-600 hover:bg-amber-700 text-white"
+                    onClick={handleConfirmRemindAll}
+                    disabled={
+                      remindAllSending ||
+                      !remindAllPreview.has_whatsapp_addon ||
+                      !remindAllPreview.whatsapp_configured ||
+                      remindAllPreview.eligible_count === 0 ||
+                      !remindAllPreview.sufficient_balance
+                    }
+                    data-testid="confirm-remind-all-btn"
+                  >
+                    {remindAllSending
+                      ? "Starting..."
+                      : `Send Reminders (₹${Number(remindAllPreview.total_cost ?? 0).toFixed(2)})`}
+                  </Button>
+                </div>
               </div>
-            </div>
+            ) : null}
           </DialogContent>
         </Dialog>
 

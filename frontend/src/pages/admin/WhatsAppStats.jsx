@@ -242,6 +242,7 @@ export default function WhatsAppStats() {
   // Stats
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [statsRefreshing, setStatsRefreshing] = useState(false);
 
   // Message logs
   const [logs, setLogs] = useState([]);
@@ -287,28 +288,40 @@ export default function WhatsAppStats() {
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResult, setDiagResult] = useState(null);
 
-  const fetchStats = useCallback(async () => {
+  const fetchStats = useCallback(async ({ refresh = false } = {}) => {
     try {
-      setStatsLoading(true);
-      const res = await authAxios.get("/admin/whatsapp-stats");
+      if (refresh) {
+        setStatsRefreshing(true);
+      } else {
+        setStatsLoading((prev) => (stats === null ? true : prev));
+      }
+      const res = await authAxios.get(`/admin/whatsapp-stats${refresh ? "?refresh=true" : ""}`);
       setStats(res.data);
     } catch {
       toast.error("Failed to load WhatsApp stats");
     } finally {
       setStatsLoading(false);
+      setStatsRefreshing(false);
     }
   }, [authAxios]);
 
-  const fetchLogs = useCallback(async (page = 1) => {
+  const fetchLogs = useCallback(async (page = 1, overrides = null) => {
     try {
       setLogsLoading(true);
+      const sStatus = overrides ? overrides.status : filterStatus;
+      const sDelivery = overrides ? overrides.deliveryStatus : filterDeliveryStatus;
+      const sCategory = overrides ? overrides.category : filterCategory;
+      const sSearch = overrides ? overrides.search : filterSearch;
+      const sDateFrom = overrides ? overrides.dateFrom : filterDateFrom;
+      const sDateTo = overrides ? overrides.dateTo : filterDateTo;
+
       const params = new URLSearchParams({ page, per_page: 15 });
-      if (filterStatus && filterStatus !== "all") params.append("status", filterStatus);
-      if (filterDeliveryStatus && filterDeliveryStatus !== "all") params.append("delivery_status", filterDeliveryStatus);
-      if (filterCategory && filterCategory !== "all") params.append("template_category", filterCategory);
-      if (filterSearch) params.append("search", filterSearch);
-      if (filterDateFrom) params.append("date_from", filterDateFrom);
-      if (filterDateTo) params.append("date_to", filterDateTo);
+      if (sStatus && sStatus !== "all") params.append("status", sStatus);
+      if (sDelivery && sDelivery !== "all") params.append("delivery_status", sDelivery);
+      if (sCategory && sCategory !== "all") params.append("template_category", sCategory);
+      if (sSearch) params.append("search", sSearch);
+      if (sDateFrom) params.append("date_from", sDateFrom);
+      if (sDateTo) params.append("date_to", sDateTo);
 
       const res = await authAxios.get(`/admin/whatsapp-message-logs?${params.toString()}`);
       setLogs(res.data.logs || []);
@@ -368,13 +381,18 @@ export default function WhatsAppStats() {
   }, [authAxios]);
 
   useEffect(() => {
-    fetchStats();
-    fetchErrorLogs();
-  }, [fetchStats, fetchErrorLogs]);
-
-  useEffect(() => {
+    fetchStats({ refresh: false });
     fetchLogs(1);
-  }, [fetchLogs]);
+    fetchErrorLogs();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Silent background stats refresh: updates server cache without modifying visible screen until user clicks Refresh
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      authAxios.get("/admin/whatsapp-stats?background_only=true").catch(() => {});
+    }, 60000);
+    return () => clearInterval(intervalId);
+  }, [authAxios]);
 
   useEffect(() => {
     if (activeTab === "webhook-events") {
@@ -388,7 +406,7 @@ export default function WhatsAppStats() {
       setClearingLogs(true);
       const res = await authAxios.delete("/admin/whatsapp-message-logs");
       toast.success(res.data.message);
-      fetchStats();
+      fetchStats({ refresh: true });
       fetchLogs(1);
     } catch {
       toast.error("Failed to clear logs");
@@ -422,6 +440,14 @@ export default function WhatsAppStats() {
     setFilterSearch("");
     setFilterDateFrom("");
     setFilterDateTo("");
+    fetchLogs(1, {
+      status: "all",
+      deliveryStatus: "all",
+      category: "all",
+      search: "",
+      dateFrom: "",
+      dateTo: "",
+    });
   };
 
   const handleOpenLog = useCallback((log) => {
@@ -474,15 +500,16 @@ export default function WhatsAppStats() {
             <Button
               variant="outline"
               onClick={() => {
-                fetchStats();
+                fetchStats({ refresh: true });
                 fetchLogs(logsPage);
                 fetchErrorLogs();
                 if (activeTab === "webhook-events") fetchWebhookEvents(webhookEventsPage);
               }}
+              disabled={statsRefreshing}
               className="gap-2"
             >
-              <RefreshCw className="w-4 h-4" />
-              Refresh
+              <RefreshCw className={`w-4 h-4 ${statsRefreshing ? "animate-spin" : ""}`} />
+              {statsRefreshing ? "Refreshing..." : "Refresh"}
             </Button>
             <Button
               variant="outline"
@@ -496,8 +523,23 @@ export default function WhatsAppStats() {
           </div>
         </div>
 
+        {/* Auto-retention & background refresh info */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              WhatsApp message logs older than <strong>3 months</strong> are automatically deleted daily. Stats refresh silently in the background — click <strong>Refresh</strong> to view latest values.
+            </span>
+          </div>
+          {stats?.refreshed_at && (
+            <span className="text-blue-700 whitespace-nowrap">
+              Last loaded: {formatDate(stats.refreshed_at)}
+            </span>
+          )}
+        </div>
+
         {/* Stats Cards */}
-        {statsLoading ? (
+        {statsLoading && !stats ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[...Array(4)].map((_, i) => (
               <Card key={`skeleton-${i}`}>

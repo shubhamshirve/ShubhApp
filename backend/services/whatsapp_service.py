@@ -653,3 +653,163 @@ async def build_wa_send_params(
         "template_name": template_name,
         "body_vars": body_vars,
     }
+
+
+# ─── Shared WhatsApp Stats Computation & Background Cache ────────────────────
+
+WHATSAPP_LOG_RETENTION_MONTHS = 3
+
+
+def _stats_cache_scope(operator_id: Optional[str] = None) -> str:
+    return f"operator:{operator_id}" if operator_id else "admin"
+
+
+async def compute_whatsapp_stats(target_db, operator_id: Optional[str] = None) -> dict:
+    """Compute WhatsApp message stats preserving the UI schema for Admin and Operator pages."""
+    from datetime import timedelta
+
+    base_q: Dict[str, Any] = {"operator_id": operator_id} if operator_id else {}
+    now = datetime.now(timezone.utc)
+    today_str = now.strftime("%Y-%m-%dT00:00:00")
+    month_str = now.strftime("%Y-%m-01T00:00:00")
+
+    total = await target_db.whatsapp_message_logs.count_documents(base_q)
+    total_today = await target_db.whatsapp_message_logs.count_documents({**base_q, "created_at": {"$gte": today_str}})
+    total_month = await target_db.whatsapp_message_logs.count_documents({**base_q, "created_at": {"$gte": month_str}})
+    total_sent = await target_db.whatsapp_message_logs.count_documents({**base_q, "status": "sent"})
+    total_failed = await target_db.whatsapp_message_logs.count_documents({**base_q, "status": "failed"})
+
+    match_stage = [{"$match": base_q}] if base_q else []
+
+    by_template = {}
+    if not operator_id:
+        templates_pipeline = [
+            *match_stage,
+            {"$group": {"_id": "$template_name", "count": {"$sum": 1}}},
+            {"$sort": {"count": -1}},
+            {"$limit": 10},
+        ]
+        templates_agg = await target_db.whatsapp_message_logs.aggregate(templates_pipeline).to_list(10)
+        by_template = {t["_id"]: t["count"] for t in templates_agg if t.get("_id")}
+
+    categories_pipeline = [
+        *match_stage,
+        {"$group": {"_id": "$template_category", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+    ]
+    categories_agg = await target_db.whatsapp_message_logs.aggregate(categories_pipeline).to_list(20)
+    by_category = {c["_id"]: c["count"] for c in categories_agg if c.get("_id")}
+
+    trigger_pipeline = [
+        *match_stage,
+        {"$group": {"_id": "$trigger", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+    ]
+    trigger_agg = await target_db.whatsapp_message_logs.aggregate(trigger_pipeline).to_list(10)
+    by_trigger = {t["_id"]: t["count"] for t in trigger_agg if t.get("_id")}
+
+    seven_days_ago = (now - timedelta(days=6)).strftime("%Y-%m-%dT00:00:00")
+    recent_pipeline = [
+        {"$match": {**base_q, "created_at": {"$gte": seven_days_ago}}},
+        {"$group": {
+            "_id": {"$substr": ["$created_at", 0, 10]},
+            "sent": {"$sum": {"$cond": [{"$eq": ["$status", "sent"]}, 1, 0]}},
+            "failed": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}},
+        }},
+        {"$sort": {"_id": 1}},
+    ]
+    recent_agg = await target_db.whatsapp_message_logs.aggregate(recent_pipeline).to_list(7)
+    recent_7_days = [{"date": r["_id"], "sent": r["sent"], "failed": r["failed"]} for r in recent_agg]
+
+    result = {
+        "total": total,
+        "today": total_today,
+        "this_month": total_month,
+        "sent": total_sent,
+        "failed": total_failed,
+        "success_rate": round(total_sent / total * 100, 1) if total > 0 else 0,
+        "by_category": by_category,
+        "by_trigger": by_trigger,
+        "recent_7_days": recent_7_days,
+        "refreshed_at": now.isoformat(),
+        "retention_months": WHATSAPP_LOG_RETENTION_MONTHS,
+    }
+    if not operator_id:
+        result["by_template"] = by_template
+    return result
+
+
+async def refresh_whatsapp_stats_cache(target_db, operator_id: Optional[str] = None) -> dict:
+    """Compute fresh WhatsApp stats and persist them in global_settings cache."""
+    scope = _stats_cache_scope(operator_id)
+    stats = await compute_whatsapp_stats(target_db, operator_id=operator_id)
+    doc = {
+        "type": "whatsapp_stats_cache",
+        "scope": scope,
+        "operator_id": operator_id,
+        "stats": stats,
+        "updated_at": stats["refreshed_at"],
+    }
+    await target_db.global_settings.update_one(
+        {"type": "whatsapp_stats_cache", "scope": scope},
+        {"$set": doc},
+        upsert=True,
+    )
+    return stats
+
+
+async def get_whatsapp_stats_with_cache(
+    target_db,
+    *,
+    operator_id: Optional[str] = None,
+    refresh: bool = False,
+    background_only: bool = False,
+) -> dict:
+    """
+    Manage WhatsApp stats snapshots without blocking the UI with unnecessary auto-recomputes:
+      - background_only=True: spawn a daemon thread to update cache in the background and return immediately.
+      - refresh=True: compute fresh stats immediately, update cache, and return the new stats.
+      - default (initial page load): return cached stats immediately if available (while spawning a
+        background refresh thread), or compute once if no cache exists yet.
+    """
+    from services.background_runner import spawn_background_thread
+
+    scope = _stats_cache_scope(operator_id)
+    job_name = f"wa_stats_refresh:{scope}"
+
+    if background_only:
+        run_id, _ = spawn_background_thread(
+            lambda wdb: refresh_whatsapp_stats_cache(wdb, operator_id=operator_id),
+            name=job_name,
+            target_db=target_db,
+            prevent_overlap=True,
+        )
+        return {
+            "status": "refreshing_in_background",
+            "background": True,
+            "run_id": run_id,
+            "retention_months": WHATSAPP_LOG_RETENTION_MONTHS,
+        }
+
+    if refresh:
+        return await refresh_whatsapp_stats_cache(target_db, operator_id=operator_id)
+
+    cached = await target_db.global_settings.find_one(
+        {"type": "whatsapp_stats_cache", "scope": scope},
+        {"_id": 0},
+    )
+    if cached and isinstance(cached.get("stats"), dict):
+        # Refresh silently in a background thread so the next manual refresh gets fresh numbers
+        spawn_background_thread(
+            lambda wdb: refresh_whatsapp_stats_cache(wdb, operator_id=operator_id),
+            name=job_name,
+            target_db=target_db,
+            prevent_overlap=True,
+        )
+        return {
+            **cached["stats"],
+            "cached": True,
+            "retention_months": cached["stats"].get("retention_months", WHATSAPP_LOG_RETENTION_MONTHS),
+        }
+
+    return await refresh_whatsapp_stats_cache(target_db, operator_id=operator_id)

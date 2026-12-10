@@ -1,6 +1,24 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.61
+# Current Version: V9.62
 # Latest Stable Update: V9.57
+
+## 2026-12-10
+
+### V9.62 — 3-Month WhatsApp Log Auto-Cleanup, Background Stats Refresh & Invoices Remind All
+
+- **WhatsApp 3-Month Log Auto-Deletion (`backend/services/cron_service.py`, `backend/server.py`, `frontend/src/pages/admin/WhatsAppStats.jsx`, `frontend/src/pages/operator/WhatsAppStats.jsx`)**:
+  - Added `cleanup_old_whatsapp_logs()` (`WHATSAPP_LOG_RETENTION_MONTHS = 3`) and `run_daily_whatsapp_log_cleanup()` using `relativedelta(months=3)` to delete `whatsapp_message_logs` older than 3 months and invalidate cached WhatsApp stats when rows are purged.
+  - Wired cleanup into app startup via `spawn_background_thread` and scheduled the daily `daily_whatsapp_log_cleanup` job (`03:15` IST) in `backend/server.py`.
+  - Added a 3-month auto-deletion info notice banner to both Admin and Operator WhatsApp Stats pages.
+- **Background WhatsApp Stats Refresh (`backend/services/whatsapp_service.py`, `backend/routers/admin.py`, `backend/routers/operator.py`, `frontend/src/pages/admin/WhatsAppStats.jsx`, `frontend/src/pages/operator/WhatsAppStats.jsx`)**:
+  - Extracted shared `compute_whatsapp_stats()`, `refresh_whatsapp_stats_cache()`, and `get_whatsapp_stats_with_cache()` and updated `GET /api/admin/whatsapp-stats` and `GET /api/operator/whatsapp-stats` with `refresh` and `background_only` query parameters.
+  - Updated Admin & Operator WhatsApp Stats pages so background polling (`?background_only=true` every 60s) silently updates the server cache in a daemon thread without changing visible UI state or flashing loading spinners, filter typing does not trigger automatic main-thread queries, and clicking **Refresh** loads fresh numbers cleanly.
+- **Invoices Page "Remind All" Button & Wallet-Checked Background Dispatch (`backend/routers/operator.py`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Removed the `Bulk Upload` button, unused bulk upload handlers, and bulk dialog from `frontend/src/pages/operator/Invoices.jsx`, replacing it with **Remind All**.
+  - Added `GET /api/operator/invoices/remind-all/preview` and `POST /api/operator/invoices/remind-all` (`WHATSAPP_SEND_COST = 0.5` = ₹0.50 per message, matching manual WhatsApp sends): previews eligible `pending`, `partial`, and `overdue` invoices with subscriber WhatsApp numbers, skipped count, total deduction, and operator wallet balance, and dispatches `_run_remind_all_worker` on `spawn_background_thread(..., prevent_overlap=True)` to send reminders, log messages (`trigger="remind_all"`), and deduct wallet per send.
+- **Unit Tests**: Added `test_cleanup_old_whatsapp_logs_deletes_older_than_3_months`, `test_whatsapp_stats_background_only_vs_manual_refresh`, and `test_remind_all_preview_and_background_execution_deducts_wallet` in `backend/tests/test_overdue_pagination_sorting.py` (22/22 offline tests passing).
+
+---
 
 ## 2026-12-08
 

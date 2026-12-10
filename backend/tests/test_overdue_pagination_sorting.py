@@ -94,13 +94,72 @@ class _FakeColl:
                 if "$set" in update:
                     for k, v in update["$set"].items():
                         doc[k] = copy.deepcopy(v)
+                if "$push" in update:
+                    for k, v in update["$push"].items():
+                        doc.setdefault(k, []).append(copy.deepcopy(v))
                 return
         if upsert:
             new_doc = {k: copy.deepcopy(v) for k, v in query.items() if not isinstance(v, dict)}
             if "$set" in update:
                 for k, v in update["$set"].items():
                     new_doc[k] = copy.deepcopy(v)
+            if "$push" in update:
+                for k, v in update["$push"].items():
+                    new_doc.setdefault(k, []).append(copy.deepcopy(v))
             self.docs.append(new_doc)
+
+    async def delete_many(self, query):
+        kept = [d for d in self.docs if not self._match(d, query)]
+        deleted = len(self.docs) - len(kept)
+        self.docs = kept
+        return type("Res", (), {"deleted_count": deleted})()
+
+    def aggregate(self, pipeline):
+        docs = [copy.deepcopy(d) for d in self.docs]
+
+        def _eval_expr(doc, expr):
+            if isinstance(expr, str):
+                if expr.startswith("$"):
+                    return doc.get(expr[1:])
+                return expr
+            if isinstance(expr, dict):
+                if "$substr" in expr:
+                    field_expr, start, length = expr["$substr"]
+                    val = str(_eval_expr(doc, field_expr) or "")
+                    return val[start : start + length]
+                if "$cond" in expr:
+                    cond_expr, t_val, f_val = expr["$cond"]
+                    return t_val if _eval_expr(doc, cond_expr) else f_val
+                if "$eq" in expr:
+                    lhs, rhs = expr["$eq"]
+                    return _eval_expr(doc, lhs) == _eval_expr(doc, rhs)
+            return expr
+
+        for stage in pipeline:
+            if "$match" in stage:
+                docs = [d for d in docs if self._match(d, stage["$match"])]
+            elif "$group" in stage:
+                spec = stage["$group"]
+                groups = {}
+                for d in docs:
+                    gid = _eval_expr(d, spec["_id"])
+                    if gid not in groups:
+                        groups[gid] = {"_id": gid}
+                        for fld, op in spec.items():
+                            if fld != "_id":
+                                groups[gid][fld] = 0
+                    for fld, op in spec.items():
+                        if fld == "_id":
+                            continue
+                        if isinstance(op, dict) and "$sum" in op:
+                            groups[gid][fld] += _eval_expr(d, op["$sum"])
+                docs = list(groups.values())
+            elif "$sort" in stage:
+                for fld, direction in reversed(list(stage["$sort"].items())):
+                    docs.sort(key=lambda d: (d.get(fld) is None, d.get(fld)), reverse=(direction == -1))
+            elif "$limit" in stage:
+                docs = docs[: stage["$limit"]]
+        return _FakeCursor(docs)
 
     async def update_many(self, query, update):
         matched = 0
@@ -130,6 +189,7 @@ class _FakeDB:
         self.operator_wallets = _FakeColl(collections.get("operator_wallets"))
         self.operator_plans = _FakeColl(collections.get("operator_plans"))
         self.payment_gateways = _FakeColl(collections.get("payment_gateways"))
+        self.whatsapp_message_logs = _FakeColl(collections.get("whatsapp_message_logs"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -1067,5 +1127,189 @@ def test_whatsapp_template_settings_persists_partial_payment_template(monkeypatc
         loaded = await admin_router.get_whatsapp_template_settings(current_user=admin_user)
         assert loaded["invoice_template"] == "inv_tpl"
         assert loaded["partial_payment_template"] == "partial_payment_v1"
+
+    asyncio.run(_run())
+
+
+def test_cleanup_old_whatsapp_logs_deletes_older_than_3_months():
+    from services.cron_service import cleanup_old_whatsapp_logs
+
+    ref_now = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+    # 3 months before 2026-12-10 is 2026-09-10T12:00:00+00:00
+    logs = [
+        {"id": "old-1", "created_at": "2026-08-01T10:00:00+00:00", "status": "sent"},
+        {"id": "old-2", "created_at": "2026-09-10T11:59:59+00:00", "status": "failed"},
+        {"id": "keep-1", "created_at": "2026-09-10T12:00:00+00:00", "status": "sent"},
+        {"id": "keep-2", "created_at": "2026-12-09T09:00:00+00:00", "status": "sent"},
+    ]
+    fake_db = _FakeDB(
+        whatsapp_message_logs=logs,
+        global_settings=[{"type": "whatsapp_stats_cache", "scope": "admin", "stats": {"total": 4}}],
+    )
+
+    async def _run():
+        res = await cleanup_old_whatsapp_logs(fake_db, months=3, now_utc=ref_now)
+        assert res["deleted_count"] == 2
+        assert res["retention_months"] == 3
+        remaining_ids = [d["id"] for d in fake_db.whatsapp_message_logs.docs]
+        assert remaining_ids == ["keep-1", "keep-2"]
+        # Stats cache should be invalidated when logs were deleted
+        assert len(fake_db.global_settings.docs) == 0
+
+    asyncio.run(_run())
+
+
+def test_whatsapp_stats_background_only_vs_manual_refresh(monkeypatch):
+    import time
+    import routers.operator as op_router
+
+    now = datetime.now(timezone.utc)
+    fake_db = _FakeDB(
+        whatsapp_message_logs=[
+            {
+                "id": "w1",
+                "operator_id": "op1",
+                "template_category": "reminder",
+                "trigger": "cron",
+                "status": "sent",
+                "created_at": now.isoformat(),
+            }
+        ]
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        # Initial load populates cache
+        initial = await op_router.get_operator_whatsapp_stats(refresh=False, background_only=False, current_user=op_user)
+        assert initial["total"] == 1
+        assert initial["retention_months"] == 3
+
+        # Add a second log; background_only triggers daemon thread and returns status immediately
+        await fake_db.whatsapp_message_logs.insert_one({
+            "id": "w2",
+            "operator_id": "op1",
+            "template_category": "announcement",
+            "trigger": "manual",
+            "status": "failed",
+            "created_at": now.isoformat(),
+        })
+        bg = await op_router.get_operator_whatsapp_stats(refresh=False, background_only=True, current_user=op_user)
+        assert bg["status"] == "refreshing_in_background"
+        assert bg["background"] is True
+
+        # Wait briefly for background worker thread to finish caching updated total=2
+        for _ in range(40):
+            cached = await fake_db.global_settings.find_one({"type": "whatsapp_stats_cache", "scope": "operator:op1"})
+            if cached and cached.get("stats", {}).get("total") == 2:
+                break
+            time.sleep(0.05)
+
+        # Manual refresh=True returns latest values
+        refreshed = await op_router.get_operator_whatsapp_stats(refresh=True, background_only=False, current_user=op_user)
+        assert refreshed["total"] == 2
+        assert refreshed["sent"] == 1
+        assert refreshed["failed"] == 1
+        assert refreshed["by_category"]["reminder"] == 1
+        assert refreshed["by_category"]["announcement"] == 1
+
+    asyncio.run(_run())
+
+
+def test_remind_all_preview_and_background_execution_deducts_wallet(monkeypatch):
+    import time
+    import pytest
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    import routers.operator as op_router
+    import routers.wallet as wallet_router
+    from services.whatsapp_service import WhatsAppService
+
+    now = datetime.now(timezone.utc)
+    future_due = (now + timedelta(days=5)).isoformat()
+    past_due = (now - timedelta(days=5)).isoformat()
+
+    fake_db = _FakeDB(
+        operators=[{"id": "op1", "status": "active", "active_addons": ["whatsapp_notifications"], "deleted_at": None}],
+        operator_wallets=[{"operator_id": "op1", "balance": 100.0, "created_at": now.isoformat(), "updated_at": now.isoformat()}],
+        subscribers=[
+            {"id": "s1", "name": "Alice", "whatsapp_number": "919876543210", "deleted_at": None},
+            {"id": "s2", "name": "Bob", "whatsapp_number": "919876543211", "deleted_at": None},
+            {"id": "s3", "name": "NoPhone", "whatsapp_number": "", "deleted_at": None},
+        ],
+        invoices=[
+            {"id": "inv-pend", "invoice_number": "INV-1", "operator_id": "op1", "subscriber_id": "s1", "status": "pending", "due_date": future_due, "final_amount": 500.0, "amount_paid": 0.0, "deleted_at": None},
+            {"id": "inv-part", "invoice_number": "INV-2", "operator_id": "op1", "subscriber_id": "s2", "status": "partial", "due_date": future_due, "final_amount": 600.0, "amount_paid": 200.0, "deleted_at": None},
+            {"id": "inv-over", "invoice_number": "INV-3", "operator_id": "op1", "subscriber_id": "s1", "status": "overdue", "due_date": past_due, "final_amount": 700.0, "amount_paid": 0.0, "deleted_at": None},
+            {"id": "inv-paid", "invoice_number": "INV-4", "operator_id": "op1", "subscriber_id": "s2", "status": "paid", "due_date": past_due, "final_amount": 300.0, "amount_paid": 300.0, "deleted_at": None},
+            {"id": "inv-nophone", "invoice_number": "INV-5", "operator_id": "op1", "subscriber_id": "s3", "status": "pending", "due_date": future_due, "final_amount": 400.0, "amount_paid": 0.0, "deleted_at": None},
+        ],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+    monkeypatch.setattr(wallet_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_wa_cfg():
+        return {"phone_number_id": "pn-1", "access_token": "tok-1"}
+
+    async def fake_tpl_cfg():
+        return {"reminder_template": "", "payment_due_reminder_template": ""}
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    sent_phones = []
+
+    async def fake_send_payment_reminder(self, *, recipient_phone, invoice_number, **_kwargs):
+        sent_phones.append((recipient_phone, invoice_number))
+        return {"messages": [{"id": f"wamid-{invoice_number}"}], "contacts": [{"wa_id": recipient_phone}]}
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "_get_platform_whatsapp_config", fake_wa_cfg)
+    monkeypatch.setattr(op_router, "_get_whatsapp_template_settings", fake_tpl_cfg)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+    monkeypatch.setattr(WhatsAppService, "send_payment_reminder", fake_send_payment_reminder)
+
+    dummy_request = Request({"type": "http", "headers": [(b"host", b"example.com")], "scheme": "https", "method": "POST", "path": "/"})
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        preview = await op_router.preview_remind_all_invoices(current_user=op_user)
+        assert preview["eligible_count"] == 3
+        assert preview["skipped_no_phone"] == 1
+        assert preview["status_counts"] == {"pending": 1, "partial": 1, "overdue": 1}
+        assert preview["per_message_cost"] == 0.5
+        assert preview["total_cost"] == 1.5
+        assert preview["wallet_balance"] == 100.0
+        assert preview["balance_after"] == 98.5
+        assert preview["sufficient_balance"] is True
+
+        # Low wallet balance blocks launch with HTTP 402
+        await fake_db.operator_wallets.update_one({"operator_id": "op1"}, {"$set": {"balance": 1.0}})
+        with pytest.raises(HTTPException) as exc:
+            await op_router.remind_all_invoices(dummy_request, current_user=op_user)
+        assert exc.value.status_code == 402
+
+        # Restore sufficient balance and dispatch background remind-all
+        await fake_db.operator_wallets.update_one({"operator_id": "op1"}, {"$set": {"balance": 100.0}})
+        started = await op_router.remind_all_invoices(dummy_request, current_user=op_user)
+        assert started["status"] == "started"
+        assert started["eligible_count"] == 3
+        assert started["estimated_cost"] == 1.5
+
+        for _ in range(50):
+            if len(fake_db.whatsapp_message_logs.docs) == 3:
+                break
+            time.sleep(0.05)
+
+        assert len(sent_phones) == 3
+        assert {inv_no for _, inv_no in sent_phones} == {"INV-1", "INV-2", "INV-3"}
+        assert all(log["trigger"] == "remind_all" for log in fake_db.whatsapp_message_logs.docs)
+
+        wallet_after = await fake_db.operator_wallets.find_one({"operator_id": "op1"})
+        assert wallet_after["balance"] == 98.5
+        assert len(fake_db.wallet_transactions.docs) == 3
 
     asyncio.run(_run())

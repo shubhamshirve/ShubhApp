@@ -52,6 +52,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/operator", tags=["Operator"])
 UPLOAD_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "uploads"))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+WHATSAPP_SEND_COST = 0.5
 
 # ── Expiry-date helpers ────────────────────────────────────────────────────────
 # Named validity → number of calendar months to add
@@ -2256,6 +2257,357 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
     return result
 
 
+REMIND_ALL_ELIGIBLE_STATUSES = ("pending", "partial", "overdue")
+
+
+async def _collect_remind_all_candidates(target_db, operator_id: str) -> dict:
+    """Gather eligible pending/partial/overdue invoices and cost/wallet preview."""
+    await sync_overdue_invoices(target_db, operator_id=operator_id)
+
+    invoices = await target_db.invoices.find(
+        {
+            "operator_id": operator_id,
+            "status": {"$in": list(REMIND_ALL_ELIGIBLE_STATUSES)},
+            "deleted_at": None,
+        },
+        {"_id": 0},
+    ).to_list(10000)
+
+    sub_ids = list({inv.get("subscriber_id") for inv in invoices if inv.get("subscriber_id")})
+    subs_by_id = {}
+    if sub_ids:
+        subs = await target_db.subscribers.find(
+            {"id": {"$in": sub_ids}, "deleted_at": None},
+            {"_id": 0},
+        ).to_list(len(sub_ids) + 10)
+        subs_by_id = {s["id"]: s for s in subs if s.get("id")}
+
+    status_counts = {"pending": 0, "partial": 0, "overdue": 0}
+    eligible_items = []
+    skipped_no_phone = 0
+
+    for inv in invoices:
+        sub = subs_by_id.get(inv.get("subscriber_id"))
+        phone = (sub or {}).get("whatsapp_number") or ""
+        if not sub or not str(phone).strip():
+            skipped_no_phone += 1
+            continue
+        inv_status = inv.get("status", "pending")
+        if inv_status in status_counts:
+            status_counts[inv_status] += 1
+        eligible_items.append((inv, sub))
+
+    eligible_count = len(eligible_items)
+    total_cost = round(eligible_count * WHATSAPP_SEND_COST, 2)
+    wallet = await get_or_create_wallet(operator_id)
+    wallet_balance = round(float(wallet.get("balance", 0) or 0), 2)
+    balance_after = round(wallet_balance - total_cost, 2)
+
+    return {
+        "eligible_items": eligible_items,
+        "eligible_count": eligible_count,
+        "skipped_no_phone": skipped_no_phone,
+        "status_counts": status_counts,
+        "per_message_cost": WHATSAPP_SEND_COST,
+        "total_cost": total_cost,
+        "wallet_balance": wallet_balance,
+        "balance_after": balance_after,
+        "sufficient_balance": wallet_balance >= total_cost,
+    }
+
+
+async def _run_remind_all_worker(
+    *,
+    operator_id: str,
+    actor: dict,
+    candidates: list,
+    target_db=None,
+) -> dict:
+    """Background daemon-thread task: send WhatsApp payment reminders and deduct wallet per send."""
+    from services.whatsapp_service import (
+        WhatsAppService,
+        build_wa_send_params,
+        log_whatsapp_message,
+    )
+
+    worker_db = target_db if target_db is not None else db
+    wa_config = await _get_platform_whatsapp_config()
+    if not wa_config:
+        logger.warning("Remind-all aborted for operator %s: WhatsApp not configured", operator_id)
+        return {"sent": 0, "failed": len(candidates), "total_deducted": 0.0, "reason": "whatsapp_not_configured"}
+
+    template_settings = await _get_whatsapp_template_settings() or {}
+    wa_service = WhatsAppService(wa_config["phone_number_id"], wa_config["access_token"])
+    tmpl_cache = {}
+    sent_count = 0
+    failed_count = 0
+    total_deducted = 0.0
+    stopped_insufficient = False
+
+    async def _get_template_doc(tpl_name: str):
+        if tpl_name not in tmpl_cache:
+            tmpl_cache[tpl_name] = await worker_db.whatsapp_templates.find_one(
+                {"template_name": tpl_name, "deleted_at": None},
+                {"_id": 0},
+            )
+        return tmpl_cache[tpl_name]
+
+    for item in candidates:
+        invoice = item["invoice"]
+        subscriber = item["subscriber"]
+        public_url = item.get("public_url") or ""
+
+        wallet = await get_or_create_wallet(operator_id)
+        if float(wallet.get("balance", 0) or 0) < WHATSAPP_SEND_COST:
+            stopped_insufficient = True
+            logger.warning(
+                "Remind-all stopped early for operator %s: wallet balance %.2f below %.2f",
+                operator_id,
+                float(wallet.get("balance", 0) or 0),
+                WHATSAPP_SEND_COST,
+            )
+            break
+
+        try:
+            now_dt = datetime.now(timezone.utc)
+            if invoice.get("status") == "overdue":
+                tpl_name = (
+                    template_settings.get("payment_due_reminder_template")
+                    or template_settings.get("reminder_template")
+                    or "payment_reminder"
+                )
+            else:
+                tpl_name = template_settings.get("reminder_template") or "payment_reminder"
+
+            tmpl_doc = await _get_template_doc(tpl_name)
+            params = await build_wa_send_params(
+                worker_db, tmpl_doc, invoice, subscriber, invoice_public_url=public_url
+            )
+
+            if params["body_vars"]:
+                result = await wa_service.send_template_message(
+                    recipient_phone=subscriber["whatsapp_number"],
+                    template_name=params["template_name"],
+                    language_code=params["language_code"],
+                    variables=params["variables"],
+                    header_params=params["header_params"],
+                    header_type=params["header_type"],
+                    button_params=params["btn_params"],
+                )
+            else:
+                pending_amt = get_invoice_pending_amount(invoice)
+                due_raw = invoice.get("due_date")
+                days_overdue = 0
+                if due_raw:
+                    try:
+                        due_dt = datetime.fromisoformat(str(due_raw).replace("Z", "+00:00"))
+                        if due_dt.tzinfo is None:
+                            due_dt = due_dt.replace(tzinfo=timezone.utc)
+                        days_overdue = max(0, (now_dt - due_dt).days)
+                    except ValueError:
+                        days_overdue = 0
+                result = await wa_service.send_payment_reminder(
+                    recipient_phone=subscriber["whatsapp_number"],
+                    customer_name=subscriber.get("name", ""),
+                    invoice_number=invoice.get("invoice_number", ""),
+                    amount_due=f"₹{pending_amt:,.2f}",
+                    days_overdue=str(days_overdue),
+                    payment_link=public_url or invoice.get("payment_link"),
+                    template_name_override=tpl_name,
+                    header_params=params["header_params"],
+                    header_type=params["header_type"],
+                )
+
+            if not result:
+                failed_count += 1
+                continue
+
+            msg_id = (result.get("messages") or [{}])[0].get("id", "")
+            wa_id = (result.get("contacts") or [{}])[0].get("wa_id", "")
+
+            await log_whatsapp_message(
+                worker_db,
+                operator_id=operator_id,
+                template_name=tpl_name,
+                template_category="reminder",
+                recipient_phone=subscriber["whatsapp_number"],
+                status="sent",
+                message_id=msg_id,
+                wa_id=wa_id,
+                invoice_id=invoice["id"],
+                invoice_number=invoice.get("invoice_number"),
+                trigger="remind_all",
+            )
+
+            reminder_record = {
+                "sent_at": now_dt.isoformat(),
+                "reason": f"Bulk remind all ({invoice.get('status', 'pending')})",
+                "channel": "whatsapp",
+                "trigger": "remind_all",
+                "message_id": msg_id or None,
+            }
+            await worker_db.invoices.update_one(
+                {"id": invoice["id"]},
+                {"$push": {"reminders_sent": reminder_record}, "$set": {"updated_at": now_dt.isoformat()}},
+            )
+
+            await deduct_wallet(
+                operator_id,
+                WHATSAPP_SEND_COST,
+                f"WhatsApp payment reminder ({invoice.get('invoice_number', invoice['id'])})",
+                reference_id=invoice["id"],
+            )
+            sent_count += 1
+            total_deducted = round(total_deducted + WHATSAPP_SEND_COST, 2)
+        except Exception as err:
+            failed_count += 1
+            logger.error(
+                "Remind-all failed for invoice %s (%s): %s",
+                invoice.get("invoice_number", invoice.get("id")),
+                subscriber.get("whatsapp_number"),
+                err,
+            )
+
+    try:
+        await log_audit(
+            actor.get("id", operator_id),
+            actor.get("name", "Operator"),
+            actor.get("role", "operator"),
+            "remind_all",
+            "invoices",
+            None,
+            {
+                "eligible_count": len(candidates),
+                "sent": sent_count,
+                "failed": failed_count,
+                "total_deducted": total_deducted,
+                "stopped_insufficient_balance": stopped_insufficient,
+            },
+            operator_id=operator_id,
+        )
+    except Exception:
+        pass
+
+    logger.info(
+        "Remind-all background run complete for operator %s: sent=%d failed=%d deducted=₹%.2f",
+        operator_id,
+        sent_count,
+        failed_count,
+        total_deducted,
+    )
+    return {
+        "sent": sent_count,
+        "failed": failed_count,
+        "total_deducted": total_deducted,
+        "stopped_insufficient_balance": stopped_insufficient,
+    }
+
+
+@router.get("/invoices/remind-all/preview")
+async def preview_remind_all_invoices(current_user: dict = Depends(require_operator)):
+    """Preview eligible invoice counts, total cost, and wallet sufficiency before Remind All."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
+    operator_id = current_user["operator_id"]
+    summary = await _collect_remind_all_candidates(db, operator_id)
+    has_addon = await _has_addon(operator_id, "whatsapp_notifications")
+    wa_config = await _get_platform_whatsapp_config()
+    return {
+        "eligible_count": summary["eligible_count"],
+        "skipped_no_phone": summary["skipped_no_phone"],
+        "status_counts": summary["status_counts"],
+        "per_message_cost": summary["per_message_cost"],
+        "total_cost": summary["total_cost"],
+        "wallet_balance": summary["wallet_balance"],
+        "balance_after": summary["balance_after"],
+        "sufficient_balance": summary["sufficient_balance"],
+        "has_whatsapp_addon": has_addon,
+        "whatsapp_configured": bool(wa_config),
+    }
+
+
+@router.post("/invoices/remind-all")
+async def remind_all_invoices(request: Request, current_user: dict = Depends(require_operator)):
+    """Queue background WhatsApp reminders for all pending, partial, and overdue invoices."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
+    operator_id = current_user["operator_id"]
+
+    if await check_operator_read_only(operator_id):
+        raise HTTPException(status_code=403, detail="Account is in read-only mode")
+    if not await _has_addon(operator_id, "whatsapp_notifications"):
+        raise HTTPException(
+            status_code=403,
+            detail="WhatsApp Notifications add-on is not enabled for your plan.",
+        )
+    wa_config = await _get_platform_whatsapp_config()
+    if not wa_config:
+        raise HTTPException(status_code=400, detail="WhatsApp is not configured. Please contact admin.")
+
+    summary = await _collect_remind_all_candidates(db, operator_id)
+    eligible_count = summary["eligible_count"]
+    if eligible_count == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="No pending, partial, or overdue invoices with subscriber WhatsApp numbers found.",
+        )
+    if not summary["sufficient_balance"]:
+        raise HTTPException(
+            status_code=402,
+            detail=(
+                f"Insufficient wallet balance. Required: ₹{summary['total_cost']:.2f} "
+                f"({eligible_count} messages × ₹{summary['per_message_cost']:.2f}), "
+                f"Available: ₹{summary['wallet_balance']:.2f}."
+            ),
+        )
+
+    candidates_payload = [
+        {
+            "invoice": inv,
+            "subscriber": sub,
+            "public_url": build_public_invoice_url(request, inv) or "",
+        }
+        for inv, sub in summary["eligible_items"]
+    ]
+
+    actor = {
+        "id": current_user["id"],
+        "name": current_user.get("name", "Operator"),
+        "role": current_user.get("role", "operator"),
+    }
+    run_id, _ = spawn_background_thread(
+        lambda worker_db: _run_remind_all_worker(
+            operator_id=operator_id,
+            actor=actor,
+            candidates=candidates_payload,
+            target_db=worker_db,
+        ),
+        name=f"remind-all-{operator_id[:8]}",
+        target_db=db,
+        prevent_overlap=True,
+    )
+    if not run_id:
+        raise HTTPException(
+            status_code=409,
+            detail="A Remind All job is already running in the background for your account.",
+        )
+
+    return {
+        "status": "started",
+        "run_id": run_id,
+        "eligible_count": eligible_count,
+        "skipped_no_phone": summary["skipped_no_phone"],
+        "status_counts": summary["status_counts"],
+        "per_message_cost": summary["per_message_cost"],
+        "estimated_cost": summary["total_cost"],
+        "wallet_balance": summary["wallet_balance"],
+        "message": (
+            f"Sending WhatsApp reminders to {eligible_count} invoice(s) in the background. "
+            f"₹{summary['total_cost']:.2f} (₹{summary['per_message_cost']:.2f}/message) will be deducted from your wallet."
+        ),
+    }
+
+
 @router.get("/invoices", response_model=List[InvoiceResponse])
 async def get_invoices(
     status: Optional[str] = None, subscriber_id: Optional[str] = None,
@@ -3185,63 +3537,23 @@ async def get_operator_audit_logs(
 # ─── Operator WhatsApp Stats ──────────────────────────────────────────────────
 
 @router.get("/whatsapp-stats")
-async def get_operator_whatsapp_stats(current_user: dict = Depends(require_operator)):
+async def get_operator_whatsapp_stats(
+    refresh: bool = False,
+    background_only: bool = False,
+    current_user: dict = Depends(require_operator),
+):
     """Get aggregated WhatsApp message sending statistics for this operator's subscribers."""
-    from datetime import timedelta
+    from services.whatsapp_service import get_whatsapp_stats_with_cache
+
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Use admin WhatsApp stats endpoint")
     operator_id = current_user["operator_id"]
-    now = datetime.now(timezone.utc)
-    today_str = now.strftime("%Y-%m-%dT00:00:00")
-    month_str = now.strftime("%Y-%m-01T00:00:00")
-    base_q = {"operator_id": operator_id}
-
-    total = await db.whatsapp_message_logs.count_documents(base_q)
-    total_today = await db.whatsapp_message_logs.count_documents({**base_q, "created_at": {"$gte": today_str}})
-    total_month = await db.whatsapp_message_logs.count_documents({**base_q, "created_at": {"$gte": month_str}})
-    total_sent = await db.whatsapp_message_logs.count_documents({**base_q, "status": "sent"})
-    total_failed = await db.whatsapp_message_logs.count_documents({**base_q, "status": "failed"})
-
-    categories_pipeline = [
-        {"$match": base_q},
-        {"$group": {"_id": "$template_category", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-    ]
-    categories_agg = await db.whatsapp_message_logs.aggregate(categories_pipeline).to_list(20)
-    by_category = {c["_id"]: c["count"] for c in categories_agg if c["_id"]}
-
-    trigger_pipeline = [
-        {"$match": base_q},
-        {"$group": {"_id": "$trigger", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-    ]
-    trigger_agg = await db.whatsapp_message_logs.aggregate(trigger_pipeline).to_list(10)
-    by_trigger = {t["_id"]: t["count"] for t in trigger_agg if t["_id"]}
-
-    seven_days_ago = (now - timedelta(days=6)).strftime("%Y-%m-%dT00:00:00")
-    recent_pipeline = [
-        {"$match": {**base_q, "created_at": {"$gte": seven_days_ago}}},
-        {"$group": {
-            "_id": {"$substr": ["$created_at", 0, 10]},
-            "sent": {"$sum": {"$cond": [{"$eq": ["$status", "sent"]}, 1, 0]}},
-            "failed": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}}
-        }},
-        {"$sort": {"_id": 1}},
-    ]
-    recent_agg = await db.whatsapp_message_logs.aggregate(recent_pipeline).to_list(7)
-    recent_7_days = [{"date": r["_id"], "sent": r["sent"], "failed": r["failed"]} for r in recent_agg]
-
-    return {
-        "total": total,
-        "today": total_today,
-        "this_month": total_month,
-        "sent": total_sent,
-        "failed": total_failed,
-        "success_rate": round(total_sent / total * 100, 1) if total > 0 else 0,
-        "by_category": by_category,
-        "by_trigger": by_trigger,
-        "recent_7_days": recent_7_days,
-    }
+    return await get_whatsapp_stats_with_cache(
+        db,
+        operator_id=operator_id,
+        refresh=refresh,
+        background_only=background_only,
+    )
 
 
 @router.get("/whatsapp-message-logs")
@@ -3322,7 +3634,6 @@ async def send_whatsapp_notification(data: SendNotificationRequest, request: Req
     from services.invoice_view_service import build_public_invoice_url
     
     # Check wallet balance before sending (Rs 0.5 per message)
-    WHATSAPP_SEND_COST = 0.5
     wallet = await get_or_create_wallet(current_user["operator_id"])
     current_balance = wallet.get("balance", 0)
     

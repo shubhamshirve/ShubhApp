@@ -1,7 +1,10 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.61)
+## Completed (as of V9.62)
 
+- [x] Auto-delete WhatsApp message logs older than 3 months (`cleanup_old_whatsapp_logs()` + daily cron) with Stats page retention notice
+- [x] Background WhatsApp stats cache refresh (`?background_only=true`) with manual **Refresh** UI updates (`WhatsAppStats.jsx` Admin & Operator)
+- [x] Operator Invoices **Remind All** button (replacing `Bulk Upload`) with wallet cost preview (`₹0.50`/msg) & background reminder/deduction dispatch
 - [x] WhatsApp Stats 7-day daily activity cards replacing bar charts (`WhatsAppStats.jsx` Admin & Operator)
 - [x] Edit Subscriber modal stable `_rowKey` plan row deletion & placeholder fixes (`Subscribers.jsx`)
 - [x] Tenure-scoped subscriber plan discounts (`discount_validity` + `get_applicable_plan_discount()`)

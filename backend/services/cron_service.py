@@ -1572,3 +1572,45 @@ async def run_daily_operator_report(db):
     logger.info(f"Daily operator report: {results}")
     await log_cron_execution(db, "daily_operator_report", "success", results)
     return results
+
+
+WHATSAPP_LOG_RETENTION_MONTHS = 3
+
+
+async def cleanup_old_whatsapp_logs(
+    db,
+    months: int = WHATSAPP_LOG_RETENTION_MONTHS,
+    now_utc: datetime = None,
+) -> Dict[str, Any]:
+    """Delete WhatsApp message logs older than `months` (default 3 months)."""
+    ref_now = now_utc or datetime.now(timezone.utc)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=timezone.utc)
+    cutoff_dt = ref_now - relativedelta(months=months)
+    cutoff_iso = cutoff_dt.isoformat()
+
+    res = await db.whatsapp_message_logs.delete_many({"created_at": {"$lt": cutoff_iso}})
+    deleted_count = int(getattr(res, "deleted_count", 0) or 0)
+    if deleted_count > 0:
+        try:
+            await db.global_settings.delete_many({"type": "whatsapp_stats_cache"})
+        except Exception:
+            pass
+    return {
+        "deleted_count": deleted_count,
+        "retention_months": months,
+        "cutoff_iso": cutoff_iso,
+    }
+
+
+async def run_daily_whatsapp_log_cleanup(db):
+    """Daily cron job to purge WhatsApp message logs older than 3 months."""
+    results = await cleanup_old_whatsapp_logs(db, months=WHATSAPP_LOG_RETENTION_MONTHS)
+    logger.info(
+        "Daily WhatsApp log retention cleanup (retention=%d months, cutoff=%s): deleted=%d",
+        results["retention_months"],
+        results["cutoff_iso"],
+        results["deleted_count"],
+    )
+    await log_cron_execution(db, "daily_whatsapp_log_cleanup", "success", results)
+    return results

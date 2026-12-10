@@ -329,6 +329,7 @@ export default function OperatorWhatsAppStats() {
 
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [statsRefreshing, setStatsRefreshing] = useState(false);
 
   const [logs, setLogs] = useState([]);
   const [logsTotal, setLogsTotal] = useState(0);
@@ -347,28 +348,40 @@ export default function OperatorWhatsAppStats() {
   // Detail modal
   const [selectedLog, setSelectedLog] = useState(null);
 
-  const fetchStats = useCallback(async () => {
-    setStatsLoading(true);
+  const fetchStats = useCallback(async ({ refresh = false } = {}) => {
+    if (refresh) {
+      setStatsRefreshing(true);
+    } else {
+      setStatsLoading((prev) => prev);
+    }
     try {
-      const res = await authAxios.get("/operator/whatsapp-stats");
+      const res = await authAxios.get(`/operator/whatsapp-stats${refresh ? "?refresh=true" : ""}`);
       setStats(res.data);
     } catch {
       toast.error("Failed to load WhatsApp stats");
     } finally {
       setStatsLoading(false);
+      setStatsRefreshing(false);
     }
   }, [authAxios]);
 
-  const fetchLogs = useCallback(async (page = 1) => {
+  const fetchLogs = useCallback(async (page = 1, overrides = null) => {
     setLogsLoading(true);
     try {
+      const sStatus = overrides ? overrides.status : filterStatus;
+      const sDelivery = overrides ? overrides.deliveryStatus : filterDeliveryStatus;
+      const sCategory = overrides ? overrides.category : filterCategory;
+      const sSearch = overrides ? overrides.search : filterSearch;
+      const sDateFrom = overrides ? overrides.dateFrom : filterDateFrom;
+      const sDateTo = overrides ? overrides.dateTo : filterDateTo;
+
       const params = { page, per_page: 15 };
-      if (filterStatus         !== "all") params.status          = filterStatus;
-      if (filterDeliveryStatus !== "all") params.delivery_status = filterDeliveryStatus;
-      if (filterCategory       !== "all") params.template_category = filterCategory;
-      if (filterSearch)  params.search   = filterSearch;
-      if (filterDateFrom) params.date_from = filterDateFrom;
-      if (filterDateTo)   params.date_to   = filterDateTo;
+      if (sStatus !== "all") params.status = sStatus;
+      if (sDelivery !== "all") params.delivery_status = sDelivery;
+      if (sCategory !== "all") params.template_category = sCategory;
+      if (sSearch) params.search = sSearch;
+      if (sDateFrom) params.date_from = sDateFrom;
+      if (sDateTo) params.date_to = sDateTo;
 
       const res = await authAxios.get("/operator/whatsapp-message-logs", { params });
       setLogs(res.data.logs || []);
@@ -382,15 +395,46 @@ export default function OperatorWhatsAppStats() {
     }
   }, [authAxios, filterStatus, filterDeliveryStatus, filterCategory, filterSearch, filterDateFrom, filterDateTo]);
 
-  useEffect(() => { fetchStats(); }, [fetchStats]);
-  useEffect(() => { fetchLogs(1); }, [fetchLogs]);
+  useEffect(() => {
+    fetchStats({ refresh: false });
+    fetchLogs(1);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Background refresh without mutating the visible screen until user clicks Refresh
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      authAxios.get("/operator/whatsapp-stats?background_only=true").catch(() => {});
+    }, 60000);
+    return () => clearInterval(intervalId);
+  }, [authAxios]);
+
+  const handleApplyFilters = () => {
+    fetchLogs(1);
+  };
+
+  const handleResetFilters = () => {
+    setFilterStatus("all");
+    setFilterDeliveryStatus("all");
+    setFilterCategory("all");
+    setFilterSearch("");
+    setFilterDateFrom("");
+    setFilterDateTo("");
+    fetchLogs(1, {
+      status: "all",
+      deliveryStatus: "all",
+      category: "all",
+      search: "",
+      dateFrom: "",
+      dateTo: "",
+    });
+  };
 
   const handlePageChange = (newPage) => {
     setLogsPage(newPage);
     fetchLogs(newPage);
   };
 
-  if (statsLoading) {
+  if (statsLoading && !stats) {
     return (
       <OperatorLayout title="WhatsApp Stats">
         <div className="flex items-center justify-center h-64">
@@ -407,10 +451,30 @@ export default function OperatorWhatsAppStats() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-slate-500">WhatsApp messages sent to your subscribers</p>
-          <Button variant="outline" size="sm" onClick={() => { fetchStats(); fetchLogs(1); }}>
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Refresh
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { fetchStats({ refresh: true }); fetchLogs(logsPage); }}
+            disabled={statsRefreshing}
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${statsRefreshing ? "animate-spin" : ""}`} />
+            {statsRefreshing ? "Refreshing..." : "Refresh"}
           </Button>
+        </div>
+
+        {/* Auto-retention & background refresh notice */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              WhatsApp message logs older than <strong>3 months</strong> are automatically deleted daily. Stats refresh silently in the background — click <strong>Refresh</strong> to view latest values.
+            </span>
+          </div>
+          {stats?.refreshed_at && (
+            <span className="text-blue-700 whitespace-nowrap">
+              Last loaded: {formatDateTime(stats.refreshed_at)}
+            </span>
+          )}
         </div>
 
         {/* Stats Cards */}
@@ -481,7 +545,7 @@ export default function OperatorWhatsAppStats() {
           </CardHeader>
           <CardContent className="p-4 pt-0">
             {/* Filters */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
               {/* Search */}
               <div className="relative col-span-2 md:col-span-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -490,6 +554,7 @@ export default function OperatorWhatsAppStats() {
                   className="pl-9 h-9 text-sm"
                   value={filterSearch}
                   onChange={e => setFilterSearch(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && handleApplyFilters()}
                 />
               </div>
 
@@ -536,6 +601,16 @@ export default function OperatorWhatsAppStats() {
               <div className="flex gap-2 col-span-2 md:col-span-1 lg:col-span-1">
                 <Input type="date" className="h-9 text-sm flex-1" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} title="From" />
                 <Input type="date" className="h-9 text-sm flex-1" value={filterDateTo}   onChange={e => setFilterDateTo(e.target.value)}   title="To" />
+              </div>
+
+              {/* Apply / Reset */}
+              <div className="flex gap-2 col-span-2 md:col-span-1">
+                <Button size="sm" onClick={handleApplyFilters} className="h-9 px-3 flex-1">
+                  Apply
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleResetFilters} className="h-9 px-2.5" title="Reset filters">
+                  ×
+                </Button>
               </div>
             </div>
 

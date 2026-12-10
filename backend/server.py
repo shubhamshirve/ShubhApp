@@ -339,6 +339,7 @@ async def startup_event():
         run_daily_wallet_check,
         run_daily_operator_report,
         run_daily_overdue_check,
+        run_daily_whatsapp_log_cleanup,
     )
 
     try:
@@ -348,6 +349,17 @@ async def startup_event():
             logger.info("Startup overdue sync marked %d invoice(s) as overdue", updated_overdue)
     except Exception as overdue_err:
         logger.warning("Startup overdue sync warning (non-fatal): %s", overdue_err)
+
+    try:
+        from services.background_runner import spawn_background_thread
+        spawn_background_thread(
+            lambda wdb: run_daily_whatsapp_log_cleanup(wdb),
+            name="startup_whatsapp_log_cleanup",
+            target_db=db,
+            prevent_overlap=True,
+        )
+    except Exception as wa_cleanup_err:
+        logger.warning("Startup WhatsApp log cleanup scheduling warning (non-fatal): %s", wa_cleanup_err)
 
     async def run_daily_backup_job():
         from services.cron_service import log_cron_execution
@@ -505,6 +517,17 @@ async def startup_event():
         hour=report_hour,
         minute=report_minute,
         id="daily_operator_report",
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+
+    # Daily WhatsApp log retention cleanup (purge logs older than 3 months) at 03:15 IST
+    scheduler.add_job(
+        _run_scheduled_in_background("daily_whatsapp_log_cleanup", run_daily_whatsapp_log_cleanup),
+        "cron",
+        hour=3,
+        minute=15,
+        id="daily_whatsapp_log_cleanup",
         coalesce=True,
         misfire_grace_time=3600,
     )

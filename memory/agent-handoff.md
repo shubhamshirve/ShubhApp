@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-08
+**Last Updated:** 2026-12-10
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.61
+**Latest Version:** V9.62
 **Latest Stable Update:** V9.57
 
 ---
@@ -32,7 +32,7 @@
 - Multi-line invoices with operator branding
 - Public links and public payment verification
 - Manual payment link generation for operators
-- Bulk upload via CSV/XLSX
+- **Remind All WhatsApp Payment Reminders**: Replaced `Bulk Upload` on Operator Invoices with **Remind All** (`GET /api/operator/invoices/remind-all/preview` + `POST /api/operator/invoices/remind-all`), showing eligible `pending`/`partial`/`overdue` counts, ₹0.50/message deduction, and wallet check before dispatching reminders + per-send `deduct_wallet` in a background daemon thread (`_run_remind_all_worker`)
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
 - **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
@@ -64,11 +64,12 @@
   - `days_diff < 0` → uses `payment_due_reminder_template` setting (falls back to `reminder_template`)
   - `days_diff == 0` → uses `reminder_template`
   - `days_diff > 0` → uses `invoice_template`
-- **Message logging:** Every send logged to `whatsapp_message_logs` collection with operator_id, template_name, template_category, recipient_phone, status, message_id, wa_id, invoice_id, invoice_number, trigger (`cron`/`manual`/`auto_invoice`), created_at
+- **Message logging:** Every send logged to `whatsapp_message_logs` collection with operator_id, template_name, template_category, recipient_phone, status, message_id, wa_id, invoice_id, invoice_number, trigger (`cron`/`manual`/`auto_invoice`/`remind_all`), created_at; logs older than **3 months** are auto-deleted on startup and daily (`03:15` IST via `cleanup_old_whatsapp_logs()`)
 - **Template testing:** `POST /admin/whatsapp-test-template` — send test to any phone, auto-fill variables with defaults
 
-### WhatsApp Stats (`/admin/whatsapp-stats`)
-- Stats: total, today, this month, sent, failed, success rate
+### WhatsApp Stats (`/admin/whatsapp-stats` & `/operator/whatsapp-stats`)
+- Stats: total, today, this month, sent, failed, success rate (`compute_whatsapp_stats` + `whatsapp_stats_cache` in `whatsapp_service.py`)
+- Silent background cache refresh (`?background_only=true`) + visible UI update on manual **Refresh** (`?refresh=true`) without filter-keystroke auto-reloading or spinner flashes; displays 3-month log auto-deletion banner
 - 7-day daily activity cards (`ActivityDayCards` in admin & operator `WhatsAppStats.jsx`), breakdown by category and trigger
 - Paginated message logs table (filterable by status, category, date range, search)
 - WhatsApp error logs section (from `error_logs` filtered by module)
@@ -81,7 +82,7 @@
 
 ### Scheduled Jobs & Background Execution (IST, configurable from admin UI)
 - Auto Backup: 03:00 | Expiry Check: 00:05 | Overdue Check: 00:10 | Invoice Generation: 08:00
-- Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30
+- Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30 | WhatsApp Log Cleanup (3m): 03:15
 - **Thread-isolated background execution** (`backend/services/background_runner.py` + `database._ScopedDBProxy`): scheduled cron jobs, manual cron triggers (`POST /api/admin/cron/*`), announcements (`POST /api/operator/announcements`), manual backups/restore/purge (`POST /api/admin/backup/*`), and post-action invoice/payment WhatsApp notifications run on daemon worker threads with isolated Motor DB clients so UI requests return immediately; PDF generation runs via `asyncio.to_thread`
 
 ### Other

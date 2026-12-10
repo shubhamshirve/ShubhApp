@@ -1713,70 +1713,20 @@ async def toggle_whatsapp_template(template_id: str, current_user: dict = Depend
 # ─── WhatsApp Stats & Message Logs ────────────────────────────────────────────
 
 @router.get("/whatsapp-stats")
-async def get_whatsapp_stats(current_user: dict = Depends(require_admin)):
-    """Get aggregated WhatsApp message sending statistics."""
-    from datetime import timedelta
-    now = datetime.now(timezone.utc)
-    today_str = now.strftime("%Y-%m-%dT00:00:00")
-    month_str = now.strftime("%Y-%m-01T00:00:00")
+async def get_whatsapp_stats(
+    refresh: bool = False,
+    background_only: bool = False,
+    current_user: dict = Depends(require_admin),
+):
+    """Get aggregated WhatsApp message sending statistics (cached + background refresh)."""
+    from services.whatsapp_service import get_whatsapp_stats_with_cache
 
-    total = await db.whatsapp_message_logs.count_documents({})
-    total_today = await db.whatsapp_message_logs.count_documents({"created_at": {"$gte": today_str}})
-    total_month = await db.whatsapp_message_logs.count_documents({"created_at": {"$gte": month_str}})
-    total_sent = await db.whatsapp_message_logs.count_documents({"status": "sent"})
-    total_failed = await db.whatsapp_message_logs.count_documents({"status": "failed"})
-
-    # By template name
-    templates_pipeline = [
-        {"$group": {"_id": "$template_name", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-        {"$limit": 10}
-    ]
-    templates_agg = await db.whatsapp_message_logs.aggregate(templates_pipeline).to_list(10)
-    by_template = {t["_id"]: t["count"] for t in templates_agg if t["_id"]}
-
-    # By category
-    categories_pipeline = [
-        {"$group": {"_id": "$template_category", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}}
-    ]
-    categories_agg = await db.whatsapp_message_logs.aggregate(categories_pipeline).to_list(20)
-    by_category = {c["_id"]: c["count"] for c in categories_agg if c["_id"]}
-
-    # By trigger
-    trigger_pipeline = [
-        {"$group": {"_id": "$trigger", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}}
-    ]
-    trigger_agg = await db.whatsapp_message_logs.aggregate(trigger_pipeline).to_list(10)
-    by_trigger = {t["_id"]: t["count"] for t in trigger_agg if t["_id"]}
-
-    # Last 7 days daily breakdown
-    seven_days_ago = (now - timedelta(days=6)).strftime("%Y-%m-%dT00:00:00")
-    recent_pipeline = [
-        {"$match": {"created_at": {"$gte": seven_days_ago}}},
-        {"$group": {
-            "_id": {"$substr": ["$created_at", 0, 10]},
-            "sent": {"$sum": {"$cond": [{"$eq": ["$status", "sent"]}, 1, 0]}},
-            "failed": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}}
-        }},
-        {"$sort": {"_id": 1}}
-    ]
-    recent_agg = await db.whatsapp_message_logs.aggregate(recent_pipeline).to_list(7)
-    recent_7_days = [{"date": r["_id"], "sent": r["sent"], "failed": r["failed"]} for r in recent_agg]
-
-    return {
-        "total": total,
-        "today": total_today,
-        "this_month": total_month,
-        "sent": total_sent,
-        "failed": total_failed,
-        "success_rate": round(total_sent / total * 100, 1) if total > 0 else 0,
-        "by_template": by_template,
-        "by_category": by_category,
-        "by_trigger": by_trigger,
-        "recent_7_days": recent_7_days,
-    }
+    return await get_whatsapp_stats_with_cache(
+        db,
+        operator_id=None,
+        refresh=refresh,
+        background_only=background_only,
+    )
 
 
 @router.get("/whatsapp-message-logs")
