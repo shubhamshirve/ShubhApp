@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-10
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.62
+**Latest Version:** V9.63
 **Latest Stable Update:** V9.57
 
 ---
@@ -32,7 +32,7 @@
 - Multi-line invoices with operator branding
 - Public links and public payment verification
 - Manual payment link generation for operators
-- **Remind All WhatsApp Payment Reminders**: Replaced `Bulk Upload` on Operator Invoices with **Remind All** (`GET /api/operator/invoices/remind-all/preview` + `POST /api/operator/invoices/remind-all`), showing eligible `pending`/`partial`/`overdue` counts, ₹0.50/message deduction, and wallet check before dispatching reminders + per-send `deduct_wallet` in a background daemon thread (`_run_remind_all_worker`)
+- **Remind All WhatsApp Payment Reminders**: Replaced `Bulk Upload` on Operator Invoices with **Remind All** (`GET /api/operator/invoices/remind-all/preview` + `POST /api/operator/invoices/remind-all`), letting operators select `pending`, `partial`, and/or `overdue` statuses while displaying eligible counts, ₹0.50/message deduction, and wallet check before dispatching reminders + per-send `deduct_wallet` in a background daemon thread (`_run_remind_all_worker`)
 - **Invoice generation blocked when wallet balance < ₹50** (was ₹100)
 - **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
@@ -82,7 +82,7 @@
 
 ### Scheduled Jobs & Background Execution (IST, configurable from admin UI)
 - Auto Backup: 03:00 | Expiry Check: 00:05 | Overdue Check: 00:10 | Invoice Generation: 08:00
-- Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30 | WhatsApp Log Cleanup (3m): 03:15
+- Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30 | WhatsApp Log Cleanup (3m): 03:15 | Audit Log Cleanup (3m): 03:25
 - **Thread-isolated background execution** (`backend/services/background_runner.py` + `database._ScopedDBProxy`): scheduled cron jobs, manual cron triggers (`POST /api/admin/cron/*`), announcements (`POST /api/operator/announcements`), manual backups/restore/purge (`POST /api/admin/backup/*`), and post-action invoice/payment WhatsApp notifications run on daemon worker threads with isolated Motor DB clients so UI requests return immediately; PDF generation runs via `asyncio.to_thread`
 
 ### Other
@@ -91,7 +91,7 @@
 - Discount codes, referral codes
 - Installable PWA
 - **Staff management** (no destructive delete access)
-- **Operator Audit Logs** (`GET /api/operator/audit-logs` in `backend/routers/operator.py` & `frontend/src/pages/operator/AuditLogs.jsx`): normalizes legacy string/non-dict `old_value`/`new_value` values and `Z`/missing timestamps so support ticket and legacy audit records serialize without 500 errors; supports full filtering (`search`, `action`, `role`, `module`, `date_from`, `date_to`) alongside Admin Audit Logs (`backend/routers/admin.py`)
+- **Operator & Admin Audit Logs** (`GET /api/operator/audit-logs` in `backend/routers/operator.py`, `backend/routers/admin.py`, `frontend/src/pages/operator/AuditLogs.jsx`, `frontend/src/pages/admin/AuditLogs.jsx`): normalizes legacy string/non-dict `old_value`/`new_value` values and `Z`/missing timestamps so support ticket and legacy audit records serialize without 500 errors; supports full filtering (`search`, `action`, `role`, `module`, `date_from`, `date_to`), auto-deletes logs older than 3 months on startup and daily at `03:25` IST (`cleanup_old_audit_logs()`), and displays the 3-month retention notice banner on both pages
 
 ---
 

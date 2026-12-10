@@ -555,17 +555,6 @@ const OperatorSubscribers = () => {
     return <span className={badges[status] || "badge-pending"}>{status}</span>;
   };
 
-  const handleMigrateToExpiry = async () => {
-    if (!window.confirm("This will convert all existing subscribers from the old billing-date system to the new expiry-date system. Subscribers already migrated will be skipped. Continue?")) return;
-    try {
-      const res = await authAxios.post("/operator/subscribers/migrate-to-expiry-dates");
-      toast.success(`Migration done — ${res.data.plans_migrated} plans migrated, ${res.data.plans_skipped_already_migrated} already on expiry-date billing.`);
-      fetchSubscribers();
-    } catch (err) {
-      toast.error(err.response?.data?.detail || "Migration failed");
-    }
-  };
-
   if (loading) {
     return (
       <OperatorLayout title="Subscribers">
@@ -610,15 +599,6 @@ const OperatorSubscribers = () => {
             >
               <Plus className="w-4 h-4 mr-2" />
               Add Subscriber
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleMigrateToExpiry}
-              title="Migrate existing subscribers to expiry-date billing"
-              className="text-xs"
-            >
-              Migrate to Expiry Billing
             </Button>
           </div>
         </div>

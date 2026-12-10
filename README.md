@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.62 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.63 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -41,7 +41,7 @@ git push origin live
 - Payments tab (`/operator/payments`) with search, amount sorting, XLSX/CSV export, and printable report
 - Consistent `dd/mm/yyyy` date formatting across admin and operator dashboards
 - Bulk upload: subscribers (multi-plan CSV), plans (invoice bulk-remind available via **Remind All**)
-- **Remind All** on Operator Invoices page: previews count & total wallet cost (`₹0.50`/msg) across `pending`, `partial`, and `overdue` invoices and sends WhatsApp payment reminders in a background worker thread with per-send wallet deduction
+- **Remind All** on Operator Invoices page: lets operators select any combination of `pending`, `partial`, and `overdue` invoices, previews count & total wallet cost (`₹0.50`/msg), and sends WhatsApp payment reminders in a background worker thread with per-send wallet deduction
 - Auto invoice generation via scheduled cron (blocked if wallet < ₹50) with tenure-scoped subscriber plan discounts (`discount_validity`)
 - Cancelled invoice tracking in operator dashboard
 
@@ -69,7 +69,7 @@ git push origin live
 ### Admin
 - Wallet management with GST-exclusive crediting (auto-init on operator create)
 - WhatsApp Stats & Reports dashboard
-- Support tickets, filterable audit logs (Admin & Operator: search, action, role, module, date range), automated backups
+- Support tickets, filterable audit logs (Admin & Operator: search, action, role, module, date range; auto-deleted daily after 3 months with retention notice banner), automated backups
 - Maintenance mode, cache management
 - Discount codes, referral codes
 
@@ -90,6 +90,7 @@ git push origin live
 | Invoice Generation | 08:00 |
 | Reminder Processing | 10:00 |
 | WhatsApp Log Cleanup (3m) | 03:15 |
+| Audit Log Cleanup (3m) | 03:25 |
 | Wallet Check | 09:00 |
 
 ## Dev Quick Start

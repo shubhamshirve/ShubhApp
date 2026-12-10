@@ -1,6 +1,7 @@
 """Operator router: profile, plans, subscribers, invoices, staff, reports, subscription, checkout, etc."""
 from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request
 from fastapi.responses import Response
+from pydantic import BaseModel
 from datetime import datetime, timezone, timedelta, date as date_type
 from typing import List, Optional
 import asyncio
@@ -2260,9 +2261,43 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
 REMIND_ALL_ELIGIBLE_STATUSES = ("pending", "partial", "overdue")
 
 
-async def _collect_remind_all_candidates(target_db, operator_id: str) -> dict:
+class RemindAllRequest(BaseModel):
+    statuses: Optional[List[str]] = None
+
+
+def _normalize_remind_all_statuses(statuses: Optional[List[str]]) -> List[str]:
+    """Validate and deduplicate invoice statuses selected for bulk payment reminders."""
+    if statuses is None:
+        return list(REMIND_ALL_ELIGIBLE_STATUSES)
+    normalized = []
+    seen = set()
+    for st in statuses:
+        clean = str(st or "").strip().lower()
+        if not clean or clean in seen:
+            continue
+        if clean not in REMIND_ALL_ELIGIBLE_STATUSES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid invoice status '{st}'. Allowed values: pending, partial, overdue.",
+            )
+        seen.add(clean)
+        normalized.append(clean)
+    if not normalized:
+        raise HTTPException(
+            status_code=400,
+            detail="Please select at least one invoice status (pending, partial, or overdue).",
+        )
+    return normalized
+
+
+async def _collect_remind_all_candidates(
+    target_db,
+    operator_id: str,
+    selected_statuses: Optional[List[str]] = None,
+) -> dict:
     """Gather eligible pending/partial/overdue invoices and cost/wallet preview."""
     await sync_overdue_invoices(target_db, operator_id=operator_id)
+    active_statuses = _normalize_remind_all_statuses(selected_statuses)
 
     invoices = await target_db.invoices.find(
         {
@@ -2283,19 +2318,25 @@ async def _collect_remind_all_candidates(target_db, operator_id: str) -> dict:
         subs_by_id = {s["id"]: s for s in subs if s.get("id")}
 
     status_counts = {"pending": 0, "partial": 0, "overdue": 0}
+    skipped_by_status = {"pending": 0, "partial": 0, "overdue": 0}
     eligible_items = []
     skipped_no_phone = 0
+    active_set = set(active_statuses)
 
     for inv in invoices:
+        inv_status = inv.get("status", "pending")
         sub = subs_by_id.get(inv.get("subscriber_id"))
         phone = (sub or {}).get("whatsapp_number") or ""
         if not sub or not str(phone).strip():
-            skipped_no_phone += 1
+            if inv_status in skipped_by_status:
+                skipped_by_status[inv_status] += 1
+            if inv_status in active_set:
+                skipped_no_phone += 1
             continue
-        inv_status = inv.get("status", "pending")
         if inv_status in status_counts:
             status_counts[inv_status] += 1
-        eligible_items.append((inv, sub))
+        if inv_status in active_set:
+            eligible_items.append((inv, sub))
 
     eligible_count = len(eligible_items)
     total_cost = round(eligible_count * WHATSAPP_SEND_COST, 2)
@@ -2305,8 +2346,10 @@ async def _collect_remind_all_candidates(target_db, operator_id: str) -> dict:
 
     return {
         "eligible_items": eligible_items,
+        "selected_statuses": active_statuses,
         "eligible_count": eligible_count,
         "skipped_no_phone": skipped_no_phone,
+        "skipped_by_status": skipped_by_status,
         "status_counts": status_counts,
         "per_message_cost": WHATSAPP_SEND_COST,
         "total_cost": total_cost,
@@ -2504,17 +2547,23 @@ async def _run_remind_all_worker(
 
 
 @router.get("/invoices/remind-all/preview")
-async def preview_remind_all_invoices(current_user: dict = Depends(require_operator)):
+async def preview_remind_all_invoices(
+    statuses: Optional[str] = None,
+    current_user: dict = Depends(require_operator),
+):
     """Preview eligible invoice counts, total cost, and wallet sufficiency before Remind All."""
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
     operator_id = current_user["operator_id"]
-    summary = await _collect_remind_all_candidates(db, operator_id)
+    selected_list = [s.strip() for s in statuses.split(",")] if statuses is not None else None
+    summary = await _collect_remind_all_candidates(db, operator_id, selected_statuses=selected_list)
     has_addon = await _has_addon(operator_id, "whatsapp_notifications")
     wa_config = await _get_platform_whatsapp_config()
     return {
+        "selected_statuses": summary["selected_statuses"],
         "eligible_count": summary["eligible_count"],
         "skipped_no_phone": summary["skipped_no_phone"],
+        "skipped_by_status": summary["skipped_by_status"],
         "status_counts": summary["status_counts"],
         "per_message_cost": summary["per_message_cost"],
         "total_cost": summary["total_cost"],
@@ -2527,8 +2576,12 @@ async def preview_remind_all_invoices(current_user: dict = Depends(require_opera
 
 
 @router.post("/invoices/remind-all")
-async def remind_all_invoices(request: Request, current_user: dict = Depends(require_operator)):
-    """Queue background WhatsApp reminders for all pending, partial, and overdue invoices."""
+async def remind_all_invoices(
+    request: Request,
+    payload: Optional[RemindAllRequest] = None,
+    current_user: dict = Depends(require_operator),
+):
+    """Queue background WhatsApp reminders for selected pending/partial/overdue invoices."""
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
     operator_id = current_user["operator_id"]
@@ -2544,12 +2597,13 @@ async def remind_all_invoices(request: Request, current_user: dict = Depends(req
     if not wa_config:
         raise HTTPException(status_code=400, detail="WhatsApp is not configured. Please contact admin.")
 
-    summary = await _collect_remind_all_candidates(db, operator_id)
+    selected_statuses = payload.statuses if payload else None
+    summary = await _collect_remind_all_candidates(db, operator_id, selected_statuses=selected_statuses)
     eligible_count = summary["eligible_count"]
     if eligible_count == 0:
         raise HTTPException(
             status_code=400,
-            detail="No pending, partial, or overdue invoices with subscriber WhatsApp numbers found.",
+            detail="No matching invoices with subscriber WhatsApp numbers found for the selected status(es).",
         )
     if not summary["sufficient_balance"]:
         raise HTTPException(
@@ -2595,8 +2649,10 @@ async def remind_all_invoices(request: Request, current_user: dict = Depends(req
     return {
         "status": "started",
         "run_id": run_id,
+        "selected_statuses": summary["selected_statuses"],
         "eligible_count": eligible_count,
         "skipped_no_phone": summary["skipped_no_phone"],
+        "skipped_by_status": summary["skipped_by_status"],
         "status_counts": summary["status_counts"],
         "per_message_cost": summary["per_message_cost"],
         "estimated_cost": summary["total_cost"],

@@ -1,8 +1,23 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.62
+# Current Version: V9.63
 # Latest Stable Update: V9.57
 
 ## 2026-12-10
+
+### V9.63 — Remind All Status Filter, Remove Subscriber Migrate Button & 3-Month Audit Log Cleanup
+
+- **Payment Reminders ("Remind All") Status Selection (`backend/routers/operator.py`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Added **Pending**, **Partial**, and **Overdue** checkboxes to the **Remind All** modal on `frontend/src/pages/operator/Invoices.jsx` with live recalculation of selected invoice count, skipped no-phone count, wallet fee (`₹0.50`/message), balance after deduction, and validation guards.
+  - Added `RemindAllRequest` and status validation/filtering on `GET /api/operator/invoices/remind-all/preview` and `POST /api/operator/invoices/remind-all` so only reminders matching the chosen invoice statuses are cost-checked, dispatched in the background, and billed to the wallet.
+- **Subscribers Page Cleanup (`frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Removed the `Migrate to Expiry Billing` button and its `handleMigrateToExpiry` handler from the Subscribers page.
+- **Audit Log 3-Month Auto-Deletion & Page Notices (`backend/services/cron_service.py`, `backend/server.py`, `frontend/src/pages/admin/AuditLogs.jsx`, `frontend/src/pages/operator/AuditLogs.jsx`)**:
+  - Extracted shared `_delete_docs_older_than_months()` and added `cleanup_old_audit_logs()` (`AUDIT_LOG_RETENTION_MONTHS = 3`) and `run_daily_audit_log_cleanup()`.
+  - Wired audit log cleanup into app startup via `spawn_background_thread` and scheduled the daily `daily_audit_log_cleanup` job at `03:25` IST in `backend/server.py`.
+  - Added a 3-month auto-deletion info notice banner on both Admin and Operator Audit Logs pages.
+- **Unit Tests**: Added `test_remind_all_status_filtering_and_partial_selection` and `test_cleanup_old_audit_logs_deletes_older_than_3_months` in `backend/tests/test_overdue_pagination_sorting.py` (24/24 offline tests passing).
+
+---
 
 ### V9.62 — 3-Month WhatsApp Log Auto-Cleanup, Background Stats Refresh & Invoices Remind All
 

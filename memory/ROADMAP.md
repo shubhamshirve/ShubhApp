@@ -1,7 +1,10 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.62)
+## Completed (as of V9.63)
 
+- [x] **Remind All** status filter (`pending`, `partial`, `overdue` selection) with live count/cost preview and background dispatch (`Invoices.jsx`)
+- [x] Removed `Migrate to Expiry Billing` button from Subscribers page (`Subscribers.jsx`)
+- [x] Auto-delete Audit Logs older than 3 months (`cleanup_old_audit_logs()` + daily cron) with retention banner on Admin & Operator Audit Logs pages
 - [x] Auto-delete WhatsApp message logs older than 3 months (`cleanup_old_whatsapp_logs()` + daily cron) with Stats page retention notice
 - [x] Background WhatsApp stats cache refresh (`?background_only=true`) with manual **Refresh** UI updates (`WhatsAppStats.jsx` Admin & Operator)
 - [x] Operator Invoices **Remind All** button (replacing `Bulk Upload`) with wallet cost preview (`₹0.50`/msg) & background reminder/deduction dispatch

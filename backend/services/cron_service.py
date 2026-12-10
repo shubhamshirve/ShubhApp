@@ -1575,6 +1575,29 @@ async def run_daily_operator_report(db):
 
 
 WHATSAPP_LOG_RETENTION_MONTHS = 3
+AUDIT_LOG_RETENTION_MONTHS = 3
+
+
+async def _delete_docs_older_than_months(
+    collection,
+    *,
+    months: int,
+    now_utc: datetime = None,
+) -> Dict[str, Any]:
+    """Delete documents whose `created_at` ISO timestamp is older than `months`."""
+    ref_now = now_utc or datetime.now(timezone.utc)
+    if ref_now.tzinfo is None:
+        ref_now = ref_now.replace(tzinfo=timezone.utc)
+    cutoff_dt = ref_now - relativedelta(months=months)
+    cutoff_iso = cutoff_dt.isoformat()
+
+    res = await collection.delete_many({"created_at": {"$lt": cutoff_iso}})
+    deleted_count = int(getattr(res, "deleted_count", 0) or 0)
+    return {
+        "deleted_count": deleted_count,
+        "retention_months": months,
+        "cutoff_iso": cutoff_iso,
+    }
 
 
 async def cleanup_old_whatsapp_logs(
@@ -1583,24 +1606,30 @@ async def cleanup_old_whatsapp_logs(
     now_utc: datetime = None,
 ) -> Dict[str, Any]:
     """Delete WhatsApp message logs older than `months` (default 3 months)."""
-    ref_now = now_utc or datetime.now(timezone.utc)
-    if ref_now.tzinfo is None:
-        ref_now = ref_now.replace(tzinfo=timezone.utc)
-    cutoff_dt = ref_now - relativedelta(months=months)
-    cutoff_iso = cutoff_dt.isoformat()
-
-    res = await db.whatsapp_message_logs.delete_many({"created_at": {"$lt": cutoff_iso}})
-    deleted_count = int(getattr(res, "deleted_count", 0) or 0)
-    if deleted_count > 0:
+    results = await _delete_docs_older_than_months(
+        db.whatsapp_message_logs,
+        months=months,
+        now_utc=now_utc,
+    )
+    if results["deleted_count"] > 0:
         try:
             await db.global_settings.delete_many({"type": "whatsapp_stats_cache"})
         except Exception:
             pass
-    return {
-        "deleted_count": deleted_count,
-        "retention_months": months,
-        "cutoff_iso": cutoff_iso,
-    }
+    return results
+
+
+async def cleanup_old_audit_logs(
+    db,
+    months: int = AUDIT_LOG_RETENTION_MONTHS,
+    now_utc: datetime = None,
+) -> Dict[str, Any]:
+    """Delete audit logs older than `months` (default 3 months)."""
+    return await _delete_docs_older_than_months(
+        db.audit_logs,
+        months=months,
+        now_utc=now_utc,
+    )
 
 
 async def run_daily_whatsapp_log_cleanup(db):
@@ -1613,4 +1642,17 @@ async def run_daily_whatsapp_log_cleanup(db):
         results["deleted_count"],
     )
     await log_cron_execution(db, "daily_whatsapp_log_cleanup", "success", results)
+    return results
+
+
+async def run_daily_audit_log_cleanup(db):
+    """Daily cron job to purge audit logs older than 3 months."""
+    results = await cleanup_old_audit_logs(db, months=AUDIT_LOG_RETENTION_MONTHS)
+    logger.info(
+        "Daily audit log retention cleanup (retention=%d months, cutoff=%s): deleted=%d",
+        results["retention_months"],
+        results["cutoff_iso"],
+        results["deleted_count"],
+    )
+    await log_cron_execution(db, "daily_audit_log_cleanup", "success", results)
     return results

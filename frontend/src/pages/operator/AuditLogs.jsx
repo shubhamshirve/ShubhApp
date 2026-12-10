@@ -27,7 +27,7 @@ import {
   TableRow,
 } from "../../components/ui/table";
 import { toast } from "sonner";
-import { ClipboardList, Eye, RefreshCw, Search, Filter, X } from "lucide-react";
+import { ClipboardList, Eye, RefreshCw, Search, Filter, X, Clock } from "lucide-react";
 import { formatDateTime } from "../../utils/dateFormat";
 import { DEFAULT_PAGE_SIZE, PaginationControls, paginateItems } from "../../components/ListControls";
 
@@ -156,6 +156,14 @@ const OperatorAuditLogs = () => {
           <p className="text-slate-500 text-sm">Track all changes made in your operator account</p>
           <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
             {logs.length} {logs.length === 1 ? "record" : "records"}
+          </span>
+        </div>
+
+        {/* Auto-retention info */}
+        <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+          <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+          <span>
+            Audit logs older than <strong>3 months</strong> are automatically deleted daily to keep the system fast and lightweight.
           </span>
         </div>
 

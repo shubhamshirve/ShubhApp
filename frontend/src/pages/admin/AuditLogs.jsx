@@ -31,7 +31,7 @@ import {
 import { toast } from "sonner";
 import {
   ClipboardList, User, Eye, Search, X, ChevronLeft, ChevronRight,
-  Filter, RefreshCw,
+  Filter, RefreshCw, Clock,
 } from "lucide-react";
 
 const PAGE_SIZE = 15;
@@ -175,6 +175,14 @@ const AdminAuditLogs = () => {
           <p className="text-slate-500 text-sm">View all system activity and changes</p>
           <span className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-full">
             {total.toLocaleString()} total records
+          </span>
+        </div>
+
+        {/* Auto-retention info */}
+        <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-800">
+          <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+          <span>
+            Audit logs older than <strong>3 months</strong> are automatically deleted daily to keep the system fast and lightweight.
           </span>
         </div>
 

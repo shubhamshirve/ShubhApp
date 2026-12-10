@@ -269,6 +269,11 @@ const OperatorInvoices = () => {
   const [remindAllPreview, setRemindAllPreview] = useState(null);
   const [remindAllPreviewLoading, setRemindAllPreviewLoading] = useState(false);
   const [remindAllSending, setRemindAllSending] = useState(false);
+  const [remindAllStatuses, setRemindAllStatuses] = useState({
+    pending: true,
+    partial: true,
+    overdue: true,
+  });
   const [dashboardStats, setDashboardStats] = useState(null);
   const [sendingWebJS, setSendingWebJS] = useState(null); // invoice id being sent via WebJS
   const [invoiceSettings, setInvoiceSettings] = useState(null);
@@ -416,6 +421,7 @@ const OperatorInvoices = () => {
   const handleOpenRemindAll = async () => {
     setShowRemindAllDialog(true);
     setRemindAllPreview(null);
+    setRemindAllStatuses({ pending: true, partial: true, overdue: true });
     setRemindAllPreviewLoading(true);
     try {
       const res = await authAxios.get("/operator/invoices/remind-all/preview");
@@ -428,10 +434,47 @@ const OperatorInvoices = () => {
     }
   };
 
+  const selectedRemindAllStatuses = ["pending", "partial", "overdue"].filter(
+    (s) => remindAllStatuses[s]
+  );
+
+  const remindAllSummary = useMemo(() => {
+    if (!remindAllPreview) return null;
+    const perMsg = Number(remindAllPreview.per_message_cost ?? 0.5);
+    const walletBal = Number(remindAllPreview.wallet_balance ?? 0);
+    const counts = remindAllPreview.status_counts || {};
+    const skippedMap = remindAllPreview.skipped_by_status || {};
+    const selectedCount = selectedRemindAllStatuses.reduce(
+      (sum, st) => sum + Number(counts[st] || 0),
+      0
+    );
+    const selectedSkipped = selectedRemindAllStatuses.reduce(
+      (sum, st) => sum + Number(skippedMap[st] || 0),
+      0
+    );
+    const totalCost = Number((selectedCount * perMsg).toFixed(2));
+    const balanceAfter = Number((walletBal - totalCost).toFixed(2));
+    return {
+      selectedCount,
+      selectedSkipped,
+      perMsg,
+      totalCost,
+      walletBal,
+      balanceAfter,
+      sufficientBalance: walletBal >= totalCost,
+    };
+  }, [remindAllPreview, remindAllStatuses]);
+
   const handleConfirmRemindAll = async () => {
+    if (selectedRemindAllStatuses.length === 0) {
+      toast.error("Please select at least one invoice status.");
+      return;
+    }
     setRemindAllSending(true);
     try {
-      const res = await authAxios.post("/operator/invoices/remind-all");
+      const res = await authAxios.post("/operator/invoices/remind-all", {
+        statuses: selectedRemindAllStatuses,
+      });
       toast.success(
         res.data?.message ||
           "WhatsApp payment reminders queued in the background. Wallet will be deducted per message sent."
@@ -1589,27 +1632,55 @@ const OperatorInvoices = () => {
                 <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
                 <span>Calculating eligible invoices and wallet cost...</span>
               </div>
-            ) : remindAllPreview ? (
+            ) : remindAllPreview && remindAllSummary ? (
               <div className="space-y-4">
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-sm">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2.5 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Eligible Invoices (with WhatsApp)</span>
-                    <span className="font-semibold text-slate-900">{remindAllPreview.eligible_count}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-xs text-slate-600 pt-1">
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                      Pending: {remindAllPreview.status_counts?.pending ?? 0}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800">
-                      Partial: {remindAllPreview.status_counts?.partial ?? 0}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-red-100 text-red-800">
-                      Overdue: {remindAllPreview.status_counts?.overdue ?? 0}
+                    <span className="text-slate-600 font-medium">Select Invoice Statuses</span>
+                    <span className="font-semibold text-slate-900">
+                      {remindAllSummary.selectedCount} selected
                     </span>
                   </div>
-                  {remindAllPreview.skipped_no_phone > 0 && (
+                  <div className="grid grid-cols-3 gap-2 pt-0.5">
+                    {[
+                      { key: "pending", label: "Pending", activeCls: "border-amber-400 bg-amber-50 text-amber-900" },
+                      { key: "partial", label: "Partial", activeCls: "border-purple-400 bg-purple-50 text-purple-900" },
+                      { key: "overdue", label: "Overdue", activeCls: "border-red-400 bg-red-50 text-red-900" },
+                    ].map((opt) => {
+                      const checked = !!remindAllStatuses[opt.key];
+                      const count = Number(remindAllPreview.status_counts?.[opt.key] ?? 0);
+                      return (
+                        <label
+                          key={opt.key}
+                          className={`flex flex-col gap-0.5 rounded-md border px-2.5 py-2 cursor-pointer transition-colors text-xs select-none ${
+                            checked
+                              ? opt.activeCls
+                              : "border-slate-200 bg-white text-slate-400"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 font-medium">
+                            <input
+                              type="checkbox"
+                              className="rounded border-slate-300 accent-amber-600"
+                              checked={checked}
+                              onChange={(e) =>
+                                setRemindAllStatuses((prev) => ({
+                                  ...prev,
+                                  [opt.key]: e.target.checked,
+                                }))
+                              }
+                              disabled={remindAllSending}
+                            />
+                            {opt.label}
+                          </span>
+                          <span className="pl-5 text-[11px] opacity-80">{count} invoice{count === 1 ? "" : "s"}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {remindAllSummary.selectedSkipped > 0 && (
                     <p className="text-xs text-amber-700 pt-1">
-                      {remindAllPreview.skipped_no_phone} invoice(s) skipped because subscriber has no WhatsApp number.
+                      {remindAllSummary.selectedSkipped} invoice(s) in selected status(es) skipped because subscriber has no WhatsApp number.
                     </p>
                   )}
                 </div>
@@ -1618,13 +1689,13 @@ const OperatorInvoices = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-slate-600">Fee per WhatsApp message</span>
                     <span className="font-medium text-slate-900">
-                      ₹{Number(remindAllPreview.per_message_cost ?? 0.5).toFixed(2)}
+                      ₹{remindAllSummary.perMsg.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-t border-blue-200/70 pt-2">
                     <span className="font-medium text-slate-800">Amount deducted from Wallet</span>
                     <span className="font-bold text-blue-800">
-                      ₹{Number(remindAllPreview.total_cost ?? 0).toFixed(2)}
+                      ₹{remindAllSummary.totalCost.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-600">
@@ -1633,17 +1704,17 @@ const OperatorInvoices = () => {
                       Current Wallet Balance
                     </span>
                     <span className="font-medium text-slate-800">
-                      ₹{Number(remindAllPreview.wallet_balance ?? 0).toFixed(2)}
+                      ₹{remindAllSummary.walletBal.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-600">
                     <span>Balance After Deduction</span>
                     <span
                       className={`font-semibold ${
-                        remindAllPreview.sufficient_balance ? "text-emerald-700" : "text-red-600"
+                        remindAllSummary.sufficientBalance ? "text-emerald-700" : "text-red-600"
                       }`}
                     >
-                      ₹{Number(remindAllPreview.balance_after ?? 0).toFixed(2)}
+                      ₹{remindAllSummary.balanceAfter.toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -1660,21 +1731,27 @@ const OperatorInvoices = () => {
                     <span>WhatsApp is not configured. Please contact admin.</span>
                   </div>
                 )}
-                {remindAllPreview.eligible_count === 0 && (
+                {selectedRemindAllStatuses.length === 0 && (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>No pending, partially paid, or overdue invoices with subscriber WhatsApp numbers found.</span>
+                    <span>Please select at least one status (Pending, Partial, or Overdue).</span>
                   </div>
                 )}
-                {remindAllPreview.eligible_count > 0 && !remindAllPreview.sufficient_balance && (
+                {selectedRemindAllStatuses.length > 0 && remindAllSummary.selectedCount === 0 && (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>No matching invoices with subscriber WhatsApp numbers found for selected status(es).</span>
+                  </div>
+                )}
+                {remindAllSummary.selectedCount > 0 && !remindAllSummary.sufficientBalance && (
                   <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
                       Insufficient wallet balance. Please recharge your wallet with at least{" "}
                       <strong>
-                        ₹{(Number(remindAllPreview.total_cost) - Number(remindAllPreview.wallet_balance)).toFixed(2)}
+                        ₹{(remindAllSummary.totalCost - remindAllSummary.walletBal).toFixed(2)}
                       </strong>{" "}
-                      more to send all reminders.
+                      more to send selected reminders.
                     </span>
                   </div>
                 )}
@@ -1698,14 +1775,15 @@ const OperatorInvoices = () => {
                       remindAllSending ||
                       !remindAllPreview.has_whatsapp_addon ||
                       !remindAllPreview.whatsapp_configured ||
-                      remindAllPreview.eligible_count === 0 ||
-                      !remindAllPreview.sufficient_balance
+                      selectedRemindAllStatuses.length === 0 ||
+                      remindAllSummary.selectedCount === 0 ||
+                      !remindAllSummary.sufficientBalance
                     }
                     data-testid="confirm-remind-all-btn"
                   >
                     {remindAllSending
                       ? "Starting..."
-                      : `Send Reminders (₹${Number(remindAllPreview.total_cost ?? 0).toFixed(2)})`}
+                      : `Send Reminders (₹${remindAllSummary.totalCost.toFixed(2)})`}
                   </Button>
                 </div>
               </div>

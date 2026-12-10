@@ -1313,3 +1313,121 @@ def test_remind_all_preview_and_background_execution_deducts_wallet(monkeypatch)
         assert len(fake_db.wallet_transactions.docs) == 3
 
     asyncio.run(_run())
+
+
+def test_remind_all_status_filtering_and_partial_selection(monkeypatch):
+    import time
+    import pytest
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    import routers.operator as op_router
+    import routers.wallet as wallet_router
+    from services.whatsapp_service import WhatsAppService
+
+    now = datetime.now(timezone.utc)
+    future_due = (now + timedelta(days=5)).isoformat()
+    past_due = (now - timedelta(days=5)).isoformat()
+
+    fake_db = _FakeDB(
+        operators=[{"id": "op1", "status": "active", "active_addons": ["whatsapp_notifications"], "deleted_at": None}],
+        operator_wallets=[{"operator_id": "op1", "balance": 50.0, "created_at": now.isoformat(), "updated_at": now.isoformat()}],
+        subscribers=[
+            {"id": "s1", "name": "Alice", "whatsapp_number": "919876543210", "deleted_at": None},
+            {"id": "s2", "name": "Bob", "whatsapp_number": "919876543211", "deleted_at": None},
+            {"id": "s3", "name": "NoPhone", "whatsapp_number": "", "deleted_at": None},
+        ],
+        invoices=[
+            {"id": "inv-pend", "invoice_number": "INV-P", "operator_id": "op1", "subscriber_id": "s1", "status": "pending", "due_date": future_due, "final_amount": 500.0, "amount_paid": 0.0, "deleted_at": None},
+            {"id": "inv-part", "invoice_number": "INV-PT", "operator_id": "op1", "subscriber_id": "s2", "status": "partial", "due_date": future_due, "final_amount": 600.0, "amount_paid": 200.0, "deleted_at": None},
+            {"id": "inv-over", "invoice_number": "INV-O", "operator_id": "op1", "subscriber_id": "s1", "status": "overdue", "due_date": past_due, "final_amount": 700.0, "amount_paid": 0.0, "deleted_at": None},
+            {"id": "inv-over-nophone", "invoice_number": "INV-ONP", "operator_id": "op1", "subscriber_id": "s3", "status": "overdue", "due_date": past_due, "final_amount": 400.0, "amount_paid": 0.0, "deleted_at": None},
+        ],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+    monkeypatch.setattr(wallet_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_wa_cfg():
+        return {"phone_number_id": "pn-1", "access_token": "tok-1"}
+
+    async def fake_tpl_cfg():
+        return {"reminder_template": "", "payment_due_reminder_template": ""}
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    sent_invoices = []
+
+    async def fake_send_payment_reminder(self, *, recipient_phone, invoice_number, **_kwargs):
+        sent_invoices.append(invoice_number)
+        return {"messages": [{"id": f"wamid-{invoice_number}"}], "contacts": [{"wa_id": recipient_phone}]}
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "_get_platform_whatsapp_config", fake_wa_cfg)
+    monkeypatch.setattr(op_router, "_get_whatsapp_template_settings", fake_tpl_cfg)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+    monkeypatch.setattr(WhatsAppService, "send_payment_reminder", fake_send_payment_reminder)
+
+    dummy_request = Request({"type": "http", "headers": [(b"host", b"example.com")], "scheme": "https", "method": "POST", "path": "/"})
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        preview = await op_router.preview_remind_all_invoices(statuses="partial,overdue", current_user=op_user)
+        assert preview["selected_statuses"] == ["partial", "overdue"]
+        assert preview["eligible_count"] == 2
+        assert preview["skipped_no_phone"] == 1
+        assert preview["skipped_by_status"] == {"pending": 0, "partial": 0, "overdue": 1}
+        assert preview["total_cost"] == 1.0
+
+        # Empty statuses fails validation
+        with pytest.raises(HTTPException) as exc:
+            await op_router.remind_all_invoices(
+                dummy_request,
+                payload=op_router.RemindAllRequest(statuses=[]),
+                current_user=op_user,
+            )
+        assert exc.value.status_code == 400
+
+        # Trigger only overdue + partial (excludes INV-P pending invoice)
+        started = await op_router.remind_all_invoices(
+            dummy_request,
+            payload=op_router.RemindAllRequest(statuses=["overdue", "partial"]),
+            current_user=op_user,
+        )
+        assert started["eligible_count"] == 2
+        assert started["estimated_cost"] == 1.0
+        assert started["selected_statuses"] == ["overdue", "partial"]
+
+        for _ in range(50):
+            if len(sent_invoices) == 2:
+                break
+            time.sleep(0.05)
+
+        assert set(sent_invoices) == {"INV-PT", "INV-O"}
+        wallet_after = await fake_db.operator_wallets.find_one({"operator_id": "op1"})
+        assert wallet_after["balance"] == 49.0
+
+    asyncio.run(_run())
+
+
+def test_cleanup_old_audit_logs_deletes_older_than_3_months():
+    from services.cron_service import cleanup_old_audit_logs
+
+    ref_now = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+    logs = [
+        {"id": "a-old-1", "action": "login", "created_at": "2026-07-15T10:00:00+00:00"},
+        {"id": "a-old-2", "action": "update", "created_at": "2026-09-10T11:59:59+00:00"},
+        {"id": "a-keep-1", "action": "create", "created_at": "2026-09-10T12:00:00+00:00"},
+        {"id": "a-keep-2", "action": "payment", "created_at": "2026-12-10T09:00:00+00:00"},
+    ]
+    fake_db = _FakeDB(audit_logs=logs)
+
+    async def _run():
+        res = await cleanup_old_audit_logs(fake_db, months=3, now_utc=ref_now)
+        assert res["deleted_count"] == 2
+        assert res["retention_months"] == 3
+        assert [d["id"] for d in fake_db.audit_logs.docs] == ["a-keep-1", "a-keep-2"]
+
+    asyncio.run(_run())
