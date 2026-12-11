@@ -1,6 +1,6 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54–V9.66)
+## Recently Verified (V9.54–V9.67)
 
 - [x] `test_overdue_pagination_sorting.py` & `test_invoice_totals_and_cancel.py` — 27 offline unit tests passed (IST due-date check, `sync_overdue_invoices`, `run_daily_overdue_check`, 15/page limits and amount sorting, operator audit log coercion + admin/operator audit log filtering, dashboard `total_pending_value` / `total_value_pending_this_month`, overdue invoice editing, background-thread cron triggers/announcements/backups/WhatsApp sends, off-main-thread PDF rendering, tenure-scoped subscriber plan discounts, `partial_payment_template` persistence, 3-month WhatsApp log retention cleanup, background vs manual WhatsApp stats refresh, `Remind All` cost preview/wallet deduction + status selection filtering, 3-month audit log cleanup, Cashfree gateway integration across wallet/public/links/webhooks, optional subscriber `cable_hardware_id` / `internet_hardware_id`, and `whatsapp-web-templates` API persistence preserving emojis)
 - [x] `py_compile` passed across all modified backend Python modules (`models.py`, `database.py`, `background_runner.py`, `cashfree_service.py`, `payment_gateway_service.py`, `invoice_helpers.py`, `cron_service.py`, `job_queue_service.py`, `admin.py`, `wallet.py`, `operator.py`, `backup.py`, `public.py`, `webhooks.py`, `server.py`)

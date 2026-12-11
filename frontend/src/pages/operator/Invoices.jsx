@@ -49,7 +49,6 @@ import {
 } from "../../components/ui/popover";
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
-import WhatsAppWebTemplatesEditor from "../../components/WhatsAppWebTemplatesEditor";
 import { renderWhatsAppWebMessage, buildWhatsAppWebUrl } from "../../lib/whatsappWeb";
 import {
   DEFAULT_PAGE_SIZE,
@@ -85,10 +84,6 @@ import {
   Smartphone,
   ChevronsUpDown,
   Check,
-  ChevronDown,
-  ChevronRight,
-  Users,
-  LayoutList,
 } from "lucide-react";
 
 const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = [], fallbackName = "" }) => {
@@ -248,11 +243,8 @@ const OperatorInvoices = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [viewMode, setViewMode] = useState("flat"); // "flat" | "grouped"
-  const [expandedSubscribers, setExpandedSubscribers] = useState({});
   const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState(null);
-  const [groupSortConfig, setGroupSortConfig] = useState({ field: "total_due", order: "desc" });
   const PAGE_SIZE = DEFAULT_PAGE_SIZE;
   const [showDialog, setShowDialog] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState(null);
@@ -281,7 +273,6 @@ const OperatorInvoices = () => {
   const [invoiceSettings, setInvoiceSettings] = useState(null);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
   const [waWebTemplates, setWaWebTemplates] = useState(null);
-  const [showWaWebTplDialog, setShowWaWebTplDialog] = useState(false);
   const [formData, setFormData] = useState({
     subscriber_id: "",
     line_items: [{
@@ -835,67 +826,10 @@ const OperatorInvoices = () => {
     return "Yearly";
   };
 
-  // Group filteredInvoices by subscriber_id for the consolidated view
-  const groupedBySubscriber = useMemo(() => {
-    const map = new Map();
-    for (const inv of filteredInvoices) {
-      const key = inv.subscriber_id || inv.subscriber_name || inv.id;
-      if (!map.has(key)) {
-        map.set(key, {
-          subscriber_id: inv.subscriber_id,
-          subscriber_name: inv.subscriber_name || "—",
-          invoices: [],
-          total_due: 0,
-          total_paid: 0,
-          validity_counts: {},
-          status_counts: { pending: 0, paid: 0, overdue: 0, cancelled: 0 },
-        });
-      }
-      const g = map.get(key);
-      g.invoices.push(inv);
-      if (inv.status === "paid") {
-        g.total_paid += inv.final_amount || 0;
-      } else if (inv.status === "partial") {
-        const paid = inv.amount_paid || 0;
-        g.total_paid += paid;
-        g.total_due += Math.max(0, (inv.final_amount || 0) - paid);
-      } else if (inv.status !== "cancelled" && inv.status !== "consolidated") {
-        g.total_due += inv.final_amount || 0;
-      }
-      g.status_counts[inv.status] = (g.status_counts[inv.status] || 0) + 1;
-      (inv.line_items || []).forEach((li) => {
-        const v = getValidityLabel(li) || (li.is_custom ? "Custom" : "Other");
-        g.validity_counts[v] = (g.validity_counts[v] || 0) + 1;
-      });
-    }
-    // Sort by selected group amount field (default: outstanding desc), then by name
-    const sortField = groupSortConfig?.field || "total_due";
-    const dir = groupSortConfig?.order === "asc" ? 1 : -1;
-    return Array.from(map.values()).sort((a, b) => {
-      const diff = (a[sortField] || 0) - (b[sortField] || 0);
-      if (diff !== 0) return diff * dir;
-      return a.subscriber_name.localeCompare(b.subscriber_name);
-    });
-  }, [filteredInvoices, groupSortConfig]);
-
-  const toggleSubscriberExpanded = (key) => {
-    setExpandedSubscribers((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const expandAllGroups = () => {
-    const all = {};
-    groupedBySubscriber.forEach((g) => {
-      all[g.subscriber_id || g.subscriber_name] = true;
-    });
-    setExpandedSubscribers(all);
-  };
-
-  const collapseAllGroups = () => setExpandedSubscribers({});
-
-  // Reset to page 1 whenever filters/view change
+  // Reset to page 1 whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, viewMode]);
+  }, [searchTerm, statusFilter]);
 
   const isReadOnly = dashboardStats?.is_read_only;
 
@@ -1101,42 +1035,8 @@ const OperatorInvoices = () => {
                 <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
-            <div className="inline-flex rounded-md border border-slate-200 overflow-hidden" data-testid="view-mode-toggle">
-              <button
-                type="button"
-                onClick={() => setViewMode("flat")}
-                className={`px-3 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                  viewMode === "flat" ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-                data-testid="view-mode-flat"
-              >
-                <LayoutList className="w-3.5 h-3.5" />
-                Flat
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("grouped")}
-                className={`px-3 py-2 text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                  viewMode === "grouped" ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-                data-testid="view-mode-grouped"
-              >
-                <Users className="w-3.5 h-3.5" />
-                By Subscriber
-              </button>
-            </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setShowWaWebTplDialog(true)}
-              disabled={isReadOnly}
-              data-testid="wa-web-templates-btn"
-              className="border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-            >
-              <MessageSquare className="w-4 h-4 mr-2 text-emerald-600" />
-              WA Templates
-            </Button>
             <Button
               variant="outline"
               onClick={handleOpenRemindAll}
@@ -1158,28 +1058,25 @@ const OperatorInvoices = () => {
           </div>
         </div>
 
-        {/* Invoices Table / Grouped View */}
+        {/* Invoices Flat Table */}
         {(() => {
-          const sourceList = viewMode === "flat" ? filteredInvoices : groupedBySubscriber;
-          const totalItems = sourceList.length;
+          const totalItems = filteredInvoices.length;
           const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
           const safePage = Math.min(currentPage, totalPages);
           const startIdx = (safePage - 1) * PAGE_SIZE;
           const endIdx = startIdx + PAGE_SIZE;
-          const pagedFlat = viewMode === "flat" ? filteredInvoices.slice(startIdx, endIdx) : [];
-          const pagedGroups = viewMode === "grouped" ? groupedBySubscriber.slice(startIdx, endIdx) : [];
+          const pagedFlat = filteredInvoices.slice(startIdx, endIdx);
 
           const PaginationBar = () => {
             if (totalItems <= PAGE_SIZE) return null;
             const goTo = (p) => setCurrentPage(Math.min(Math.max(1, p), totalPages));
             const rangeStart = startIdx + 1;
             const rangeEnd = Math.min(endIdx, totalItems);
-            const unit = viewMode === "flat" ? "invoices" : "subscribers";
             return (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2" data-testid="invoices-pagination">
                 <p className="text-xs text-slate-500">
                   Showing <span className="font-medium text-slate-700">{rangeStart}–{rangeEnd}</span> of{" "}
-                  <span className="font-medium text-slate-700">{totalItems}</span> {unit}
+                  <span className="font-medium text-slate-700">{totalItems}</span> invoices
                 </p>
                 <div className="flex items-center gap-1">
                   <Button
@@ -1208,7 +1105,7 @@ const OperatorInvoices = () => {
             );
           };
 
-          return viewMode === "flat" ? (
+          return (
             <div className="space-y-3">
               <Card>
                 <CardContent className="p-0">
@@ -1245,144 +1142,6 @@ const OperatorInvoices = () => {
                   </Table>
                 </CardContent>
               </Card>
-              <PaginationBar />
-            </div>
-          ) : (
-            <div className="space-y-3" data-testid="grouped-invoices-view">
-              <div className="flex items-center justify-between px-1 flex-wrap gap-2">
-                <p className="text-sm text-slate-500">
-                  {groupedBySubscriber.length} {groupedBySubscriber.length === 1 ? "subscriber" : "subscribers"} · {filteredInvoices.length} invoices
-                </p>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-slate-400">Sort:</span>
-                    <button
-                      type="button"
-                      onClick={() => { setGroupSortConfig((p) => toggleSortConfig(p, "total_due")); setCurrentPage(1); }}
-                      className={`px-2 py-0.5 rounded border text-xs ${groupSortConfig.field === "total_due" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
-                    >
-                      Outstanding {groupSortConfig.field === "total_due" ? (groupSortConfig.order === "asc" ? "↑" : "↓") : ""}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setGroupSortConfig((p) => toggleSortConfig(p, "total_paid")); setCurrentPage(1); }}
-                      className={`px-2 py-0.5 rounded border text-xs ${groupSortConfig.field === "total_paid" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
-                    >
-                      Paid {groupSortConfig.field === "total_paid" ? (groupSortConfig.order === "asc" ? "↑" : "↓") : ""}
-                    </button>
-                  </div>
-                  <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={expandAllGroups}
-                    className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
-                    data-testid="expand-all-groups"
-                  >
-                    Expand all
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    type="button"
-                    onClick={collapseAllGroups}
-                    className="text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2"
-                    data-testid="collapse-all-groups"
-                  >
-                    Collapse all
-                  </button>
-                  </div>
-                </div>
-              </div>
-
-              {pagedGroups.length === 0 ? (
-                <Card>
-                  <CardContent className="py-12 text-center text-slate-500">
-                    <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                    No invoices found
-                  </CardContent>
-                </Card>
-              ) : (
-                pagedGroups.map((group) => {
-                  const key = group.subscriber_id || group.subscriber_name;
-                  const isOpen = !!expandedSubscribers[key];
-                  const validityPills = Object.entries(group.validity_counts).sort(
-                    (a, b) => b[1] - a[1]
-                  );
-                  return (
-                    <Card key={key} data-testid={`group-card-${key}`}>
-                      <button
-                        type="button"
-                        onClick={() => toggleSubscriberExpanded(key)}
-                        className="w-full flex flex-col sm:flex-row sm:items-center gap-3 p-4 text-left hover:bg-slate-50 transition-colors"
-                        data-testid={`group-toggle-${key}`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          {isOpen ? (
-                            <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 truncate">{group.subscriber_name}</p>
-                            <div className="flex flex-wrap gap-1.5 mt-1">
-                              {validityPills.map(([validity, count]) => (
-                                <span
-                                  key={validity}
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium"
-                                >
-                                  {validity} × {count}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-6 sm:gap-8 text-sm shrink-0">
-                          <div className="text-right">
-                            <p className="text-xs text-slate-500">Outstanding</p>
-                            <p className={`font-semibold ${group.total_due > 0 ? "text-red-600" : "text-slate-400"}`}>
-                              ₹{group.total_due.toLocaleString("en-IN")}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-slate-500">Paid</p>
-                            <p className="font-semibold text-emerald-600">
-                              ₹{group.total_paid.toLocaleString("en-IN")}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-xs text-slate-500">Invoices</p>
-                            <p className="font-semibold text-slate-700">{group.invoices.length}</p>
-                          </div>
-                        </div>
-                      </button>
-                      {isOpen && (
-                        <div className="border-t border-slate-100">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Invoice #</TableHead>
-                                <TableHead>Items</TableHead>
-                                <SortableAmountHead
-                                  label="Amount"
-                                  field="final_amount"
-                                  sortConfig={sortConfig}
-                                  onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
-                                />
-                                <TableHead>Invoice Date</TableHead>
-                                <TableHead>Due Date</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead className="w-[50px]"></TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {group.invoices.map((inv) => renderInvoiceRow(inv, { hideSubscriber: true }))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-                    </Card>
-                  );
-                })
-              )}
               <PaginationBar />
             </div>
           );
@@ -1792,30 +1551,6 @@ const OperatorInvoices = () => {
                 </div>
               </div>
             ) : null}
-          </DialogContent>
-        </Dialog>
-
-        <Dialog open={showWaWebTplDialog} onOpenChange={setShowWaWebTplDialog}>
-          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-emerald-600" />
-                WhatsApp Web Message Templates
-              </DialogTitle>
-              <DialogDescription>
-                Customize the messages used when clicking "Send via WhatsApp Web" on your invoices.
-              </DialogDescription>
-            </DialogHeader>
-            <WhatsAppWebTemplatesEditor
-              authAxios={authAxios}
-              companyName={invoiceSettings?.company_name || "Your Service Provider"}
-              isReadOnly={isReadOnly}
-              initialTemplates={waWebTemplates}
-              onSaved={(saved) => {
-                setWaWebTemplates(saved);
-                setShowWaWebTplDialog(false);
-              }}
-            />
           </DialogContent>
         </Dialog>
 

@@ -1,8 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.66)
+## Completed (as of V9.67)
 
-- [x] Fixed UTF-8 emoji corruption (``) in "Send via WhatsApp Web" (`whatsappWeb.js`: direct `web.whatsapp.com/send` / `api.whatsapp.com/send`) + editable per-operator WhatsApp Web templates (`Settings.jsx`, `Invoices.jsx`, `WhatsAppWebTemplatesEditor.jsx`)
+- [x] Simplified Operator Invoices UI (`Invoices.jsx`): removed Flat / By Subscriber view switcher (Flat table default) and removed inline **WA Templates** button (managed via Settings → WhatsApp Web)
+- [x] Fixed UTF-8 emoji corruption (``) in "Send via WhatsApp Web" (`whatsappWeb.js`: direct `web.whatsapp.com/send` / `api.whatsapp.com/send`) + editable per-operator WhatsApp Web templates (`Settings.jsx`, `WhatsAppWebTemplatesEditor.jsx`)
 - [x] Cashfree Payment Gateway integration (`cashfree_service.py`, `payment_gateway_service.py`, `paymentCheckout.js`, `/webhooks/cashfree`) across SaaS checkout, wallet topups, payment links, and public invoices
 - [x] Optional Subscriber hardware IDs (`cable_hardware_id`, `internet_hardware_id`, default `null`) across models, API, bulk CSV, and `Subscribers.jsx`
 - [x] Sorting controls on Operator Plans (`Plans.jsx`: all columns + synced Sort selector) & Admin SaaS Plans (`SaaSPlans.jsx`: Name, Monthly Price, Per Invoice Price) with natural string ordering (`ListControls.jsx`)

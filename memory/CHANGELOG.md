@@ -1,8 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.66
+# Current Version: V9.67
 # Latest Stable Update: V9.57
 
 ## 2026-12-11
+
+### V9.67 — Simplify Invoices Page UI (Flat View Default & Remove WA Templates Button)
+
+- **Operator Invoices Page UI Cleanup (`frontend/src/pages/operator/Invoices.jsx`)**:
+  - Removed the **WA Templates** header button and modal from the Invoices page; WhatsApp Web message templates remain customizable from **Settings → WhatsApp Web** (`frontend/src/pages/operator/Settings.jsx`) and continue to apply automatically when clicking **Send via WhatsApp Web**.
+  - Removed the `Flat` / `By Subscriber` view selector (`view-mode-toggle`) and grouped subscriber view (`groupedBySubscriber`), keeping the **Flat** invoice table view as the sole default view with search, status filter, amount sorting, and 15/page pagination.
+
+---
 
 ### V9.66 — Fix WhatsApp Web Emoji Encoding & Add Customizable WhatsApp Web Templates
 

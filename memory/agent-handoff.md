@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.66
+**Latest Version:** V9.67
 **Latest Stable Update:** V9.57
 
 ---
@@ -37,7 +37,7 @@
 - **Generate Payment Link button** visible for `status=pending` or `status=overdue` + gateway configured + `accept_payment_gateway=true` in invoice settings; `Mark as Paid` / `Record More Payment` also available for `overdue` invoices
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
 - **Pagination & Amount/Plan Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns, plus full sorting on Operator Plans (`Plan Name`, `Price`, `Base Validity`, `Available Tenures`, `Tax`, `Status` + toolbar Sort selector in `Plans.jsx`) and Admin SaaS Plans (`Name`, `Monthly Price`, `Per Invoice Price` selector in `SaaSPlans.jsx`) using natural case-insensitive string ordering in `sortItemsByField`
-- **Invoices page** includes `partial` in status filter; `Edit Invoice` is enabled for both `pending` and `overdue` invoices (moving due date to today/future resets `overdue` → `pending`); uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
+- **Invoices page** uses the Flat invoice table view by default (Flat / By Subscriber toggle and grouped view removed) and includes `partial` in status filter; `Edit Invoice` is enabled for both `pending` and `overdue` invoices (moving due date to today/future resets `overdue` → `pending`); uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
 - **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
 - **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
 - **Cancelled invoices** shown as 5th card in operator dashboard
@@ -66,7 +66,7 @@
   - `days_diff > 0` → uses `invoice_template`
 - **Message logging:** Every send logged to `whatsapp_message_logs` collection with operator_id, template_name, template_category, recipient_phone, status, message_id, wa_id, invoice_id, invoice_number, trigger (`cron`/`manual`/`auto_invoice`/`remind_all`), created_at; logs older than **3 months** are auto-deleted on startup and daily (`03:15` IST via `cleanup_old_whatsapp_logs()`)
 - **Template testing:** `POST /admin/whatsapp-test-template` — send test to any phone, auto-fill variables with defaults
-- **WhatsApp Web Templates & Emoji Fix** (`frontend/src/lib/whatsappWeb.js`, `frontend/src/components/WhatsAppWebTemplatesEditor.jsx`, `GET/PUT /api/operator/whatsapp-web-templates`): Operators can customize `pending_template`, `overdue_template`, and `paid_template` via Operator Settings (**WhatsApp Web** tab) or Invoices (**WA Templates** button); `buildWhatsAppWebUrl` routes desktop directly to `web.whatsapp.com/send` (bypassing `wa.me` redirector that corrupted 4-byte emojis into ``) and mobile to `api.whatsapp.com/send` with Unicode NFC normalization
+- **WhatsApp Web Templates & Emoji Fix** (`frontend/src/lib/whatsappWeb.js`, `frontend/src/components/WhatsAppWebTemplatesEditor.jsx`, `GET/PUT /api/operator/whatsapp-web-templates`): Operators can customize `pending_template`, `overdue_template`, and `paid_template` via Operator Settings (**WhatsApp Web** tab); `buildWhatsAppWebUrl` routes desktop directly to `web.whatsapp.com/send` (bypassing `wa.me` redirector that corrupted 4-byte emojis into ``) and mobile to `api.whatsapp.com/send` with Unicode NFC normalization
 
 ### WhatsApp Stats (`/admin/whatsapp-stats` & `/operator/whatsapp-stats`)
 - Stats: total, today, this month, sent, failed, success rate (`compute_whatsapp_stats` + `whatsapp_stats_cache` in `whatsapp_service.py`)
