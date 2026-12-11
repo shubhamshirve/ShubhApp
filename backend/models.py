@@ -714,6 +714,17 @@ class InvoiceCustomization(SanitizedModel):
         return prefix
 
 
+class WhatsAppWebTemplateConfig(SanitizedModel):
+    pending_template: Optional[str] = None
+    overdue_template: Optional[str] = None
+    paid_template: Optional[str] = None
+
+    @field_validator("pending_template", "overdue_template", "paid_template", mode="before")
+    @classmethod
+    def empty_tpl_to_none(cls, value):
+        return _empty_to_none(value)
+
+
 # ============== ANNOUNCEMENT MODELS ==============
 
 class AnnouncementCreate(SanitizedModel):

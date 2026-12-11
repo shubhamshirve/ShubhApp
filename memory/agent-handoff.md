@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.65
+**Latest Version:** V9.66
 **Latest Stable Update:** V9.57
 
 ---
@@ -66,6 +66,7 @@
   - `days_diff > 0` → uses `invoice_template`
 - **Message logging:** Every send logged to `whatsapp_message_logs` collection with operator_id, template_name, template_category, recipient_phone, status, message_id, wa_id, invoice_id, invoice_number, trigger (`cron`/`manual`/`auto_invoice`/`remind_all`), created_at; logs older than **3 months** are auto-deleted on startup and daily (`03:15` IST via `cleanup_old_whatsapp_logs()`)
 - **Template testing:** `POST /admin/whatsapp-test-template` — send test to any phone, auto-fill variables with defaults
+- **WhatsApp Web Templates & Emoji Fix** (`frontend/src/lib/whatsappWeb.js`, `frontend/src/components/WhatsAppWebTemplatesEditor.jsx`, `GET/PUT /api/operator/whatsapp-web-templates`): Operators can customize `pending_template`, `overdue_template`, and `paid_template` via Operator Settings (**WhatsApp Web** tab) or Invoices (**WA Templates** button); `buildWhatsAppWebUrl` routes desktop directly to `web.whatsapp.com/send` (bypassing `wa.me` redirector that corrupted 4-byte emojis into ``) and mobile to `api.whatsapp.com/send` with Unicode NFC normalization
 
 ### WhatsApp Stats (`/admin/whatsapp-stats` & `/operator/whatsapp-stats`)
 - Stats: total, today, this month, sent, failed, success rate (`compute_whatsapp_stats` + `whatsapp_stats_cache` in `whatsapp_service.py`)
@@ -109,6 +110,8 @@
 | `backend/services/cashfree_service.py` | Cashfree PG API `2023-08-01` client (orders, verification, links, webhook HMAC, QR) |
 | `backend/services/payment_gateway_service.py` | Unified Razorpay/Cashfree platform & operator gateway resolver |
 | `frontend/src/lib/paymentCheckout.js` | Shared Razorpay + Cashfree JS SDK v3 checkout dispatcher |
+| `frontend/src/lib/whatsappWeb.js` | Safe UTF-8 WhatsApp Web URL builder (`web.whatsapp.com/send`) & template renderer |
+| `frontend/src/components/WhatsAppWebTemplatesEditor.jsx` | Shared operator WhatsApp Web template editor (Settings + Invoices modal) |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
 | `frontend/src/components/ListControls.jsx` | Shared 15-per-page `PaginationControls`, `SortableAmountHead`, sort/page helpers |
 | `frontend/src/components/SubscriberLedger.jsx` | Slide-over subscriber ledger with paginated/sortable invoice history |

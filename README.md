@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.65 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.66 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -59,6 +59,7 @@ git push origin live
 - Template assignment per category in admin settings
 - **Template testing:** Send test messages to any phone number directly from the template list
 - **WA Stats page:** Message logs (auto-deleted after 3 months), background stats cache refresh with manual **Refresh** UI update, delivery stats, 7-day daily activity cards, error logs
+- **WhatsApp Web Send & Templates:** Direct `web.whatsapp.com/send` / `api.whatsapp.com/send` deep links preserving UTF-8 emojis without `` corruption, plus editable **Pending**, **Overdue**, and **Paid** message templates in Operator Settings & Invoices page
 - All sends logged to `whatsapp_message_logs` collection (operator, template, status, message ID)
 
 ### Auth & Access

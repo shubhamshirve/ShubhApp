@@ -1,8 +1,20 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.65
+# Current Version: V9.66
 # Latest Stable Update: V9.57
 
 ## 2026-12-11
+
+### V9.66 — Fix WhatsApp Web Emoji Encoding & Add Customizable WhatsApp Web Templates
+
+- **Fix Emojis Showing as `` in "Send via WhatsApp Web" (`frontend/src/lib/whatsappWeb.js`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Replaced `https://wa.me/...` (whose server redirect corrupts 4-byte UTF-8 emojis into `` / `U+FFFD` on WhatsApp Web) with `buildWhatsAppWebUrl()` opening `https://web.whatsapp.com/send?phone=...&text=...` directly on desktop and `https://api.whatsapp.com/send?phone=...&text=...` on mobile.
+  - Added `normalizeWhatsAppText()` to strip unpaired UTF-16 surrogates / `U+FFFD` and NFC-normalize valid emojis prior to `encodeURIComponent`.
+- **Customizable Operator WhatsApp Web Templates (`backend/models.py`, `backend/routers/operator.py`, `frontend/src/components/WhatsAppWebTemplatesEditor.jsx`, `frontend/src/pages/operator/Settings.jsx`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Added `WhatsAppWebTemplateConfig` and `GET` / `PUT /api/operator/whatsapp-web-templates` persisting per-operator `pending_template`, `overdue_template`, and `paid_template` messages in `whatsapp_web_templates`.
+  - Added reusable `<WhatsAppWebTemplatesEditor />` (with clickable placeholder chips, per-template Reset Default, and live preview) accessible both from the **WhatsApp Web** tab in **Operator Settings** (`Settings.jsx`) and via the **WA Templates** button/modal on **Operator Invoices** (`Invoices.jsx`).
+- **Unit & Runtime Tests**: Added `test_whatsapp_web_templates_get_and_update_preserves_emojis` in `backend/tests/test_overdue_pagination_sorting.py` (27/27 offline tests passing) and verified ESM `renderWhatsAppWebMessage` + `buildWhatsAppWebUrl` emoji URL roundtrip in Node.
+
+---
 
 ### V9.65 — Cashfree Payment Gateway Integration & Optional Subscriber Hardware IDs
 

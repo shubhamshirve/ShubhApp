@@ -49,6 +49,8 @@ import {
 } from "../../components/ui/popover";
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
+import WhatsAppWebTemplatesEditor from "../../components/WhatsAppWebTemplatesEditor";
+import { renderWhatsAppWebMessage, buildWhatsAppWebUrl } from "../../lib/whatsappWeb";
 import {
   DEFAULT_PAGE_SIZE,
   SortableAmountHead,
@@ -278,6 +280,8 @@ const OperatorInvoices = () => {
   const [sendingWebJS, setSendingWebJS] = useState(null); // invoice id being sent via WebJS
   const [invoiceSettings, setInvoiceSettings] = useState(null);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
+  const [waWebTemplates, setWaWebTemplates] = useState(null);
+  const [showWaWebTplDialog, setShowWaWebTplDialog] = useState(false);
   const [formData, setFormData] = useState({
     subscriber_id: "",
     line_items: [{
@@ -304,14 +308,16 @@ const OperatorInvoices = () => {
 
   const fetchInvoiceSettings = async () => {
     try {
-      const [settingsRes, gatewayRes] = await Promise.all([
+      const [settingsRes, gatewayRes, waWebTplRes] = await Promise.all([
         authAxios.get("/operator/invoice-settings").catch(() => ({ data: {} })),
         authAxios.get("/operator/payment-gateway").catch(() => ({ data: { configured: false } })),
+        authAxios.get("/operator/whatsapp-web-templates").catch(() => ({ data: {} })),
       ]);
       setInvoiceSettings(settingsRes.data);
       setGatewayConfigured(
         gatewayRes.data?.configured === true || gatewayRes.data?.is_active === true
       );
+      setWaWebTemplates(waWebTplRes.data || {});
     } catch (err) {
       console.warn("Non-critical settings load failed:", err);
       // non-critical, ignore
@@ -757,33 +763,21 @@ const OperatorInvoices = () => {
       return;
     }
 
-    let phone = subscriber.whatsapp_number.replace(/[^0-9]/g, '');
-    if (phone.length === 10) phone = "91" + phone;
-
     const companyName = invoiceSettings?.company_name || "Your Service Provider";
     const publicInvoiceUrl = `${window.location.origin}/invoice/${invoice.invoice_number}`;
-    const dueDate = invoice.due_date
-      ? formatDate(invoice.due_date)
-      : 'N/A';
-    const amount = `₹${Number(invoice.final_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-    const statusLabel = invoice.status === 'paid' ? '✅ Paid' : invoice.status === 'overdue' ? '⚠️ Overdue' : '🕐 Pending';
+    const formattedDueDate = invoice.due_date ? formatDate(invoice.due_date) : "N/A";
 
-    let msg =
-      `Hello ${subscriber.name}! 👋\n\n` +
-      `Here is your invoice from *${companyName}*.\n\n` +
-      `🧾 *Invoice #${invoice.invoice_number}*\n` +
-      `💰 Amount: *${amount}*\n` +
-      `📅 Due Date: ${dueDate}\n` +
-      `📊 Status: ${statusLabel}\n\n` +
-      `📄 View your invoice online:\n${publicInvoiceUrl}\n`;
+    const msg = renderWhatsAppWebMessage({
+      templates: waWebTemplates || {},
+      invoice,
+      subscriber,
+      companyName,
+      publicInvoiceUrl,
+      formattedDueDate,
+    });
 
-    if (invoice.payment_link) {
-      msg += `\n💳 Pay online:\n${invoice.payment_link}\n`;
-    }
-
-    msg += `\nFor any queries, feel free to reach out.\n\nThank you! 🙏`;
-
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    const url = buildWhatsAppWebUrl(subscriber.whatsapp_number, msg);
+    window.open(url, "_blank");
     toast.success("WhatsApp Web opened");
   };
 
@@ -1132,7 +1126,17 @@ const OperatorInvoices = () => {
               </button>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setShowWaWebTplDialog(true)}
+              disabled={isReadOnly}
+              data-testid="wa-web-templates-btn"
+              className="border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+            >
+              <MessageSquare className="w-4 h-4 mr-2 text-emerald-600" />
+              WA Templates
+            </Button>
             <Button
               variant="outline"
               onClick={handleOpenRemindAll}
@@ -1788,6 +1792,30 @@ const OperatorInvoices = () => {
                 </div>
               </div>
             ) : null}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showWaWebTplDialog} onOpenChange={setShowWaWebTplDialog}>
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-emerald-600" />
+                WhatsApp Web Message Templates
+              </DialogTitle>
+              <DialogDescription>
+                Customize the messages used when clicking "Send via WhatsApp Web" on your invoices.
+              </DialogDescription>
+            </DialogHeader>
+            <WhatsAppWebTemplatesEditor
+              authAxios={authAxios}
+              companyName={invoiceSettings?.company_name || "Your Service Provider"}
+              isReadOnly={isReadOnly}
+              initialTemplates={waWebTemplates}
+              onSaved={(saved) => {
+                setWaWebTemplates(saved);
+                setShowWaWebTplDialog(false);
+              }}
+            />
           </DialogContent>
         </Dialog>
 

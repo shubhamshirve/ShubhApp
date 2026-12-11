@@ -14,7 +14,7 @@ from dateutil.relativedelta import relativedelta
 
 from database import db
 from models import (
-    OperatorResponse, OperatorUpdate, InvoiceCustomization,
+    OperatorResponse, OperatorUpdate, InvoiceCustomization, WhatsAppWebTemplateConfig,
     AnnouncementCreate, OperatorPlanCreate, OperatorPlanResponse,
     SubscriberCreate, SubscriberResponse,
     InvoiceCreate, InvoiceUpdate, InvoiceStatusUpdate, InvoiceResponse, PaymentLinkResponse,
@@ -240,6 +240,64 @@ async def update_invoice_settings(data: InvoiceCustomization, current_user: dict
         {"operator_id": current_user["operator_id"]}, {"$set": settings}, upsert=True
     )
     return {"message": "Invoice settings updated"}
+
+
+@router.get("/whatsapp-web-templates")
+async def get_whatsapp_web_templates(current_user: dict = Depends(require_operator)):
+    """Get operator's customizable WhatsApp Web message templates."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator WhatsApp Web templates")
+    doc = await db.whatsapp_web_templates.find_one(
+        {"operator_id": current_user["operator_id"]},
+        {"_id": 0},
+    )
+    return {
+        "pending_template": (doc or {}).get("pending_template") or "",
+        "overdue_template": (doc or {}).get("overdue_template") or "",
+        "paid_template": (doc or {}).get("paid_template") or "",
+        "updated_at": (doc or {}).get("updated_at"),
+    }
+
+
+@router.put("/whatsapp-web-templates")
+async def update_whatsapp_web_templates(
+    data: WhatsAppWebTemplateConfig,
+    current_user: dict = Depends(require_operator),
+):
+    """Save operator's customizable WhatsApp Web message templates."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot update operator WhatsApp Web templates")
+    if await check_operator_read_only(current_user["operator_id"]):
+        raise HTTPException(status_code=403, detail="Account is in read-only mode")
+
+    now = datetime.now(timezone.utc)
+    payload = {
+        "operator_id": current_user["operator_id"],
+        "pending_template": data.pending_template or "",
+        "overdue_template": data.overdue_template or "",
+        "paid_template": data.paid_template or "",
+        "updated_at": now.isoformat(),
+    }
+    await db.whatsapp_web_templates.update_one(
+        {"operator_id": current_user["operator_id"]},
+        {"$set": payload},
+        upsert=True,
+    )
+    try:
+        await log_audit(
+            current_user["id"],
+            current_user.get("name", "Operator"),
+            current_user.get("role", "operator"),
+            "update",
+            "whatsapp_web_templates",
+            None,
+            {"updated_fields": [k for k, v in data.model_dump().items() if v is not None]},
+            ip_address=current_user.get("_ip_address"),
+            operator_id=current_user["operator_id"],
+        )
+    except Exception:
+        pass
+    return {"message": "WhatsApp Web templates updated", **payload}
 
 
 @router.post("/invoice-settings/upload-logo")

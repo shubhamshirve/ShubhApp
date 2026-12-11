@@ -17,6 +17,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { toast } from "sonner";
 import { resolveMediaUrl } from "../../lib/mediaUrl";
+import WhatsAppWebTemplatesEditor from "../../components/WhatsAppWebTemplatesEditor";
 import { 
   Building2, 
   Save,
@@ -421,6 +422,10 @@ const OperatorSettings = () => {
             <TabsTrigger value="theme" data-testid="tab-theme">
               <Palette className="w-4 h-4 mr-2" />
               Theme
+            </TabsTrigger>
+            <TabsTrigger value="whatsapp-web" data-testid="tab-whatsapp-web">
+              <MessageCircle className="w-4 h-4 mr-2" />
+              WhatsApp Web
             </TabsTrigger>
           </TabsList>
 
@@ -962,6 +967,28 @@ const OperatorSettings = () => {
                     Saving theme...
                   </p>
                 )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* WhatsApp Web Templates Tab */}
+          <TabsContent value="whatsapp-web">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageCircle className="w-5 h-5 text-emerald-600" />
+                  WhatsApp Web Message Templates
+                </CardTitle>
+                <CardDescription>
+                  Customize the message templates used when clicking "Send via WhatsApp Web" on invoices.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <WhatsAppWebTemplatesEditor
+                  authAxios={authAxios}
+                  companyName={invoiceForm.company_name || profileForm.company_name}
+                  isReadOnly={isReadOnly}
+                />
               </CardContent>
             </Card>
           </TabsContent>

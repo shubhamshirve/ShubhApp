@@ -191,6 +191,7 @@ class _FakeDB:
         self.payment_gateways = _FakeColl(collections.get("payment_gateways"))
         self.whatsapp_message_logs = _FakeColl(collections.get("whatsapp_message_logs"))
         self.checkout_orders = _FakeColl(collections.get("checkout_orders"))
+        self.whatsapp_web_templates = _FakeColl(collections.get("whatsapp_web_templates"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -1654,5 +1655,51 @@ def test_subscriber_optional_hardware_ids_default_null_and_crud(monkeypatch):
         )
         assert res_cleared.cable_hardware_id == "STB-8844"
         assert res_cleared.internet_hardware_id is None
+
+    asyncio.run(_run())
+
+
+def test_whatsapp_web_templates_get_and_update_preserves_emojis(monkeypatch):
+    import routers.operator as op_router
+    from models import WhatsAppWebTemplateConfig
+
+    fake_db = _FakeDB()
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        empty = await op_router.get_whatsapp_web_templates(current_user=op_user)
+        assert empty["pending_template"] == ""
+        assert empty["overdue_template"] == ""
+        assert empty["paid_template"] == ""
+
+        custom_pending = "Hi {subscriber_name}! 👋\n🧾 Invoice #{invoice_number}: {amount}\n🙏 Thanks!"
+        custom_overdue = "Reminder ⚠️ Invoice #{invoice_number} due {balance_due}"
+        saved = await op_router.update_whatsapp_web_templates(
+            WhatsAppWebTemplateConfig(
+                pending_template=custom_pending,
+                overdue_template=custom_overdue,
+                paid_template="",
+            ),
+            current_user=op_user,
+        )
+        assert saved["pending_template"] == custom_pending
+        assert saved["overdue_template"] == custom_overdue
+        assert saved["paid_template"] == ""
+
+        loaded = await op_router.get_whatsapp_web_templates(current_user=op_user)
+        assert loaded["pending_template"] == custom_pending
+        assert "👋" in loaded["pending_template"]
+        assert "🧾" in loaded["pending_template"]
+        assert "🙏" in loaded["pending_template"]
 
     asyncio.run(_run())
