@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.64 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.65 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -33,7 +33,7 @@ git push origin live
 ## Key Features
 
 ### Billing & Invoicing
-- Multi-plan subscribers — up to 5 plans per subscriber
+- Multi-plan subscribers — up to 5 plans per subscriber (with optional `cable_hardware_id` and `internet_hardware_id` fields, defaulting to `null`)
 - Multi-line invoices with operator branding, overdue invoice editing, and public payment links
 - Automatic `pending` → `overdue` invoice status transition when IST due date passes (cron + real-time sync)
 - Dashboard `Total Pending Value` and `Pending This Month` include `pending`, `overdue`, and remaining unpaid balances of `partial` invoices
@@ -46,7 +46,7 @@ git push origin live
 - Cancelled invoice tracking in operator dashboard
 
 ### Payments
-- Razorpay payment gateway per operator (own keys required)
+- Razorpay and Cashfree (PG API `2023-08-01` + JS SDK v3) payment gateway support for platform/SaaS checkouts, wallet topups, operator invoice payment links, webhooks, and public subscriber invoices
 - Direct UPI payments via intent links (Google Pay, PhonePe, Paytm, BHIM)
 - Payment link generation — visible only for pending invoices with gateway configured and accepted in invoice settings
 - UPI transaction note auto-prefilled with plan + tenure

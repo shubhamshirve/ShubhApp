@@ -240,7 +240,7 @@ async def create_topup_order(
     amount: float,
     current_user: dict = Depends(require_operator),
 ):
-    """Create Razorpay order for wallet topup."""
+    """Create payment gateway order (Razorpay or Cashfree) for wallet topup."""
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin doesn't have a wallet")
     if await check_operator_read_only(current_user["operator_id"]):
@@ -254,37 +254,32 @@ async def create_topup_order(
     if not operator:
         raise HTTPException(status_code=404, detail="Operator not found")
 
-    platform_gw = await db.payment_gateways.find_one({"is_platform_gateway": True, "is_active": True}, {"_id": 0})
-    razorpay_key = platform_gw["api_key"] if platform_gw else os.environ.get("RAZORPAY_KEY_ID")
-    razorpay_secret = platform_gw["api_secret"] if platform_gw else os.environ.get("RAZORPAY_KEY_SECRET")
-    if not razorpay_key or not razorpay_secret:
+    from services.payment_gateway_service import get_platform_payment_gateway
+    platform_gw = await get_platform_payment_gateway(db)
+    if not platform_gw:
         raise HTTPException(status_code=500, detail="Payment gateway not configured. Contact admin.")
 
-    from services.razorpay_service import RazorpayService
-    rz = RazorpayService(razorpay_key, razorpay_secret)
+    gw_type = platform_gw["gateway_type"]
     order_id = generate_id()
-    
+
     # Get GST settings from platform settings
     platform_settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0}) or {}
     gst_enabled = platform_settings.get("gst_enabled_on_wallet_topup", True)
     gst_rate = await get_platform_gst_rate() if gst_enabled else 0
-    
+
     base_amount = round(amount, 2)
     gst_amount = round(base_amount * gst_rate / 100, 2) if gst_enabled else 0
     exact_total = round(base_amount + gst_amount, 2)
     rounded_amount = math.floor(exact_total + 0.5)
     rounding_diff = round(rounded_amount - exact_total, 2)
 
-    order = rz.create_order(
-        amount=rounded_amount,
-        receipt=f"WALLET-{order_id[:8]}",
-        notes={"type": "wallet_topup", "operator_id": operator["id"], "internal_order_id": order_id},
-    )
-
+    settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0})
+    platform_name = (settings or {}).get("platform_name", "E-Bill")
     now = datetime.now(timezone.utc)
-    await db.checkout_orders.insert_one({
+
+    base_order_doc = {
         "id": order_id,
-        "razorpay_order_id": order["id"],
+        "gateway_type": gw_type,
         "operator_id": operator["id"],
         "item_type": "wallet_topup",
         "base_amount": base_amount,
@@ -296,14 +291,9 @@ async def create_topup_order(
         "status": "created",
         "created_at": now.isoformat(),
         "deleted_at": None,
-    })
-
-    settings = await db.global_settings.find_one({"type": "platform"}, {"_id": 0})
-    platform_name = (settings or {}).get("platform_name", "E-Bill")
-    return {
-        "razorpay_order_id": order["id"],
-        "razorpay_key": razorpay_key,
-        "amount": rounded_amount * 100,
+    }
+    common_resp = {
+        "gateway_type": gw_type,
         "currency": "INR",
         "name": platform_name,
         "description": f"Wallet Topup - Rs.{base_amount}",
@@ -320,47 +310,131 @@ async def create_topup_order(
         },
     }
 
+    if gw_type == "cashfree":
+        from services.cashfree_service import CashfreeService
+        cf = CashfreeService(platform_gw["api_key"], platform_gw["api_secret"], platform_gw.get("environment"))
+        cf_order_id = f"WALLET_{order_id[:16]}"
+        cf_order = await cf.create_order(
+            order_id=cf_order_id,
+            amount=rounded_amount,
+            currency="INR",
+            customer_id=operator["id"],
+            customer_name=operator.get("owner_name", "") or operator.get("company_name", ""),
+            customer_email=operator.get("email", ""),
+            customer_phone=operator.get("phone", ""),
+            order_note=f"Wallet Topup - Rs.{base_amount}",
+            order_tags={"type": "wallet_topup", "operator_id": operator["id"], "internal_order_id": order_id},
+        )
+        await db.checkout_orders.insert_one({
+            **base_order_doc,
+            "cashfree_order_id": cf_order["id"],
+            "cf_order_id": cf_order.get("cf_order_id"),
+            "payment_session_id": cf_order.get("payment_session_id"),
+        })
+        return {
+            **common_resp,
+            "cashfree_order_id": cf_order["id"],
+            "payment_session_id": cf_order.get("payment_session_id"),
+            "cashfree_environment": cf_order.get("environment", cf.environment),
+            "amount": rounded_amount,
+        }
+
+    from services.razorpay_service import RazorpayService
+    rz = RazorpayService(platform_gw["api_key"], platform_gw["api_secret"])
+    order = rz.create_order(
+        amount=rounded_amount,
+        receipt=f"WALLET-{order_id[:8]}",
+        notes={"type": "wallet_topup", "operator_id": operator["id"], "internal_order_id": order_id},
+    )
+    await db.checkout_orders.insert_one({
+        **base_order_doc,
+        "razorpay_order_id": order["id"],
+    })
+    return {
+        **common_resp,
+        "razorpay_order_id": order["id"],
+        "razorpay_key": platform_gw["api_key"],
+        "amount": rounded_amount * 100,
+    }
+
 
 @router.post("/operator/wallet/topup/verify")
 async def verify_topup_payment(
-    razorpay_order_id: str,
-    razorpay_payment_id: str,
-    razorpay_signature: str,
+    razorpay_order_id: Optional[str] = None,
+    razorpay_payment_id: Optional[str] = None,
+    razorpay_signature: Optional[str] = None,
+    cashfree_order_id: Optional[str] = None,
+    gateway_type: Optional[str] = None,
     current_user: dict = Depends(require_operator),
 ):
-    """Verify wallet topup and credit wallet."""
+    """Verify wallet topup (Razorpay or Cashfree) and credit wallet."""
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin doesn't have a wallet")
 
-    platform_gw = await db.payment_gateways.find_one({"is_platform_gateway": True, "is_active": True}, {"_id": 0})
-    razorpay_key = platform_gw["api_key"] if platform_gw else os.environ.get("RAZORPAY_KEY_ID")
-    razorpay_secret = platform_gw["api_secret"] if platform_gw else os.environ.get("RAZORPAY_KEY_SECRET")
+    from services.payment_gateway_service import get_platform_payment_gateway, normalize_gateway_type
+    operator_id = current_user["operator_id"]
 
-    from services.razorpay_service import RazorpayService
-    rz = RazorpayService(razorpay_key, razorpay_secret)
-    if not rz.verify_payment_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
-        raise HTTPException(status_code=400, detail="Payment verification failed")
+    if cashfree_order_id or normalize_gateway_type(gateway_type) == "cashfree":
+        target_cf_id = cashfree_order_id or razorpay_order_id
+        if not target_cf_id:
+            raise HTTPException(status_code=400, detail="cashfree_order_id is required")
+        order = await db.checkout_orders.find_one(
+            {"cashfree_order_id": target_cf_id, "operator_id": operator_id},
+            {"_id": 0},
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order["status"] == "paid":
+            raise HTTPException(status_code=400, detail="Payment already processed")
 
-    order = await db.checkout_orders.find_one(
-        {"razorpay_order_id": razorpay_order_id, "operator_id": current_user["operator_id"]}, {"_id": 0}
-    )
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order["status"] == "paid":
-        raise HTTPException(status_code=400, detail="Payment already processed")
+        platform_gw = await get_platform_payment_gateway(db, preferred_type="cashfree")
+        if not platform_gw or platform_gw["gateway_type"] != "cashfree":
+            raise HTTPException(status_code=500, detail="Cashfree payment gateway not configured. Contact admin.")
+
+        from services.cashfree_service import CashfreeService
+        cf = CashfreeService(platform_gw["api_key"], platform_gw["api_secret"], platform_gw.get("environment"))
+        paid, payment_info = await cf.verify_order_paid(target_cf_id)
+        if not paid:
+            raise HTTPException(status_code=400, detail="Cashfree payment verification failed or payment pending")
+
+        payment_ref_id = str((payment_info or {}).get("cf_payment_id") or target_cf_id)
+        order_filter = {"cashfree_order_id": target_cf_id}
+        order_update = {"status": "paid", "cashfree_payment_id": payment_ref_id, "payment_id": payment_ref_id}
+    else:
+        if not razorpay_order_id or not razorpay_payment_id or not razorpay_signature:
+            raise HTTPException(status_code=400, detail="Missing Razorpay verification parameters")
+        platform_gw = await get_platform_payment_gateway(db, preferred_type="razorpay")
+        if not platform_gw:
+            raise HTTPException(status_code=500, detail="Payment gateway not configured. Contact admin.")
+
+        from services.razorpay_service import RazorpayService
+        rz = RazorpayService(platform_gw["api_key"], platform_gw["api_secret"])
+        if not rz.verify_payment_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
+            raise HTTPException(status_code=400, detail="Payment verification failed")
+
+        order = await db.checkout_orders.find_one(
+            {"razorpay_order_id": razorpay_order_id, "operator_id": operator_id}, {"_id": 0}
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order["status"] == "paid":
+            raise HTTPException(status_code=400, detail="Payment already processed")
+
+        payment_ref_id = razorpay_payment_id
+        order_filter = {"razorpay_order_id": razorpay_order_id}
+        order_update = {"status": "paid", "razorpay_payment_id": razorpay_payment_id, "payment_id": razorpay_payment_id}
 
     credited_amount = round(float(order.get("base_amount", order["total_amount"])), 2)
     gst_amount = round(float(order.get("gst_amount", 0)), 2)
     paid_amount = round(float(order.get("total_amount", 0)), 2)
     gst_rate = round(float(order.get("gst_rate", 18)), 2)
-    operator_id = current_user["operator_id"]
     now = datetime.now(timezone.utc)
 
     # Credit wallet
     new_balance = await credit_wallet(
         operator_id, credited_amount,
-        f"Wallet Topup (Ref: {razorpay_payment_id[-8:]})",
-        reference_id=razorpay_payment_id,
+        f"Wallet Topup (Ref: {payment_ref_id[-8:]})",
+        reference_id=payment_ref_id,
         tx_type="topup",
     )
 
@@ -373,11 +447,11 @@ async def verify_topup_payment(
         )
 
     # Referral reward to referrer
-    await apply_referral_reward(operator_id, credited_amount, razorpay_payment_id)
+    await apply_referral_reward(operator_id, credited_amount, payment_ref_id)
 
     await db.checkout_orders.update_one(
-        {"razorpay_order_id": razorpay_order_id},
-        {"$set": {"status": "paid", "razorpay_payment_id": razorpay_payment_id, "paid_at": now.isoformat()}},
+        order_filter,
+        {"$set": {**order_update, "paid_at": now.isoformat()}},
     )
 
     return {

@@ -1,8 +1,22 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.64
+# Current Version: V9.65
 # Latest Stable Update: V9.57
 
 ## 2026-12-11
+
+### V9.65 — Cashfree Payment Gateway Integration & Optional Subscriber Hardware IDs
+
+- **Cashfree Payment Gateway (`backend/services/cashfree_service.py`, `backend/services/payment_gateway_service.py`, `backend/routers/wallet.py`, `backend/routers/operator.py`, `backend/routers/public.py`, `backend/routers/webhooks.py`, `backend/routers/admin.py`)**:
+  - Added `CashfreeService` (Cashfree PG API `2023-08-01`) supporting order creation, order/payment status verification (`verify_order_paid`), payment link creation (`create_payment_link`), HMAC webhook signature verification (`verify_webhook_signature`), QR code generation, and automatic Sandbox (`cfsk_ma_test_...`) vs Production environment selection.
+  - Added `payment_gateway_service.py` (`get_platform_payment_gateway`, `get_operator_payment_gateway`) to resolve active `razorpay` or `cashfree` gateway configs uniformly across platform checkout, wallet topups, SaaS renewal links, invoice payment links, and public invoice payments.
+  - Added `POST /api/webhooks/cashfree` verifying `x-webhook-signature` + `x-webhook-timestamp` and marking paid invoices.
+- **Cashfree Frontend Checkout (`frontend/src/lib/cashfree.js`, `frontend/src/lib/paymentCheckout.js`, `frontend/src/pages/PublicInvoice.jsx`, `frontend/src/pages/operator/Wallet.jsx`, `frontend/src/pages/operator/Subscription.jsx`, `frontend/src/pages/admin/Settings.jsx`)**:
+  - Added Cashfree JS SDK v3 loader (`https://sdk.cashfree.com/js/v3/cashfree.js`) and shared `openGatewayCheckout()` helper supporting both Cashfree modal checkout and Razorpay across Public Invoice, Wallet topups, and Subscription/Addon checkout.
+- **Optional Subscriber Hardware IDs (`backend/models.py`, `backend/routers/operator.py`, `backend/services/job_queue_service.py`, `frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Added optional `cable_hardware_id` and `internet_hardware_id` fields (defaulting to `None` / `null`, coercing empty strings to `null`) to `SubscriberCreate` and `SubscriberResponse`, subscriber CRUD/search/sample CSV, bulk upload, and the Add/Edit Subscriber modal & table.
+- **Unit Tests**: Added `test_cashfree_gateway_wallet_topup_public_invoice_link_and_webhook` and `test_subscriber_optional_hardware_ids_default_null_and_crud` in `backend/tests/test_overdue_pagination_sorting.py` (26/26 offline tests passing).
+
+---
 
 ### V9.64 — Sorting for Plans & SaaS Plans Lists
 

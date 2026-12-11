@@ -49,9 +49,15 @@ async def get_public_invoice(invoice_ref: str):
     operator_id = invoice["operator_id"]
 
     # Check if payment gateway is available
-    gateway = await _get_payment_gateway_for_operator(operator_id)
+    from services.payment_gateway_service import get_operator_payment_gateway
+    gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
     has_payment = gateway is not None
-    razorpay_key = gateway["api_key"] if gateway else None
+    gw_type = gateway["gateway_type"] if gateway else None
+    razorpay_key = gateway["api_key"] if (gateway and gw_type == "razorpay") else None
+    cf_env = None
+    if gateway and gw_type == "cashfree":
+        from services.cashfree_service import CashfreeService
+        cf_env = CashfreeService._resolve_environment(gateway.get("environment"), gateway.get("api_secret", ""))
 
     return {
         "invoice": {
@@ -108,7 +114,9 @@ async def get_public_invoice(invoice_ref: str):
         "invoice_settings": inv_settings,
         "payment": {
             "enabled": has_payment,
+            "gateway_type": gw_type,
             "razorpay_key": razorpay_key,
+            "cashfree_environment": cf_env,
         },
     }
 
@@ -116,8 +124,8 @@ async def get_public_invoice(invoice_ref: str):
 # ── POST /public/invoice/{invoice_ref}/create-payment-order ───────────────────
 @router.post("/invoice/{invoice_ref}/create-payment-order")
 async def create_public_payment_order(invoice_ref: str):
-    """Create a Razorpay order for a public invoice payment (no auth)."""
-    from services.razorpay_service import RazorpayService
+    """Create a payment gateway order (Razorpay or Cashfree) for a public invoice payment (no auth)."""
+    from services.payment_gateway_service import get_operator_payment_gateway
 
     context = await get_invoice_view_context(invoice_ref)
     invoice = context["invoice"]
@@ -129,14 +137,62 @@ async def create_public_payment_order(invoice_ref: str):
         raise HTTPException(status_code=400, detail="Invoice is cancelled")
 
     operator_id = invoice["operator_id"]
-    gateway = await _get_payment_gateway_for_operator(operator_id)
+    if not await _has_addon(operator_id, "payment_gateway"):
+        raise HTTPException(status_code=400, detail="Payment gateway not available for this invoice")
+    gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
     if not gateway:
         raise HTTPException(status_code=400, detail="Payment gateway not available for this invoice")
 
     subscriber = context["subscriber"]
     operator = context["operator"]
+    gw_type = gateway["gateway_type"]
 
     try:
+        base_meta = {
+            "gateway_type": gw_type,
+            "amount": invoice["final_amount"],
+            "currency": "INR",
+            "invoice_number": invoice["invoice_number"],
+            "operator_name": operator.get("company_name", "") if operator else "",
+            "subscriber_name": subscriber.get("name", "") if subscriber else "",
+            "subscriber_email": subscriber.get("email", "") if subscriber else "",
+            "subscriber_phone": subscriber.get("whatsapp_number", "") if subscriber else "",
+        }
+        if gw_type == "cashfree":
+            from services.cashfree_service import CashfreeService
+            cf = CashfreeService(gateway["api_key"], gateway["api_secret"], gateway.get("environment"))
+            cf_order_id = f"INV_{invoice['id'][:16]}_{datetime.now(timezone.utc).strftime('%H%M%S')}"
+            cf_order = await cf.create_order(
+                order_id=cf_order_id,
+                amount=invoice["final_amount"],
+                currency="INR",
+                customer_id=invoice.get("subscriber_id") or invoice["id"],
+                customer_name=subscriber.get("name", "") if subscriber else "",
+                customer_email=subscriber.get("email", "") if subscriber else "",
+                customer_phone=subscriber.get("whatsapp_number", "") if subscriber else "",
+                order_note=f"Invoice {invoice['invoice_number']}",
+                order_tags={
+                    "invoice_id": invoice["id"],
+                    "invoice_number": invoice["invoice_number"],
+                    "type": "public_invoice_payment",
+                },
+            )
+            await db.invoices.update_one(
+                {"id": invoice["id"]},
+                {"$set": {
+                    "cashfree_order_id": cf_order["id"],
+                    "payment_gateway": "cashfree",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }},
+            )
+            return {
+                **base_meta,
+                "cashfree_order_id": cf_order["id"],
+                "payment_session_id": cf_order.get("payment_session_id"),
+                "cashfree_environment": cf_order.get("environment", cf.environment),
+            }
+
+        from services.razorpay_service import RazorpayService
         rz = RazorpayService(gateway["api_key"], gateway["api_secret"])
         order = rz.create_order(
             amount=invoice["final_amount"],
@@ -150,15 +206,9 @@ async def create_public_payment_order(invoice_ref: str):
             },
         )
         return {
+            **base_meta,
             "razorpay_order_id": order["id"],
             "razorpay_key": gateway["api_key"],
-            "amount": invoice["final_amount"],
-            "currency": "INR",
-            "invoice_number": invoice["invoice_number"],
-            "operator_name": operator.get("company_name", "") if operator else "",
-            "subscriber_name": subscriber.get("name", "") if subscriber else "",
-            "subscriber_email": subscriber.get("email", "") if subscriber else "",
-            "subscriber_phone": subscriber.get("whatsapp_number", "") if subscriber else "",
         }
     except Exception as e:
         logger.error(f"Public payment order creation failed: {e}")
@@ -169,12 +219,14 @@ async def create_public_payment_order(invoice_ref: str):
 @router.post("/invoice/{invoice_ref}/verify-payment")
 async def verify_public_payment(
     invoice_ref: str,
-    razorpay_order_id: str = Query(...),
-    razorpay_payment_id: str = Query(...),
-    razorpay_signature: str = Query(...),
+    razorpay_order_id: str | None = Query(default=None),
+    razorpay_payment_id: str | None = Query(default=None),
+    razorpay_signature: str | None = Query(default=None),
+    cashfree_order_id: str | None = Query(default=None),
+    gateway_type: str | None = Query(default=None),
 ):
-    """Verify Razorpay payment and mark invoice as paid (no auth)."""
-    from services.razorpay_service import RazorpayService
+    """Verify payment (Razorpay or Cashfree) and mark invoice as paid (no auth)."""
+    from services.payment_gateway_service import get_operator_payment_gateway, normalize_gateway_type
 
     context = await get_invoice_view_context(invoice_ref)
     invoice = context["invoice"]
@@ -183,21 +235,56 @@ async def verify_public_payment(
         return {"message": "Invoice already paid", "status": "paid"}
 
     operator_id = invoice["operator_id"]
-    gateway = await _get_payment_gateway_for_operator(operator_id)
+    if not await _has_addon(operator_id, "payment_gateway"):
+        raise HTTPException(status_code=400, detail="Payment gateway not available")
+    gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
     if not gateway:
         raise HTTPException(status_code=400, detail="Payment gateway not available")
 
+    now = datetime.now(timezone.utc)
+    if cashfree_order_id or normalize_gateway_type(gateway_type) == "cashfree" or gateway["gateway_type"] == "cashfree":
+        target_cf_id = cashfree_order_id or razorpay_order_id or invoice.get("cashfree_order_id")
+        if not target_cf_id:
+            raise HTTPException(status_code=400, detail="cashfree_order_id is required")
+        if invoice.get("cashfree_order_id") and invoice["cashfree_order_id"] != target_cf_id:
+            raise HTTPException(status_code=400, detail="Cashfree order ID does not match invoice")
+
+        from services.cashfree_service import CashfreeService
+        cf = CashfreeService(gateway["api_key"], gateway["api_secret"], gateway.get("environment"))
+        paid, payment_info = await cf.verify_order_paid(target_cf_id)
+        if not paid:
+            raise HTTPException(status_code=400, detail="Cashfree payment verification failed or payment pending")
+
+        cf_payment_id = str((payment_info or {}).get("cf_payment_id") or target_cf_id)
+        await db.invoices.update_one(
+            {"id": invoice["id"]},
+            {"$set": {
+                "status": "paid",
+                "payment_id": cf_payment_id,
+                "payment_mode": "online",
+                "payment_gateway": "cashfree",
+                "cashfree_order_id": target_cf_id,
+                "paid_at": now.isoformat(),
+                "updated_at": now.isoformat(),
+            }},
+        )
+        return {"message": "Payment successful", "status": "paid"}
+
+    if not razorpay_order_id or not razorpay_payment_id or not razorpay_signature:
+        raise HTTPException(status_code=400, detail="Missing payment verification parameters")
+
+    from services.razorpay_service import RazorpayService
     rz = RazorpayService(gateway["api_key"], gateway["api_secret"])
     if not rz.verify_payment_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
         raise HTTPException(status_code=400, detail="Payment verification failed")
 
-    now = datetime.now(timezone.utc)
     await db.invoices.update_one(
         {"id": invoice["id"]},
         {"$set": {
             "status": "paid",
             "payment_id": razorpay_payment_id,
             "payment_mode": "online",
+            "payment_gateway": "razorpay",
             "razorpay_order_id": razorpay_order_id,
             "paid_at": now.isoformat(),
             "updated_at": now.isoformat(),
@@ -212,7 +299,6 @@ async def verify_public_payment(
 async def get_public_invoice_pdf(invoice_ref: str):
     """Download invoice PDF without authentication."""
     from services.pdf_service import InvoicePDFService
-    from services.razorpay_service import RazorpayService
 
     context = await get_invoice_view_context(invoice_ref)
     invoice = context["invoice"]
@@ -226,10 +312,10 @@ async def get_public_invoice_pdf(invoice_ref: str):
 
     def _render_pdf() -> bytes:
         qr_code = None
-        if invoice.get("payment_link") and gateway:
+        if invoice.get("payment_link"):
             try:
-                rz = RazorpayService(gateway["api_key"], gateway["api_secret"])
-                qr_code = rz.generate_qr_code(invoice["payment_link"])
+                from services.cashfree_service import CashfreeService
+                qr_code = CashfreeService.generate_qr_code(invoice["payment_link"])
             except Exception:
                 pass
         pdf_service = InvoicePDFService()
@@ -241,10 +327,6 @@ async def get_public_invoice_pdf(invoice_ref: str):
             qr_code_base64=qr_code,
             template=template,
         )
-
-    gateway = None
-    if invoice.get("payment_link"):
-        gateway = await _get_payment_gateway_for_operator(operator_id)
 
     pdf_bytes = await asyncio.to_thread(_render_pdf)
     return Response(

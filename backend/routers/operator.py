@@ -786,29 +786,20 @@ async def create_checkout_order(
     rounded_total = math.floor(exact_total + 0.5)          # standard half-up rounding → int
     rounding_diff = round(rounded_total - exact_total, 2)  # +ve = rounded up, -ve = rounded down
 
-    # Use platform payment gateway from DB, fallback to env vars
-    platform_gw = await db.payment_gateways.find_one({"is_platform_gateway": True, "is_active": True}, {"_id": 0})
-    if platform_gw:
-        razorpay_key = platform_gw["api_key"]
-        razorpay_secret = platform_gw["api_secret"]
-    else:
-        razorpay_key = os.environ.get("RAZORPAY_KEY_ID")
-        razorpay_secret = os.environ.get("RAZORPAY_KEY_SECRET")
-    if not razorpay_key or not razorpay_secret:
+    # Use active platform payment gateway (Razorpay or Cashfree) from DB, fallback to env vars
+    from services.payment_gateway_service import get_platform_payment_gateway
+    platform_gw = await get_platform_payment_gateway(db)
+    if not platform_gw:
         raise HTTPException(status_code=500, detail="Platform payment gateway not configured. Please contact admin.")
 
-    from services.razorpay_service import RazorpayService
-    rz = RazorpayService(razorpay_key, razorpay_secret)
+    gw_type = platform_gw["gateway_type"]
     order_id = generate_id()
-    order = rz.create_order(
-        amount=rounded_total, receipt=f"{receipt_prefix}-{order_id[:8]}",
-        notes={"type": item_type, "item_code": item_code, "plan_id": plan_id,
-               "months": str(months), "operator_id": operator["id"], "internal_order_id": order_id}
-    )
-
     now = datetime.now(timezone.utc)
-    await db.checkout_orders.insert_one({
-        "id": order_id, "razorpay_order_id": order["id"],
+    platform_name = settings.get("platform_name", "E-Bill") if settings else "E-Bill"
+
+    base_order_doc = {
+        "id": order_id,
+        "gateway_type": gw_type,
         "operator_id": operator["id"], "item_type": item_type,
         "item_code": item_code, "plan_id": plan_id, "months": months,
         "addon_codes": selected_addon_codes,
@@ -821,12 +812,10 @@ async def create_checkout_order(
         "coupon_code": applied_coupon,
         "description": description, "status": "created",
         "created_at": now.isoformat(), "deleted_at": None
-    })
-
-    platform_name = settings.get("platform_name", "E-Bill") if settings else "E-Bill"
-    return {
-        "razorpay_order_id": order["id"], "razorpay_key": razorpay_key,
-        "amount": rounded_total * 100, "currency": "INR",
+    }
+    common_resp = {
+        "gateway_type": gw_type,
+        "currency": "INR",
         "name": platform_name, "description": description,
         "base_amount": base_amount, "discount_amount": discount_amount,
         "referral_discount_amount": referral_discount_amount,
@@ -838,34 +827,114 @@ async def create_checkout_order(
         "prefill": {"name": operator.get("owner_name", ""), "email": operator.get("email", ""), "contact": operator.get("phone", "")}
     }
 
+    if gw_type == "cashfree":
+        from services.cashfree_service import CashfreeService
+        cf = CashfreeService(platform_gw["api_key"], platform_gw["api_secret"], platform_gw.get("environment"))
+        cf_order_id = f"{receipt_prefix}_{order_id[:16]}"
+        cf_order = await cf.create_order(
+            order_id=cf_order_id,
+            amount=rounded_total,
+            currency="INR",
+            customer_id=operator["id"],
+            customer_name=operator.get("owner_name", "") or operator.get("company_name", ""),
+            customer_email=operator.get("email", ""),
+            customer_phone=operator.get("phone", ""),
+            order_note=description,
+            order_tags={
+                "type": item_type, "item_code": item_code, "plan_id": plan_id,
+                "months": str(months), "operator_id": operator["id"], "internal_order_id": order_id,
+            },
+        )
+        await db.checkout_orders.insert_one({
+            **base_order_doc,
+            "cashfree_order_id": cf_order["id"],
+            "cf_order_id": cf_order.get("cf_order_id"),
+            "payment_session_id": cf_order.get("payment_session_id"),
+        })
+        return {
+            **common_resp,
+            "cashfree_order_id": cf_order["id"],
+            "payment_session_id": cf_order.get("payment_session_id"),
+            "cashfree_environment": cf_order.get("environment", cf.environment),
+            "amount": rounded_total,
+        }
+
+    from services.razorpay_service import RazorpayService
+    rz = RazorpayService(platform_gw["api_key"], platform_gw["api_secret"])
+    order = rz.create_order(
+        amount=rounded_total, receipt=f"{receipt_prefix}-{order_id[:8]}",
+        notes={"type": item_type, "item_code": item_code, "plan_id": plan_id,
+               "months": str(months), "operator_id": operator["id"], "internal_order_id": order_id}
+    )
+    await db.checkout_orders.insert_one({**base_order_doc, "razorpay_order_id": order["id"]})
+    return {
+        **common_resp,
+        "razorpay_order_id": order["id"], "razorpay_key": platform_gw["api_key"],
+        "amount": rounded_total * 100,
+    }
+
 
 @router.post("/checkout/verify")
 async def verify_checkout_payment(
-    razorpay_order_id: str, razorpay_payment_id: str, razorpay_signature: str,
+    razorpay_order_id: Optional[str] = None,
+    razorpay_payment_id: Optional[str] = None,
+    razorpay_signature: Optional[str] = None,
+    cashfree_order_id: Optional[str] = None,
+    gateway_type: Optional[str] = None,
     current_user: dict = Depends(require_operator)
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot verify checkout")
-    platform_gw = await db.payment_gateways.find_one({"is_platform_gateway": True, "is_active": True}, {"_id": 0})
-    if platform_gw:
-        razorpay_key = platform_gw["api_key"]
-        razorpay_secret = platform_gw["api_secret"]
+    from services.payment_gateway_service import get_platform_payment_gateway, normalize_gateway_type
+
+    operator_id = current_user["operator_id"]
+    if cashfree_order_id or normalize_gateway_type(gateway_type) == "cashfree":
+        target_cf_id = cashfree_order_id or razorpay_order_id
+        if not target_cf_id:
+            raise HTTPException(status_code=400, detail="cashfree_order_id is required")
+        order = await db.checkout_orders.find_one(
+            {"cashfree_order_id": target_cf_id, "operator_id": operator_id}, {"_id": 0}
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order.get("status") == "paid":
+            return {"status": "success", "message": "Payment already verified"}
+
+        platform_gw = await get_platform_payment_gateway(db, preferred_type="cashfree")
+        if not platform_gw or platform_gw["gateway_type"] != "cashfree":
+            raise HTTPException(status_code=500, detail="Cashfree payment gateway not configured. Please contact admin.")
+        from services.cashfree_service import CashfreeService
+        cf = CashfreeService(platform_gw["api_key"], platform_gw["api_secret"], platform_gw.get("environment"))
+        paid, payment_info = await cf.verify_order_paid(target_cf_id)
+        if not paid:
+            raise HTTPException(status_code=400, detail="Cashfree payment verification failed or payment pending")
+        payment_ref_id = str((payment_info or {}).get("cf_payment_id") or target_cf_id)
+        order_filter = {"cashfree_order_id": target_cf_id}
+        order_update = {"cashfree_payment_id": payment_ref_id, "payment_id": payment_ref_id, "gateway_type": "cashfree"}
+        payment_record_gw = {"cashfree_order_id": target_cf_id, "cashfree_payment_id": payment_ref_id, "gateway_type": "cashfree"}
     else:
-        razorpay_key = os.environ.get("RAZORPAY_KEY_ID")
-        razorpay_secret = os.environ.get("RAZORPAY_KEY_SECRET")
-    if not razorpay_key or not razorpay_secret:
-        raise HTTPException(status_code=500, detail="Platform payment gateway not configured. Please contact admin.")
+        if not razorpay_order_id or not razorpay_payment_id or not razorpay_signature:
+            raise HTTPException(status_code=400, detail="Missing payment verification parameters")
+        platform_gw = await get_platform_payment_gateway(db, preferred_type="razorpay")
+        if not platform_gw:
+            raise HTTPException(status_code=500, detail="Platform payment gateway not configured. Please contact admin.")
 
-    from services.razorpay_service import RazorpayService
-    rz = RazorpayService(razorpay_key, razorpay_secret)
-    if not rz.verify_payment_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
-        raise HTTPException(status_code=400, detail="Payment verification failed")
+        from services.razorpay_service import RazorpayService
+        rz = RazorpayService(platform_gw["api_key"], platform_gw["api_secret"])
+        if not rz.verify_payment_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
+            raise HTTPException(status_code=400, detail="Payment verification failed")
 
-    order = await db.checkout_orders.find_one(
-        {"razorpay_order_id": razorpay_order_id, "operator_id": current_user["operator_id"]}, {"_id": 0}
-    )
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+        order = await db.checkout_orders.find_one(
+            {"razorpay_order_id": razorpay_order_id, "operator_id": operator_id}, {"_id": 0}
+        )
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order.get("status") == "paid":
+            return {"status": "success", "message": "Payment already verified"}
+        payment_ref_id = razorpay_payment_id
+        order_filter = {"razorpay_order_id": razorpay_order_id}
+        order_update = {"razorpay_payment_id": razorpay_payment_id, "payment_id": razorpay_payment_id, "gateway_type": "razorpay"}
+        payment_record_gw = {"razorpay_order_id": razorpay_order_id, "razorpay_payment_id": razorpay_payment_id, "gateway_type": "razorpay"}
 
     now = datetime.now(timezone.utc)
     operator = await db.operators.find_one({"id": current_user["operator_id"]}, {"_id": 0})
@@ -933,8 +1002,8 @@ async def verify_checkout_payment(
         result_msg = "Payment verified"
 
     await db.checkout_orders.update_one(
-        {"razorpay_order_id": razorpay_order_id},
-        {"$set": {"status": "paid", "razorpay_payment_id": razorpay_payment_id, "paid_at": now.isoformat()}}
+        order_filter,
+        {"$set": {"status": "paid", **order_update, "paid_at": now.isoformat()}}
     )
 
     # Increment coupon used_count and record operator if a coupon was applied
@@ -949,8 +1018,7 @@ async def verify_checkout_payment(
 
     payment_record = {
         "id": generate_id(), "operator_id": operator["id"],
-        "order_id": order["id"], "razorpay_order_id": razorpay_order_id,
-        "razorpay_payment_id": razorpay_payment_id,
+        "order_id": order["id"], **payment_record_gw,
         "item_type": order["item_type"], "item_code": order.get("item_code", ""),
         "base_amount": order["base_amount"],
         "discount_amount": order.get("discount_amount", 0),
@@ -972,7 +1040,7 @@ async def verify_checkout_payment(
                     {"$set": {"referral_discount_used": True, "updated_at": now.isoformat()}}
                 )
             # Subscription pricing is a flat SaaS fee; only referral reward affects wallet here.
-            await apply_referral_reward(operator["id"], order["total_amount"], razorpay_payment_id)
+            await apply_referral_reward(operator["id"], order["total_amount"], payment_ref_id)
         except Exception as e:
             logger.warning(f"Subscription post-payment wallet updates failed: {e}")
 
@@ -1119,24 +1187,39 @@ async def renew_operator_subscription(
     rounding_diff = round(total_amount - exact_total, 2)
     renewal_id = generate_id()
     payment_link = None
-    razorpay_key = os.environ.get("RAZORPAY_KEY_ID")
-    razorpay_secret = os.environ.get("RAZORPAY_KEY_SECRET")
-    if razorpay_key and razorpay_secret and total_amount > 0:
+    from services.payment_gateway_service import get_platform_payment_gateway
+    platform_gw = await get_platform_payment_gateway(db)
+    if platform_gw and total_amount > 0:
         try:
-            from services.razorpay_service import RazorpayService
-            rz = RazorpayService(razorpay_key, razorpay_secret)
-            result = rz.create_payment_link(
-                amount=total_amount,
-                description=f"SaaS Subscription: {saas_plan['name']} x {months} month(s)",
-                customer_name=operator.get("owner_name", "Operator"),
-                customer_email=operator.get("email", ""),
-                customer_phone=operator.get("phone", ""),
-                invoice_number=f"SAAS-{renewal_id[:8]}"
-            )
-            if result:
-                payment_link = result.get("short_url")
+            if platform_gw["gateway_type"] == "cashfree":
+                from services.cashfree_service import CashfreeService
+                cf = CashfreeService(platform_gw["api_key"], platform_gw["api_secret"], platform_gw.get("environment"))
+                result = await cf.create_payment_link(
+                    link_id=f"SAAS_{renewal_id[:16]}",
+                    amount=total_amount,
+                    purpose=f"SaaS Subscription: {saas_plan['name']} x {months} month(s)",
+                    customer_name=operator.get("owner_name", "Operator"),
+                    customer_email=operator.get("email", ""),
+                    customer_phone=operator.get("phone", ""),
+                    notes={"invoice_number": f"SAAS-{renewal_id[:8]}"},
+                )
+                if result:
+                    payment_link = result.get("short_url")
+            else:
+                from services.razorpay_service import RazorpayService
+                rz = RazorpayService(platform_gw["api_key"], platform_gw["api_secret"])
+                result = rz.create_payment_link(
+                    amount=total_amount,
+                    description=f"SaaS Subscription: {saas_plan['name']} x {months} month(s)",
+                    customer_name=operator.get("owner_name", "Operator"),
+                    customer_email=operator.get("email", ""),
+                    customer_phone=operator.get("phone", ""),
+                    invoice_number=f"SAAS-{renewal_id[:8]}"
+                )
+                if result:
+                    payment_link = result.get("short_url")
         except Exception as e:
-            logger.warning(f"Razorpay link creation failed: {e}")
+            logger.warning(f"SaaS renewal payment link creation failed: {e}")
     renewal_now = datetime.now(timezone.utc)
     renewal = {
         "id": renewal_id, "operator_id": operator["id"],
@@ -1452,6 +1535,8 @@ async def create_subscriber(data: SubscriberCreate, current_user: dict = Depends
     subscriber = {
         "id": await generate_subscriber_id(db), "name": data.name, "whatsapp_number": data.whatsapp_number,
         "email": data.email, "address": data.address,
+        "cable_hardware_id": data.cable_hardware_id,
+        "internet_hardware_id": data.internet_hardware_id,
         "plans": enriched_plans,
         "status": "active", "operator_id": current_user["operator_id"],
         "created_at": now.isoformat(), "updated_at": now.isoformat(), "deleted_at": None
@@ -1511,12 +1596,14 @@ async def search_subscribers(
         query["$or"] = [
             {"name": search_pattern},
             {"whatsapp_number": search_pattern},
-            {"email": search_pattern}
+            {"email": search_pattern},
+            {"cable_hardware_id": search_pattern},
+            {"internet_hardware_id": search_pattern},
         ]
     
     subscribers = await db.subscribers.find(
         query, 
-        {"_id": 0, "id": 1, "name": 1, "whatsapp_number": 1, "email": 1}
+        {"_id": 0, "id": 1, "name": 1, "whatsapp_number": 1, "email": 1, "cable_hardware_id": 1, "internet_hardware_id": 1}
     ).sort("name", 1).to_list(limit)
     
     return subscribers
@@ -1530,26 +1617,31 @@ async def get_subscribers_sample_csv(current_user: dict = Depends(require_operat
     rows = [
         [
             "name", "whatsapp_number", "email", "address",
+            "cable_hardware_id", "internet_hardware_id",
             "plan_name_1", "plan_start_date_1", "tenure_1", "discount_1",
             "plan_name_2", "plan_start_date_2", "tenure_2", "discount_2",
             "plan_name_3", "plan_start_date_3", "tenure_3", "discount_3",
         ],
         # Single plan, monthly tenure
         ["Rajesh Kumar",  "9876543210", "rajesh@example.com",  "123 MG Road, Mumbai",
+         "", "",
          "Monthly Basic", "2026-04-21", "monthly",  "0",
          "", "", "", "",  "", "", "", ""],
         # Two plans, different tenures
         ["Priya Sharma",  "9123456789", "priya@example.com",   "456 Anna Salai, Chennai",
+         "", "",
          "Monthly Basic", "2026-04-01", "yearly",   "0",
          "Monthly Basic", "2026-04-01", "quarterly","0",
          "", "", "", ""],
         # Three plans, with discount on first
         ["Amit Patel",    "9988776655", "amit@example.com",    "789 FC Road, Pune",
+         "STB-001", "ONT-001",
          "Monthly Basic", "2026-04-10", "monthly",  "50",
          "Monthly Basic", "2026-04-10", "half_yearly","0",
          "Monthly Basic", "2026-04-10", "quarterly", "0"],
         # Single plan, no email, default tenure (leave blank = plan's base validity)
         ["Sunita Verma",  "9871234567", "",                    "321 Brigade Rd, Bangalore",
+         "", "",
          "Monthly Basic", "2026-04-15", "",         "0",
          "", "", "", "",  "", "", "", ""],
     ]
@@ -3114,7 +3206,7 @@ async def update_invoice_status(
 
 @router.post("/invoices/{invoice_id}/payment-link", response_model=PaymentLinkResponse)
 async def create_payment_link(invoice_id: str, current_user: dict = Depends(require_operator)):
-    from services.razorpay_service import RazorpayService
+    from services.payment_gateway_service import get_operator_payment_gateway
     if await check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
     invoice = await db.invoices.find_one(
@@ -3129,32 +3221,52 @@ async def create_payment_link(invoice_id: str, current_user: dict = Depends(requ
     if not await _has_addon(current_user["operator_id"], "payment_gateway"):
         raise HTTPException(status_code=403, detail="Payment gateway add-on is not enabled. Please activate the 'Payment Gateway' add-on.")
 
-    operator_gateway = await db.payment_gateways.find_one({"operator_id": current_user["operator_id"], "is_active": True}, {"_id": 0})
-    if operator_gateway:
-        # Use operator's own gateway keys
-        gateway = operator_gateway
-    else:
-        # Use platform gateway keys
-        gateway = await db.payment_gateways.find_one({"is_platform_gateway": True, "is_active": True}, {"_id": 0})
-        if not gateway:
-            raise HTTPException(status_code=400, detail="Platform payment gateway not configured. Please contact admin.")
+    gateway = await get_operator_payment_gateway(
+        db,
+        current_user["operator_id"],
+        allow_platform_fallback=True,
+    )
+    if not gateway:
+        raise HTTPException(status_code=400, detail="Platform payment gateway not configured. Please contact admin.")
 
     subscriber = await db.subscribers.find_one({"id": invoice["subscriber_id"], "deleted_at": None}, {"_id": 0})
+    gw_type = gateway["gateway_type"]
     try:
-        razorpay_service = RazorpayService(gateway["api_key"], gateway["api_secret"])
-        payment_link = razorpay_service.create_payment_link(
-            amount=invoice["final_amount"],
-            description=f"Invoice {invoice['invoice_number']}",
-            customer_name=subscriber["name"] if subscriber else "",
-            customer_email=subscriber.get("email", "") if subscriber else "",
-            customer_phone=subscriber.get("whatsapp_number", "") if subscriber else "",
-            invoice_number=invoice["invoice_number"]
-        )
-        qr_code = razorpay_service.generate_qr_code(payment_link["short_url"])
+        if gw_type == "cashfree":
+            from services.cashfree_service import CashfreeService
+            cf = CashfreeService(gateway["api_key"], gateway["api_secret"], gateway.get("environment"))
+            link_id = f"INVLINK_{invoice['id'][:16]}_{datetime.now(timezone.utc).strftime('%H%M%S')}"
+            payment_link = await cf.create_payment_link(
+                link_id=link_id,
+                amount=invoice["final_amount"],
+                purpose=f"Invoice {invoice['invoice_number']}",
+                customer_name=subscriber["name"] if subscriber else "",
+                customer_email=subscriber.get("email", "") if subscriber else "",
+                customer_phone=subscriber.get("whatsapp_number", "") if subscriber else "",
+                notes={"invoice_id": invoice["id"], "invoice_number": invoice["invoice_number"]},
+            )
+            qr_code = cf.generate_qr_code(payment_link["short_url"])
+        else:
+            from services.razorpay_service import RazorpayService
+            razorpay_service = RazorpayService(gateway["api_key"], gateway["api_secret"])
+            payment_link = razorpay_service.create_payment_link(
+                amount=invoice["final_amount"],
+                description=f"Invoice {invoice['invoice_number']}",
+                customer_name=subscriber["name"] if subscriber else "",
+                customer_email=subscriber.get("email", "") if subscriber else "",
+                customer_phone=subscriber.get("whatsapp_number", "") if subscriber else "",
+                invoice_number=invoice["invoice_number"]
+            )
+            qr_code = razorpay_service.generate_qr_code(payment_link["short_url"])
+
         await db.invoices.update_one(
             {"id": invoice_id},
-            {"$set": {"payment_link": payment_link["short_url"], "payment_link_id": payment_link["id"],
-                      "updated_at": datetime.now(timezone.utc).isoformat()}}
+            {"$set": {
+                "payment_link": payment_link["short_url"],
+                "payment_link_id": payment_link["id"],
+                "payment_gateway": gw_type,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }}
         )
         return PaymentLinkResponse(
             payment_link=payment_link["short_url"], payment_link_id=payment_link["id"],
@@ -3168,7 +3280,6 @@ async def create_payment_link(invoice_id: str, current_user: dict = Depends(requ
 @router.get("/invoices/{invoice_id}/pdf")
 async def get_invoice_pdf(invoice_id: str, current_user: dict = Depends(require_operator)):
     from services.pdf_service import InvoicePDFService
-    from services.razorpay_service import RazorpayService
     invoice = await db.invoices.find_one(
         {"id": invoice_id, "operator_id": current_user["operator_id"], "deleted_at": None}, {"_id": 0}
     )
@@ -3177,9 +3288,6 @@ async def get_invoice_pdf(invoice_id: str, current_user: dict = Depends(require_
     operator = await db.operators.find_one({"id": current_user["operator_id"], "deleted_at": None}, {"_id": 0})
     subscriber = await db.subscribers.find_one({"id": invoice["subscriber_id"], "deleted_at": None}, {"_id": 0})
     plan = await db.operator_plans.find_one({"id": invoice["plan_id"], "deleted_at": None}, {"_id": 0})
-    gateway = None
-    if invoice.get("payment_link"):
-        gateway = await db.payment_gateways.find_one({"operator_id": current_user["operator_id"]}, {"_id": 0})
     inv_settings = await db.invoice_settings.find_one(
         {"operator_id": current_user["operator_id"]}, {"_id": 0}
     )
@@ -3188,10 +3296,10 @@ async def get_invoice_pdf(invoice_id: str, current_user: dict = Depends(require_
 
     def _render_pdf() -> bytes:
         qr_code = None
-        if invoice.get("payment_link") and gateway:
+        if invoice.get("payment_link"):
             try:
-                razorpay_service = RazorpayService(gateway["api_key"], gateway["api_secret"])
-                qr_code = razorpay_service.generate_qr_code(invoice["payment_link"])
+                from services.cashfree_service import CashfreeService
+                qr_code = CashfreeService.generate_qr_code(invoice["payment_link"])
             except Exception:
                 pass
         pdf_service = InvoicePDFService()

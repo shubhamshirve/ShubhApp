@@ -357,10 +357,12 @@ class SubscriberCreate(SanitizedModel):
     whatsapp_number: str
     email: Optional[EmailStr] = None
     address: Optional[str] = None
+    cable_hardware_id: Optional[str] = None
+    internet_hardware_id: Optional[str] = None
     plans: List[SubscriberPlan]
     generate_first_invoice: bool = False  # If True, create the first invoice on subscriber creation
 
-    @field_validator("email", "address", mode="before")
+    @field_validator("email", "address", "cable_hardware_id", "internet_hardware_id", mode="before")
     @classmethod
     def empty_str_to_none(cls, v):
         return _empty_to_none(v)
@@ -378,6 +380,8 @@ class SubscriberResponse(SanitizedModel):
     whatsapp_number: str
     email: Optional[str] = None
     address: Optional[str] = None
+    cable_hardware_id: Optional[str] = None
+    internet_hardware_id: Optional[str] = None
     plans: List[SubscriberPlan] = Field(default_factory=list)
     status: str
     operator_id: str

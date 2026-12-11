@@ -23,7 +23,7 @@ import {
 } from "../../components/ui/dialog";
 import { toast } from "sonner";
 import { PlanCombobox } from "../../components/PlanCombobox";
-import { loadRazorpayScript } from "../../lib/razorpay";
+import { openGatewayCheckout } from "../../lib/paymentCheckout";
 import {
   DEFAULT_PAGE_SIZE,
   PaginationControls,
@@ -159,37 +159,38 @@ const OperatorSubscription = () => {
   }, [subscription]);
 
   const openRazorpay = async (orderData, onSuccess) => {
-    const scriptLoaded = await loadRazorpayScript();
-    if (!scriptLoaded) {
-      toast.error("Payment gateway failed to load. Please try again.");
-      return;
-    }
-    const options = {
-      key: orderData.razorpay_key,
-      amount: orderData.amount,
-      currency: orderData.currency || "INR",
-      name: "Platform Name",
-      description: "Monthly Recurring",
-      order_id: orderData.razorpay_order_id,
+    await openGatewayCheckout({
+      orderData,
+      name: orderData.name || "E-Bill",
+      description: orderData.description || "Monthly Recurring",
       prefill: orderData.prefill || {},
-      handler: async (response) => {
+      themeColor: "#0f172a",
+      onRazorpayVerify: async (response) => {
         try {
           await authAxios.post(
-            `/operator/checkout/verify?razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
+            `/operator/checkout/verify?gateway_type=razorpay&razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
           );
           toast.success("Payment successful! Your account has been updated.");
           onSuccess();
         } catch (err) {
-          toast.error(
-            err.response?.data?.detail || "Payment verification failed"
-          );
+          toast.error(err.response?.data?.detail || "Payment verification failed");
         }
       },
-      modal: { ondismiss: () => toast.info("Payment cancelled") },
-      theme: { color: "#0f172a" },
-    };
-    const rzp = new window.Razorpay(options);
-    rzp.open();
+      onCashfreeVerify: async (cashfreeOrderId, { quietIfUnpaid } = {}) => {
+        try {
+          await authAxios.post(
+            `/operator/checkout/verify?gateway_type=cashfree&cashfree_order_id=${cashfreeOrderId}`
+          );
+          toast.success("Payment successful! Your account has been updated.");
+          onSuccess();
+        } catch (err) {
+          if (quietIfUnpaid) throw err;
+          toast.error(err.response?.data?.detail || "Payment verification failed");
+        }
+      },
+      onDismiss: () => toast.info("Payment cancelled"),
+      onError: (msg) => toast.error(msg),
+    });
   };
 
   const handleRenew = async () => {
@@ -300,43 +301,54 @@ const OperatorSubscription = () => {
     try {
       const res = await authAxios.post(`/operator/wallet/topup/create-order?amount=${amt}`);
       const orderData = res.data;
-      
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        toast.error("Payment gateway failed to load. Please try again.");
-        setTopupLoading(false);
-        return;
-      }
-      const rzp = new window.Razorpay({
-        key: orderData.razorpay_key,
-        amount: orderData.amount,
-        currency: orderData.currency,
+
+      const onVerified = (verifyRes) => {
+        toast.success(
+          `Wallet credited ₹${verifyRes.data.credited_amount?.toFixed?.(2) ?? verifyRes.data.credited_amount}. ` +
+          `Paid ₹${verifyRes.data.paid_amount?.toFixed?.(2) ?? verifyRes.data.paid_amount}. ` +
+          `New balance: ₹${verifyRes.data.new_balance?.toFixed?.(2) ?? verifyRes.data.new_balance}`
+        );
+        setTopupAmount("");
+        fetchWallet();
+      };
+
+      await openGatewayCheckout({
+        orderData,
         name: orderData.name,
         description: orderData.description,
-        order_id: orderData.razorpay_order_id,
         prefill: orderData.prefill,
-        theme: { color: "#0066B2" },
-        handler: async (response) => {
+        themeColor: "#0066B2",
+        onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(
-              `/operator/wallet/topup/verify?razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
+              `/operator/wallet/topup/verify?gateway_type=razorpay&razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
             );
-            toast.success(
-              `Wallet credited ₹${verifyRes.data.credited_amount?.toFixed?.(2) ?? verifyRes.data.credited_amount}. ` +
-              `Paid ₹${verifyRes.data.paid_amount?.toFixed?.(2) ?? verifyRes.data.paid_amount}. ` +
-              `New balance: ₹${verifyRes.data.new_balance?.toFixed?.(2) ?? verifyRes.data.new_balance}`
-            );
-            setTopupAmount("");
-            fetchWallet();
+            onVerified(verifyRes);
           } catch (err) {
             toast.error(err.response?.data?.detail || "Payment verification failed");
           } finally {
             setTopupLoading(false);
           }
         },
-        modal: { ondismiss: () => setTopupLoading(false) },
+        onCashfreeVerify: async (cashfreeOrderId, { quietIfUnpaid } = {}) => {
+          try {
+            const verifyRes = await authAxios.post(
+              `/operator/wallet/topup/verify?gateway_type=cashfree&cashfree_order_id=${cashfreeOrderId}`
+            );
+            onVerified(verifyRes);
+          } catch (err) {
+            if (quietIfUnpaid) throw err;
+            toast.error(err.response?.data?.detail || "Payment verification failed");
+          } finally {
+            setTopupLoading(false);
+          }
+        },
+        onDismiss: () => setTopupLoading(false),
+        onError: (msg) => {
+          toast.error(msg);
+          setTopupLoading(false);
+        },
       });
-      rzp.open();
     } catch (err) {
       toast.error(err.response?.data?.detail || "Failed to create top-up order");
       setTopupLoading(false);

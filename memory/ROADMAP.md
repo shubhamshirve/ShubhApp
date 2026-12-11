@@ -1,7 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.64)
+## Completed (as of V9.65)
 
+- [x] Cashfree Payment Gateway integration (`cashfree_service.py`, `payment_gateway_service.py`, `paymentCheckout.js`, `/webhooks/cashfree`) across SaaS checkout, wallet topups, payment links, and public invoices
+- [x] Optional Subscriber hardware IDs (`cable_hardware_id`, `internet_hardware_id`, default `null`) across models, API, bulk CSV, and `Subscribers.jsx`
 - [x] Sorting controls on Operator Plans (`Plans.jsx`: all columns + synced Sort selector) & Admin SaaS Plans (`SaaSPlans.jsx`: Name, Monthly Price, Per Invoice Price) with natural string ordering (`ListControls.jsx`)
 - [x] **Remind All** status filter (`pending`, `partial`, `overdue` selection) with live count/cost preview and background dispatch (`Invoices.jsx`)
 - [x] Removed `Migrate to Expiry Billing` button from Subscribers page (`Subscribers.jsx`)

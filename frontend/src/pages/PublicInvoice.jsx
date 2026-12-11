@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import axios from "axios";
 import { toast, Toaster } from "sonner";
 import { resolveMediaUrl } from "../lib/mediaUrl";
-import { loadRazorpayScript } from "../lib/razorpay";
+import { openGatewayCheckout } from "../lib/paymentCheckout";
 import {
   FileText, Download, CreditCard, CheckCircle2, Clock, XCircle,
   Building2, User, MapPin, Phone, Mail, Calendar, IndianRupee,
@@ -123,57 +123,61 @@ export default function PublicInvoice() {
   const handlePayNow = async () => {
     setPaying(true);
     try {
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded) {
-        toast.error("Failed to load payment gateway. Please try again.");
-        setPaying(false);
-        return;
-      }
-
-      // Create order
+      // Create order (Razorpay or Cashfree based on operator config)
       const orderRes = await axios.post(`${API}/public/invoice/${invoiceRef}/create-payment-order`);
       const orderData = orderRes.data;
 
-      const options = {
-        key: orderData.razorpay_key,
-        amount: Math.round(orderData.amount * 100),
-        currency: orderData.currency,
+      await openGatewayCheckout({
+        orderData: {
+          ...orderData,
+          amount:
+            orderData.gateway_type === "cashfree"
+              ? orderData.amount
+              : Math.round(orderData.amount * 100),
+        },
         name: orderData.operator_name,
         description: `Payment for Invoice #${orderData.invoice_number}`,
-        order_id: orderData.razorpay_order_id,
         prefill: {
           name: orderData.subscriber_name,
           email: orderData.subscriber_email,
           contact: orderData.subscriber_phone,
         },
-        theme: { color: "#4f46e5" },
-        handler: async function (response) {
+        themeColor: "#4f46e5",
+        onRazorpayVerify: async (response) => {
           try {
             await axios.post(
-              `${API}/public/invoice/${invoiceRef}/verify-payment?razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
+              `${API}/public/invoice/${invoiceRef}/verify-payment?gateway_type=razorpay&razorpay_order_id=${response.razorpay_order_id}&razorpay_payment_id=${response.razorpay_payment_id}&razorpay_signature=${response.razorpay_signature}`
             );
             toast.success("Payment successful! Invoice has been marked as paid.");
-            fetchInvoice(); // Refresh invoice data
+            fetchInvoice();
           } catch {
             toast.error("Payment verification failed. Please contact support.");
+          } finally {
+            setPaying(false);
           }
         },
-        modal: {
-          ondismiss: function () {
+        onCashfreeVerify: async (cashfreeOrderId, { quietIfUnpaid } = {}) => {
+          try {
+            await axios.post(
+              `${API}/public/invoice/${invoiceRef}/verify-payment?gateway_type=cashfree&cashfree_order_id=${cashfreeOrderId}`
+            );
+            toast.success("Payment successful! Invoice has been marked as paid.");
+            fetchInvoice();
+          } catch (err) {
+            if (quietIfUnpaid) throw err;
+            toast.error(err.response?.data?.detail || "Payment verification failed. Please contact support.");
+          } finally {
             setPaying(false);
-          },
+          }
         },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", function (response) {
-        toast.error(`Payment failed: ${response.error.description}`);
-        setPaying(false);
+        onDismiss: () => setPaying(false),
+        onError: (msg) => {
+          toast.error(msg);
+          setPaying(false);
+        },
       });
-      rzp.open();
     } catch (err) {
       toast.error(err.response?.data?.detail || "Failed to initiate payment");
-    } finally {
       setPaying(false);
     }
   };

@@ -2277,12 +2277,17 @@ const AdminSettings = () => {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>API Key</Label>
+                <Label>{gatewayForm.gateway_type === "cashfree" ? "App ID / Client ID (API Key)" : "API Key"}</Label>
                 <Input value={gatewayForm.api_key} onChange={(e) => setGatewayForm(f => ({ ...f, api_key: e.target.value }))} required />
               </div>
               <div className="space-y-2">
-                <Label>API Secret</Label>
+                <Label>{gatewayForm.gateway_type === "cashfree" ? "Secret Key (API Secret)" : "API Secret"}</Label>
                 <Input type="password" value={gatewayForm.api_secret} onChange={(e) => setGatewayForm(f => ({ ...f, api_secret: e.target.value }))} required />
+                {gatewayForm.gateway_type === "cashfree" && (
+                  <p className="text-xs text-slate-500">
+                    Test secrets (`cfsk_ma_test_...`) automatically use Cashfree Sandbox; live secrets use Production.
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>Webhook Secret (optional)</Label>

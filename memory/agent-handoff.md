@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.64
+**Latest Version:** V9.65
 **Latest Stable Update:** V9.57
 
 ---
@@ -24,8 +24,8 @@
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)
 - Plan discounts carry `discount_validity` so auto/first-invoice generation applies a subscriber discount only when the invoice tenure matches the discount's configured tenure (`get_applicable_plan_discount()` in `backend/services/invoice_helpers.py`)
-- Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs for plan rows, normalizes `YYYY-MM-DD` dates, and renders placeholders cleanly
-- Bulk upload via CSV/XLSX: columns `plan_name_1..5`, `billing_date_1..5`, `discount_1..5`
+- Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs for plan rows, normalizes `YYYY-MM-DD` dates, includes optional `cable_hardware_id` and `internet_hardware_id` fields (`null` by default), and renders placeholders cleanly
+- Bulk upload via CSV/XLSX: columns `cable_hardware_id`, `internet_hardware_id` (optional), `plan_name_1..5`, `plan_start_date_1..5`, `tenure_1..5`, `discount_1..5`
 - Duplicate WhatsApp check on bulk upload; subscriber limit enforced from SaaS plan
 
 ### Invoices
@@ -46,7 +46,7 @@
 - **Dashboard `total_pending_value` & `total_value_pending_this_month`**: Sum `pending`, `overdue`, and remaining unpaid balances of `partial` invoices using `get_invoice_pending_amount()` in `backend/services/invoice_helpers.py` (excluding `paid`, `cancelled`, and `consolidated`)
 
 ### Payments
-- Razorpay integration; operator-assigned keys enforced (no platform fallback)
+- **Razorpay & Cashfree (`payment_gateway_service.py`, `razorpay_service.py`, `cashfree_service.py`)**: Platform/SaaS checkouts, wallet topups (`wallet.py`), renewal links, operator invoice payment links (`operator.py`), public invoice payments (`public.py`), and webhooks (`/api/webhooks/razorpay`, `/api/webhooks/cashfree`); frontend uses shared `openGatewayCheckout()` (`frontend/src/lib/paymentCheckout.js` + `cashfree.js` SDK v3); Cashfree secret prefix `cfsk_ma_test_` auto-selects Sandbox environment
 - Direct UPI intent payments (Google Pay, PhonePe, Paytm, BHIM)
 - Payment mode and date captured when operator manually marks paid
 
@@ -106,6 +106,9 @@
 | `backend/database.py` | Motor connection + `_ScopedDBProxy` (`ContextVar`) for thread-isolated DB handles |
 | `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert, overdue sync |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
+| `backend/services/cashfree_service.py` | Cashfree PG API `2023-08-01` client (orders, verification, links, webhook HMAC, QR) |
+| `backend/services/payment_gateway_service.py` | Unified Razorpay/Cashfree platform & operator gateway resolver |
+| `frontend/src/lib/paymentCheckout.js` | Shared Razorpay + Cashfree JS SDK v3 checkout dispatcher |
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
 | `frontend/src/components/ListControls.jsx` | Shared 15-per-page `PaginationControls`, `SortableAmountHead`, sort/page helpers |
 | `frontend/src/components/SubscriberLedger.jsx` | Slide-over subscriber ledger with paginated/sortable invoice history |

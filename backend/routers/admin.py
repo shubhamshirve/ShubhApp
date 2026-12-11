@@ -1066,14 +1066,17 @@ async def test_whatsapp_template(data: WhatsAppTemplateTestRequest, current_user
 async def create_admin_payment_gateway(
     data: AdminPaymentGatewayConfig, current_user: dict = Depends(require_admin)
 ):
+    from services.payment_gateway_service import normalize_gateway_type
+
     now = datetime.now(timezone.utc)
     operator_id = data.for_operator_id or None
+    gw_type = normalize_gateway_type(data.gateway_type)
     if operator_id:
         operator = await db.operators.find_one({"id": operator_id, "deleted_at": None}, {"_id": 0, "id": 1})
         if not operator:
             raise HTTPException(status_code=404, detail="Operator not found")
     gateway = {
-        "id": generate_id(), "gateway_type": data.gateway_type,
+        "id": generate_id(), "gateway_type": gw_type,
         "api_key": data.api_key, "api_secret": data.api_secret,
         "webhook_secret": data.webhook_secret, "is_active": data.is_active,
         "operator_id": operator_id,
@@ -1081,7 +1084,7 @@ async def create_admin_payment_gateway(
         "created_by": current_user["id"],
         "created_at": now.isoformat(), "updated_at": now.isoformat()
     }
-    query = {"operator_id": operator_id} if operator_id else {"operator_id": None, "gateway_type": data.gateway_type}
+    query = {"operator_id": operator_id} if operator_id else {"operator_id": None, "gateway_type": gw_type}
     await db.payment_gateways.update_one(
         query,
         {"$set": gateway}, upsert=True

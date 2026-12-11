@@ -283,3 +283,79 @@ async def razorpay_webhook(request: Request):
     except Exception as e:
         logger.error(f"Webhook error: {e}")
         return {"status": "error", "message": str(e)}
+
+
+@router.post("/cashfree")
+async def cashfree_webhook(request: Request):
+    """Handle Cashfree PG payment and payment-link webhooks."""
+    from services.cashfree_service import CashfreeService
+    from services.payment_gateway_service import get_platform_payment_gateway
+
+    try:
+        raw_body = await request.body()
+        payload = json.loads(raw_body)
+        event_type = str(payload.get("type") or payload.get("event") or "").upper()
+        data = payload.get("data") or {}
+        order_obj = data.get("order") or {}
+        payment_obj = data.get("payment") or {}
+        link_obj = data.get("link") or {}
+
+        cf_order_id = order_obj.get("order_id")
+        cf_link_id = link_obj.get("link_id") or data.get("link_id")
+        order_tags = order_obj.get("order_tags") or link_obj.get("link_notes") or {}
+
+        # Match target invoice first (if any) so we can verify webhook signature against the right secret
+        invoice = None
+        if cf_order_id:
+            invoice = await db.invoices.find_one({"cashfree_order_id": cf_order_id, "deleted_at": None}, {"_id": 0})
+        if not invoice and cf_link_id:
+            invoice = await db.invoices.find_one({"payment_link_id": cf_link_id, "deleted_at": None}, {"_id": 0})
+        if not invoice and order_tags.get("invoice_id"):
+            invoice = await db.invoices.find_one({"id": order_tags["invoice_id"], "deleted_at": None}, {"_id": 0})
+
+        # Verify Cashfree webhook signature when header + secret are configured
+        sig_hdr = request.headers.get("x-webhook-signature", "")
+        ts_hdr = request.headers.get("x-webhook-timestamp", "")
+        gw_doc = None
+        if invoice and invoice.get("operator_id"):
+            gw_doc = await db.payment_gateways.find_one(
+                {"operator_id": invoice["operator_id"], "gateway_type": "cashfree", "is_active": True},
+                {"_id": 0},
+            )
+        if not gw_doc:
+            gw_doc = await get_platform_payment_gateway(db, preferred_type="cashfree")
+        secret_for_verify = (gw_doc or {}).get("webhook_secret") or (gw_doc or {}).get("api_secret")
+        if sig_hdr and secret_for_verify:
+            if not CashfreeService.verify_webhook_signature(raw_body, ts_hdr, sig_hdr, secret_for_verify):
+                logger.warning("Cashfree webhook signature mismatch for event=%s", event_type)
+                return Response(content='{"status":"invalid_signature"}', media_type="application/json", status_code=401)
+
+        logger.info("Cashfree webhook received: type=%s order_id=%s link_id=%s", event_type, cf_order_id, cf_link_id)
+
+        payment_status = str(payment_obj.get("payment_status") or "").upper()
+        link_status = str(link_obj.get("link_status") or data.get("link_status") or "").upper()
+        is_paid_event = (
+            event_type == "PAYMENT_SUCCESS_WEBHOOK"
+            or payment_status == "SUCCESS"
+            or (event_type == "PAYMENT_LINK_EVENT" and link_status == "PAID")
+        )
+        if is_paid_event and invoice and invoice.get("status") != "paid":
+            now = datetime.now(timezone.utc)
+            payment_id = str(payment_obj.get("cf_payment_id") or cf_order_id or cf_link_id or "")
+            await db.invoices.update_one(
+                {"id": invoice["id"]},
+                {"$set": {
+                    "status": "paid",
+                    "payment_id": payment_id,
+                    "payment_mode": "online",
+                    "payment_gateway": "cashfree",
+                    "paid_at": now.isoformat(),
+                    "updated_at": now.isoformat(),
+                }},
+            )
+            logger.info("Cashfree webhook marked invoice %s as paid", invoice.get("invoice_number", invoice["id"]))
+
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error("Cashfree webhook error: %s", e)
+        return {"status": "error", "message": str(e)}

@@ -160,6 +160,8 @@ const OperatorSubscribers = () => {
     whatsapp_number: "",
     email: "",
     address: "",
+    cable_hardware_id: "",
+    internet_hardware_id: "",
     generate_first_invoice: false,
     plans: [createPlanRow()],
   }));
@@ -278,6 +280,8 @@ const OperatorSubscribers = () => {
       name: sanitize(formData.name),
       email: sanitize(formData.email),
       address: sanitize(formData.address),
+      cable_hardware_id: sanitize(formData.cable_hardware_id) || null,
+      internet_hardware_id: sanitize(formData.internet_hardware_id) || null,
       whatsapp_number: phoneDigits,
       plans: formData.plans.map(({ _rowKey, ...rest }) => {
         const disc = Math.max(0, parseFloat(rest.discount || 0) || 0);
@@ -364,6 +368,8 @@ const OperatorSubscribers = () => {
     whatsapp_number: sub?.whatsapp_number || "",
     email: sub?.email || "",
     address: sub?.address || "",
+    cable_hardware_id: sub?.cable_hardware_id || "",
+    internet_hardware_id: sub?.internet_hardware_id || "",
     generate_first_invoice: false,
     plans: (sub?.plans && sub.plans.length > 0 ? sub.plans : [{}]).map((p) => createPlanRow(p)),
   });
@@ -397,6 +403,8 @@ const OperatorSubscribers = () => {
       whatsapp_number: "",
       email: "",
       address: "",
+      cable_hardware_id: "",
+      internet_hardware_id: "",
       generate_first_invoice: false,
       plans: [createPlanRow()],
     });
@@ -470,7 +478,9 @@ const OperatorSubscribers = () => {
 
   const filteredSubscribers = subscribers.filter(sub =>
     sub.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    sub.whatsapp_number.includes(searchTerm)
+    sub.whatsapp_number.includes(searchTerm) ||
+    (sub.cable_hardware_id && sub.cable_hardware_id.toLowerCase().includes(searchTerm.toLowerCase())) ||
+    (sub.internet_hardware_id && sub.internet_hardware_id.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredSubscribers.length / ITEMS_PER_PAGE));
@@ -674,6 +684,20 @@ const OperatorSubscribers = () => {
                             <span className="text-xs text-slate-400 font-mono">{subscriber.id}</span>
                             {subscriber.email && (
                               <span className="text-xs text-slate-500 block">{subscriber.email}</span>
+                            )}
+                            {(subscriber.cable_hardware_id || subscriber.internet_hardware_id) && (
+                              <div className="flex flex-wrap gap-1.5 mt-1">
+                                {subscriber.cable_hardware_id && (
+                                  <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                    Cable ID: {subscriber.cable_hardware_id}
+                                  </span>
+                                )}
+                                {subscriber.internet_hardware_id && (
+                                  <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                    Internet ID: {subscriber.internet_hardware_id}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -922,6 +946,26 @@ const OperatorSubscribers = () => {
                       value={formData.address}
                       onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
                       placeholder="Full address"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Cable Hardware ID</Label>
+                    <Input
+                      value={formData.cable_hardware_id}
+                      onChange={(e) => setFormData(prev => ({ ...prev, cable_hardware_id: e.target.value }))}
+                      placeholder="Optional (e.g., STB / VC number)"
+                      data-testid="subscriber-cable-hardware-id-input"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Internet Hardware ID</Label>
+                    <Input
+                      value={formData.internet_hardware_id}
+                      onChange={(e) => setFormData(prev => ({ ...prev, internet_hardware_id: e.target.value }))}
+                      placeholder="Optional (e.g., ONT / MAC / Serial)"
+                      data-testid="subscriber-internet-hardware-id-input"
                     />
                   </div>
                 </div>

@@ -401,12 +401,17 @@ class JobQueueService:
                 skipped.append({"row": idx, "name": name, "reason": f"WhatsApp {whatsapp} already exists"})
                 continue
 
+            cable_hardware_id = (row.get("cable_hardware_id") or "").strip() or None
+            internet_hardware_id = (row.get("internet_hardware_id") or "").strip() or None
+
             subscriber = {
                 "id": await generate_subscriber_id(db),
                 "name": name,
                 "whatsapp_number": whatsapp,
                 "email": row.get("email", "") or None,
                 "address": row.get("address", "") or None,
+                "cable_hardware_id": cable_hardware_id,
+                "internet_hardware_id": internet_hardware_id,
                 "plans": plans,
                 "status": "active",
                 "operator_id": operator_id,

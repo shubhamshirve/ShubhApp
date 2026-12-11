@@ -190,6 +190,7 @@ class _FakeDB:
         self.operator_plans = _FakeColl(collections.get("operator_plans"))
         self.payment_gateways = _FakeColl(collections.get("payment_gateways"))
         self.whatsapp_message_logs = _FakeColl(collections.get("whatsapp_message_logs"))
+        self.checkout_orders = _FakeColl(collections.get("checkout_orders"))
 
 
 def test_is_due_date_passed_respects_ist_calendar_day():
@@ -1429,5 +1430,229 @@ def test_cleanup_old_audit_logs_deletes_older_than_3_months():
         assert res["deleted_count"] == 2
         assert res["retention_months"] == 3
         assert [d["id"] for d in fake_db.audit_logs.docs] == ["a-keep-1", "a-keep-2"]
+
+    asyncio.run(_run())
+
+
+def test_cashfree_gateway_wallet_topup_public_invoice_link_and_webhook(monkeypatch):
+    import base64
+    import hashlib
+    import hmac
+    import json
+    from starlette.requests import Request
+    import routers.operator as op_router
+    import routers.wallet as wallet_router
+    import routers.public as public_router
+    import routers.webhooks as webhooks_router
+    from services.cashfree_service import CashfreeService
+    from services.payment_gateway_service import get_platform_payment_gateway
+
+    now = datetime.now(timezone.utc)
+    # 1. Environment resolution & webhook HMAC verification
+    assert CashfreeService._resolve_environment(None, "cfsk_ma_test_secret") == "sandbox"
+    assert CashfreeService._resolve_environment(None, "cfsk_ma_prod_secret") == "production"
+
+    raw_payload = json.dumps({
+        "type": "PAYMENT_SUCCESS_WEBHOOK",
+        "data": {
+            "order": {"order_id": "CF_ORD_WH_1", "order_tags": {"invoice_id": "inv-wh"}},
+            "payment": {"cf_payment_id": "cf_pay_wh_99", "payment_status": "SUCCESS"},
+        },
+    }).encode("utf-8")
+    ts = "1733900000"
+    wh_secret = "cf_wh_secret_123"
+    valid_sig = base64.b64encode(
+        hmac.new(wh_secret.encode("utf-8"), ts.encode("utf-8") + raw_payload, hashlib.sha256).digest()
+    ).decode("utf-8")
+    assert CashfreeService.verify_webhook_signature(raw_payload, ts, valid_sig, wh_secret) is True
+    assert CashfreeService.verify_webhook_signature(raw_payload, ts, "bad-sig", wh_secret) is False
+
+    fake_db = _FakeDB(
+        global_settings=[{"type": "platform", "active_payment_gateway": "cashfree", "gst_enabled_on_wallet_topup": False, "platform_name": "E-Bill"}],
+        payment_gateways=[
+            {"id": "pg-plat", "gateway_type": "cashfree", "api_key": "cf_app_plat", "api_secret": "cfsk_ma_test_plat", "is_platform_gateway": True, "is_active": True},
+            {"id": "pg-op", "gateway_type": "cashfree", "api_key": "cf_app_op", "api_secret": "cfsk_ma_test_op", "webhook_secret": wh_secret, "operator_id": "op1", "is_platform_gateway": False, "is_active": True},
+        ],
+        operators=[{"id": "op1", "company_name": "FiberNet", "owner_name": "Op", "email": "op@example.com", "phone": "9876543210", "active_addons": ["payment_gateway"], "status": "active", "deleted_at": None}],
+        operator_wallets=[{"operator_id": "op1", "balance": 100.0, "created_at": now.isoformat(), "updated_at": now.isoformat()}],
+        subscribers=[{"id": "sub1", "name": "Alice", "whatsapp_number": "919876543210", "email": "alice@example.com", "operator_id": "op1", "deleted_at": None}],
+        invoices=[
+            {"id": "inv-pub", "invoice_number": "INV-CF-1", "operator_id": "op1", "subscriber_id": "sub1", "final_amount": 500.0, "status": "pending", "due_date": (now + timedelta(days=5)).isoformat(), "created_at": now.isoformat(), "deleted_at": None},
+            {"id": "inv-wh", "invoice_number": "INV-CF-WH", "operator_id": "op1", "subscriber_id": "sub1", "final_amount": 350.0, "cashfree_order_id": "CF_ORD_WH_1", "status": "pending", "due_date": (now + timedelta(days=5)).isoformat(), "created_at": now.isoformat(), "deleted_at": None},
+        ],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+    monkeypatch.setattr(wallet_router, "db", fake_db)
+    monkeypatch.setattr(public_router, "db", fake_db)
+    monkeypatch.setattr(webhooks_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_view_context(ref):
+        inv = await fake_db.invoices.find_one({"id": ref})
+        sub = await fake_db.subscribers.find_one({"id": inv["subscriber_id"]})
+        op = await fake_db.operators.find_one({"id": inv["operator_id"]})
+        return {"invoice": inv, "operator": op, "subscriber": sub, "plan": None, "invoice_settings": {}}
+
+    async def fake_create_order(self, *, order_id, amount, **_kwargs):
+        return {"id": order_id, "order_id": order_id, "cf_order_id": "123456", "payment_session_id": f"sess_{order_id}", "environment": self.environment}
+
+    async def fake_verify_order_paid(self, order_id):
+        return True, {"cf_payment_id": f"cfpay_{order_id}", "payment_status": "SUCCESS"}
+
+    async def fake_create_link(self, *, link_id, amount, **_kwargs):
+        return {"id": link_id, "link_id": link_id, "short_url": f"https://payments-test.cashfree.com/links/{link_id}", "link_url": f"https://payments-test.cashfree.com/links/{link_id}"}
+
+    monkeypatch.setattr(wallet_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(public_router, "get_invoice_view_context", fake_view_context)
+    monkeypatch.setattr(CashfreeService, "create_order", fake_create_order)
+    monkeypatch.setattr(CashfreeService, "verify_order_paid", fake_verify_order_paid)
+    monkeypatch.setattr(CashfreeService, "create_payment_link", fake_create_link)
+
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        plat = await get_platform_payment_gateway(fake_db)
+        assert plat["gateway_type"] == "cashfree"
+
+        # 2. Wallet topup create + verify with Cashfree
+        topup_ord = await wallet_router.create_topup_order(amount=200.0, current_user=op_user)
+        assert topup_ord["gateway_type"] == "cashfree"
+        assert topup_ord["cashfree_environment"] == "sandbox"
+        assert topup_ord["payment_session_id"].startswith("sess_WALLET_")
+        verify_res = await wallet_router.verify_topup_payment(
+            cashfree_order_id=topup_ord["cashfree_order_id"],
+            gateway_type="cashfree",
+            current_user=op_user,
+        )
+        assert verify_res["status"] == "success"
+        assert verify_res["new_balance"] == 300.0
+
+        # 3. Public invoice order create + verify with Cashfree
+        pub_info = await public_router.get_public_invoice("inv-pub")
+        assert pub_info["payment"]["enabled"] is True
+        assert pub_info["payment"]["gateway_type"] == "cashfree"
+        pub_ord = await public_router.create_public_payment_order("inv-pub")
+        assert pub_ord["gateway_type"] == "cashfree"
+        pub_ver = await public_router.verify_public_payment(
+            "inv-pub",
+            cashfree_order_id=pub_ord["cashfree_order_id"],
+            gateway_type="cashfree",
+        )
+        assert pub_ver["status"] == "paid"
+        updated_pub_inv = await fake_db.invoices.find_one({"id": "inv-pub"})
+        assert updated_pub_inv["status"] == "paid"
+        assert updated_pub_inv["payment_gateway"] == "cashfree"
+
+        # 4. Operator payment link creation with Cashfree
+        link_res = await op_router.create_payment_link("inv-wh", current_user=op_user)
+        assert "cashfree.com" in link_res.payment_link
+        assert link_res.qr_code
+
+        # 5. Cashfree webhook marks matching invoice as paid when signature valid
+        async def _recv():
+            return {"type": "http.request", "body": raw_payload, "more_body": False}
+
+        wh_req = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/webhooks/cashfree",
+                "headers": [
+                    (b"x-webhook-signature", valid_sig.encode("utf-8")),
+                    (b"x-webhook-timestamp", ts.encode("utf-8")),
+                ],
+            },
+            receive=_recv,
+        )
+        wh_res = await webhooks_router.cashfree_webhook(wh_req)
+        assert wh_res == {"status": "ok"}
+        updated_wh_inv = await fake_db.invoices.find_one({"id": "inv-wh"})
+        assert updated_wh_inv["status"] == "paid"
+        assert updated_wh_inv["payment_id"] == "cf_pay_wh_99"
+
+    asyncio.run(_run())
+
+
+def test_subscriber_optional_hardware_ids_default_null_and_crud(monkeypatch):
+    import routers.operator as op_router
+    from models import SubscriberCreate, SubscriberPlan
+
+    fake_db = _FakeDB(
+        operator_plans=[{"id": "p1", "name": "Combo Plan", "validity": "monthly", "operator_id": "op1", "deleted_at": None}],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    counter = {"n": 0}
+
+    async def fake_sub_id(_db):
+        counter["n"] += 1
+        return f"SUB-{counter['n']}"
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "generate_subscriber_id", fake_sub_id)
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    # Empty strings / omitted fields become None
+    model_blank = SubscriberCreate(
+        name="User Blank",
+        whatsapp_number="9876543210",
+        cable_hardware_id="   ",
+        internet_hardware_id="",
+        plans=[SubscriberPlan(plan_id="p1", selected_validity="monthly")],
+    )
+    assert model_blank.cable_hardware_id is None
+    assert model_blank.internet_hardware_id is None
+
+    async def _run():
+        # Create without hardware IDs -> null stored
+        res_null = await op_router.create_subscriber(
+            SubscriberCreate(
+                name="Alice",
+                whatsapp_number="9876543210",
+                plans=[SubscriberPlan(plan_id="p1", selected_validity="monthly")],
+            ),
+            current_user=op_user,
+        )
+        assert res_null.cable_hardware_id is None
+        assert res_null.internet_hardware_id is None
+        stored_null = await fake_db.subscribers.find_one({"id": res_null.id})
+        assert stored_null["cable_hardware_id"] is None
+        assert stored_null["internet_hardware_id"] is None
+
+        # Update with optional hardware IDs
+        res_set = await op_router.update_subscriber(
+            res_null.id,
+            SubscriberCreate(
+                name="Alice",
+                whatsapp_number="9876543210",
+                cable_hardware_id="STB-8844",
+                internet_hardware_id="ONT-9922",
+                plans=[SubscriberPlan(plan_id="p1", selected_validity="monthly")],
+            ),
+            current_user=op_user,
+        )
+        assert res_set.cable_hardware_id == "STB-8844"
+        assert res_set.internet_hardware_id == "ONT-9922"
+
+        # Clear internet_hardware_id back to None while keeping cable_hardware_id
+        res_cleared = await op_router.update_subscriber(
+            res_null.id,
+            SubscriberCreate(
+                name="Alice",
+                whatsapp_number="9876543210",
+                cable_hardware_id="STB-8844",
+                internet_hardware_id="",
+                plans=[SubscriberPlan(plan_id="p1", selected_validity="monthly")],
+            ),
+            current_user=op_user,
+        )
+        assert res_cleared.cable_hardware_id == "STB-8844"
+        assert res_cleared.internet_hardware_id is None
 
     asyncio.run(_run())
