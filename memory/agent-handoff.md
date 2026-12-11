@@ -2,8 +2,8 @@
 
 **Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.67
-**Latest Stable Update:** V9.57
+**Latest Version:** V9.68
+**Latest Stable Update:** V9.67
 
 ---
 
@@ -18,7 +18,7 @@
 
 ### Auth & Sessions
 - JWT with single active session enforcement per user
-- Email OTP registration and password recovery (Resend + SMTP fallback)
+- Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
 - Admin impersonation flow with return capability
 
 ### Subscribers
@@ -78,6 +78,7 @@
 
 ### Wallets
 - GST-exclusive crediting
+- Atomic `$inc` / `find_one_and_update` wallet balance updates, overdraft preconditions (`balance >= amount`), atomic `wallet_suspended` toggles, and idempotent `verify_topup_payment` order claiming (`SEC-08` in `backend/routers/wallet.py`)
 - Auto-initialized with SaaS plan `monthly_price` when admin creates operator
 - **Minimum balance ₹50** to generate invoices (cron skips, manual returns HTTP 402)
 
@@ -87,7 +88,7 @@
 - **Thread-isolated background execution** (`backend/services/background_runner.py` + `database._ScopedDBProxy`): scheduled cron jobs, manual cron triggers (`POST /api/admin/cron/*`), announcements (`POST /api/operator/announcements`), manual backups/restore/purge (`POST /api/admin/backup/*`), and post-action invoice/payment WhatsApp notifications run on daemon worker threads with isolated Motor DB clients so UI requests return immediately; PDF generation runs via `asyncio.to_thread`
 
 ### Other
-- Support tickets, audit logs, automated backups
+- Support tickets (`SupportTicketCreate`, `SupportTicketReplyCreate`, `SupportTicketStatusUpdate` validated via `SanitizedModel`, `SEC-10`), audit logs, automated backups
 - Maintenance mode, browser cache clear tools
 - Discount codes, referral codes
 - Installable PWA
@@ -123,6 +124,7 @@
 | `frontend/src/pages/admin/WhatsAppStats.jsx` | Stats, logs, error logs |
 | `frontend/src/pages/admin/Settings.jsx` | Template assignment (incl. payment_due_reminder) |
 | `vps-restart.sh` | VPS reboot auto-start & latest Docker image loader (`--install`, `--status`, manual start) |
+| `memory/PENDING_TASKS.md` | Security audit findings, broken flow fixes, fast Code Map & prioritized feature backlog (check before every `git push`) |
 
 ---
 
@@ -147,3 +149,10 @@
 - Scheduler persistence after server restart
 - Payment gateway delegation end-to-end on production
 - WhatsApp message log delivery confirmation in production (needs real WA config)
+
+---
+
+## Pre-Push Checklist (Mandatory)
+
+- Before pushing to any Git branch (`main`, `live`, etc.), **always inspect `memory/PENDING_TASKS.md`**, review open security/flow/optimization items with the user, and **explicitly ask if they want to fix any task from `memory/PENDING_TASKS.md` before pushing**.
+- Update `memory/PENDING_TASKS.md` (marking any fixed items `[x]`), `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` before committing and pushing.

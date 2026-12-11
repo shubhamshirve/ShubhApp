@@ -1,5 +1,6 @@
 """Wallet router: operator wallet management, topup, referral system."""
 from fastapi import APIRouter, HTTPException, Depends
+from pymongo import ReturnDocument
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 import math
@@ -26,80 +27,149 @@ DEFAULT_REFERRAL_SETTINGS = {
 # ─── Wallet Helpers (also used by operator.py, cron) ─────────────────────────
 
 async def get_or_create_wallet(operator_id: str) -> dict:
-    """Get or create wallet for operator."""
-    wallet = await db.operator_wallets.find_one({"operator_id": operator_id}, {"_id": 0})
-    if not wallet:
-        now = datetime.now(timezone.utc)
-        wallet = {
-            "operator_id": operator_id,
-            "balance": 0.0,
-            "created_at": now.isoformat(),
-            "updated_at": now.isoformat(),
-        }
-        await db.operator_wallets.insert_one(wallet)
-        wallet = await db.operator_wallets.find_one({"operator_id": operator_id}, {"_id": 0})
+    """Get or atomically initialize wallet for operator."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    wallet = await db.operator_wallets.find_one_and_update(
+        {"operator_id": operator_id},
+        {
+            "$setOnInsert": {
+                "operator_id": operator_id,
+                "balance": 0.0,
+                "created_at": now_iso,
+                "updated_at": now_iso,
+            }
+        },
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+        projection={"_id": 0},
+    )
     return wallet
 
 
 async def credit_wallet(
-    operator_id: str, amount: float, description: str,
-    reference_id: str = None, tx_type: str = "credit"
+    operator_id: str,
+    amount: float,
+    description: str,
+    reference_id: str = None,
+    tx_type: str = "credit",
+    idempotency_key: Optional[str] = None,
 ) -> float:
-    """Credit wallet and return new balance."""
-    wallet = await get_or_create_wallet(operator_id)
-    new_balance = round(wallet.get("balance", 0) + amount, 2)
-    now = datetime.now(timezone.utc)
-    await db.operator_wallets.update_one(
+    """Atomically credit wallet using $inc and return rounded new balance."""
+    credit_amount = round(float(amount or 0), 2)
+    if credit_amount <= 0:
+        wallet = await get_or_create_wallet(operator_id)
+        return round(float(wallet.get("balance", 0)), 2)
+
+    if idempotency_key:
+        existing_tx = await db.wallet_transactions.find_one(
+            {"operator_id": operator_id, "idempotency_key": idempotency_key},
+            {"_id": 0, "balance_after": 1},
+        )
+        if existing_tx:
+            return round(float(existing_tx.get("balance_after", 0)), 2)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    wallet = await db.operator_wallets.find_one_and_update(
         {"operator_id": operator_id},
-        {"$set": {"balance": new_balance, "updated_at": now.isoformat()}},
+        {
+            "$inc": {"balance": credit_amount},
+            "$set": {"updated_at": now_iso},
+            "$setOnInsert": {
+                "operator_id": operator_id,
+                "created_at": now_iso,
+            },
+        },
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+        projection={"_id": 0},
     )
-    await db.wallet_transactions.insert_one({
+    new_balance = round(float((wallet or {}).get("balance", 0)), 2)
+    tx_doc = {
         "id": generate_id(),
         "operator_id": operator_id,
         "type": tx_type,
-        "amount": amount,
+        "amount": credit_amount,
         "balance_after": new_balance,
         "description": description,
         "reference_id": reference_id,
-        "created_at": now.isoformat(),
-    })
+        "created_at": now_iso,
+    }
+    if idempotency_key:
+        tx_doc["idempotency_key"] = idempotency_key
+    await db.wallet_transactions.insert_one(tx_doc)
     return new_balance
 
 
 async def deduct_wallet(
-    operator_id: str, amount: float, description: str, reference_id: str = None
+    operator_id: str,
+    amount: float,
+    description: str,
+    reference_id: str = None,
+    *,
+    allow_negative: bool = False,
+    idempotency_key: Optional[str] = None,
 ) -> tuple:
-    """Deduct from wallet. Returns (new_balance, became_suspended)."""
-    wallet = await get_or_create_wallet(operator_id)
-    new_balance = round(wallet.get("balance", 0) - amount, 2)
-    now = datetime.now(timezone.utc)
-    await db.operator_wallets.update_one(
-        {"operator_id": operator_id},
-        {"$set": {"balance": new_balance, "updated_at": now.isoformat()}},
+    """Atomically deduct from wallet. Returns (new_balance, became_suspended)."""
+    deduct_amount = round(float(amount or 0), 2)
+    if deduct_amount <= 0:
+        wallet = await get_or_create_wallet(operator_id)
+        return round(float(wallet.get("balance", 0)), 2), False
+
+    if idempotency_key:
+        existing_tx = await db.wallet_transactions.find_one(
+            {"operator_id": operator_id, "idempotency_key": idempotency_key},
+            {"_id": 0, "balance_after": 1},
+        )
+        if existing_tx:
+            return round(float(existing_tx.get("balance_after", 0)), 2), False
+
+    await get_or_create_wallet(operator_id)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    query = {"operator_id": operator_id}
+    if not allow_negative:
+        query["balance"] = {"$gte": deduct_amount}
+
+    wallet = await db.operator_wallets.find_one_and_update(
+        query,
+        {
+            "$inc": {"balance": -deduct_amount},
+            "$set": {"updated_at": now_iso},
+        },
+        return_document=ReturnDocument.AFTER,
+        projection={"_id": 0},
     )
-    await db.wallet_transactions.insert_one({
+    if wallet is None:
+        current = await get_or_create_wallet(operator_id)
+        current_bal = round(float(current.get("balance", 0)), 2)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Debit amount ₹{deduct_amount:.2f} exceeds wallet balance ₹{current_bal:.2f}",
+        )
+
+    new_balance = round(float(wallet.get("balance", 0)), 2)
+    tx_doc = {
         "id": generate_id(),
         "operator_id": operator_id,
         "type": "deduction",
-        "amount": -amount,
+        "amount": -deduct_amount,
         "balance_after": new_balance,
         "description": description,
         "reference_id": reference_id,
-        "created_at": now.isoformat(),
-    })
+        "created_at": now_iso,
+    }
+    if idempotency_key:
+        tx_doc["idempotency_key"] = idempotency_key
+    await db.wallet_transactions.insert_one(tx_doc)
 
-    # Suspend operator if balance drops below 50
+    # Atomically suspend operator if balance drops below 50
     became_suspended = False
     if new_balance < 50:
-        operator = await db.operators.find_one(
-            {"id": operator_id, "deleted_at": None}, {"_id": 0}
+        suspended_op = await db.operators.find_one_and_update(
+            {"id": operator_id, "deleted_at": None, "wallet_suspended": {"$ne": True}},
+            {"$set": {"wallet_suspended": True, "is_read_only": True, "updated_at": now_iso}},
+            projection={"_id": 0, "id": 1},
         )
-        if operator and not operator.get("wallet_suspended"):
-            await db.operators.update_one(
-                {"id": operator_id},
-                {"$set": {"wallet_suspended": True, "is_read_only": True, "updated_at": now.isoformat()}},
-            )
-            became_suspended = True
+        became_suspended = suspended_op is not None
 
     return new_balance, became_suspended
 
@@ -168,6 +238,7 @@ async def apply_referral_reward(operator_id: str, payment_amount: float, payment
             f"Referral reward {referral_settings['referral_reward_percent']}% from {operator.get('company_name', 'operator')}",
             reference_id=payment_ref,
             tx_type="referral_reward",
+            idempotency_key=f"referral:{payment_ref}:{referrer['id']}",
         )
 
 
@@ -430,29 +501,34 @@ async def verify_topup_payment(
     gst_rate = round(float(order.get("gst_rate", 18)), 2)
     now = datetime.now(timezone.utc)
 
-    # Credit wallet
+    # Atomically claim the checkout order before crediting to prevent double-topup races
+    claimed_order = await db.checkout_orders.find_one_and_update(
+        {**order_filter, "operator_id": operator_id, "status": {"$ne": "paid"}},
+        {"$set": {**order_update, "paid_at": now.isoformat()}},
+        return_document=ReturnDocument.AFTER,
+        projection={"_id": 0},
+    )
+    if not claimed_order:
+        raise HTTPException(status_code=400, detail="Payment already processed")
+
+    # Credit wallet atomically (with idempotency key per payment_ref_id)
     new_balance = await credit_wallet(
         operator_id, credited_amount,
         f"Wallet Topup (Ref: {payment_ref_id[-8:]})",
         reference_id=payment_ref_id,
         tx_type="topup",
+        idempotency_key=f"topup:{payment_ref_id}",
     )
 
-    # Resume if wallet was suspended
-    operator = await db.operators.find_one({"id": operator_id, "deleted_at": None}, {"_id": 0})
-    if operator and operator.get("wallet_suspended") and new_balance >= 50:
-        await db.operators.update_one(
-            {"id": operator_id},
+    # Atomically resume if wallet was suspended and balance recovered >= 50
+    if new_balance >= 50:
+        await db.operators.find_one_and_update(
+            {"id": operator_id, "deleted_at": None, "wallet_suspended": True},
             {"$set": {"wallet_suspended": False, "is_read_only": False, "updated_at": now.isoformat()}},
         )
 
-    # Referral reward to referrer
+    # Referral reward to referrer (idempotent per payment_ref)
     await apply_referral_reward(operator_id, credited_amount, payment_ref_id)
-
-    await db.checkout_orders.update_one(
-        order_filter,
-        {"$set": {**order_update, "paid_at": now.isoformat()}},
-    )
 
     return {
         "status": "success",
@@ -521,13 +597,15 @@ async def admin_credit_wallet(
         tx_type="admin_credit",
     )
 
-    # Auto-unsuspend if wallet was suspended and balance now ≥ 50
+    # Atomically auto-unsuspend if wallet was suspended and balance now >= 50
     now = datetime.now(timezone.utc)
-    if operator.get("wallet_suspended") and new_balance >= 50:
-        await db.operators.update_one(
-            {"id": operator_id},
+    auto_unsuspended = False
+    if new_balance >= 50:
+        unsuspended_op = await db.operators.find_one_and_update(
+            {"id": operator_id, "deleted_at": None, "wallet_suspended": True},
             {"$set": {"wallet_suspended": False, "is_read_only": False, "updated_at": now.isoformat()}},
         )
+        auto_unsuspended = unsuspended_op is not None
 
     await log_audit(
         current_user["id"], current_user["name"], current_user["role"],
@@ -541,7 +619,7 @@ async def admin_credit_wallet(
     return {
         "message": f"Wallet credited ₹{data.amount:.2f}. New balance: ₹{new_balance:.2f}",
         "new_balance": new_balance,
-        "auto_unsuspended": operator.get("wallet_suspended", False) and new_balance >= 50,
+        "auto_unsuspended": auto_unsuspended,
     }
 
 
@@ -556,17 +634,11 @@ async def admin_debit_wallet(
     if not operator:
         raise HTTPException(status_code=404, detail="Operator not found")
 
-    wallet = await get_or_create_wallet(operator_id)
-    if data.amount > wallet.get("balance", 0):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Debit amount ₹{data.amount:.2f} exceeds wallet balance ₹{wallet.get('balance', 0):.2f}"
-        )
-
     new_balance, became_suspended = await deduct_wallet(
         operator_id=operator_id,
         amount=data.amount,
         description=f"Admin debit: {data.reason}",
+        allow_negative=False,
     )
 
     await log_audit(

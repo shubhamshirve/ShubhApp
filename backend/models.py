@@ -930,3 +930,22 @@ class BackgroundJobResponse(SanitizedModel):
     completed_at: Optional[datetime] = None
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
+
+
+# ============== SUPPORT TICKET MODELS ==============
+
+class SupportTicketCreate(SanitizedModel):
+    """Sanitized payload for creating a support ticket."""
+    title: Optional[str] = Field(default=None, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
+    priority: Optional[str] = "medium"
+
+
+class SupportTicketReplyCreate(SanitizedModel):
+    """Sanitized payload for replying to a support ticket."""
+    message: Optional[str] = Field(default=None, max_length=5000)
+
+
+class SupportTicketStatusUpdate(SanitizedModel):
+    """Sanitized payload for updating a support ticket status."""
+    status: Optional[str] = None

@@ -100,6 +100,46 @@ class _FakeColl:
                 return
         if upsert:
             new_doc = {k: copy.deepcopy(v) for k, v in query.items() if not isinstance(v, dict)}
+            if "$setOnInsert" in update:
+                for k, v in update["$setOnInsert"].items():
+                    new_doc[k] = copy.deepcopy(v)
+            if "$set" in update:
+                for k, v in update["$set"].items():
+                    new_doc[k] = copy.deepcopy(v)
+            if "$inc" in update:
+                for k, v in update["$inc"].items():
+                    new_doc[k] = new_doc.get(k, 0) + v
+            if "$push" in update:
+                for k, v in update["$push"].items():
+                    new_doc.setdefault(k, []).append(copy.deepcopy(v))
+            self.docs.append(new_doc)
+
+    async def find_one_and_update(self, query, update, upsert=False, return_document=None, projection=None):
+        from pymongo import ReturnDocument
+        for doc in self.docs:
+            if self._match(doc, query):
+                before = copy.deepcopy(doc)
+                if "$inc" in update:
+                    for k, v in update["$inc"].items():
+                        doc[k] = doc.get(k, 0) + v
+                if "$set" in update:
+                    for k, v in update["$set"].items():
+                        doc[k] = copy.deepcopy(v)
+                if "$push" in update:
+                    for k, v in update["$push"].items():
+                        doc.setdefault(k, []).append(copy.deepcopy(v))
+                res = copy.deepcopy(doc) if return_document == ReturnDocument.AFTER else before
+                if projection and projection.get("_id") == 0:
+                    res.pop("_id", None)
+                return res
+        if upsert:
+            new_doc = {k: copy.deepcopy(v) for k, v in query.items() if not isinstance(v, dict)}
+            if "$setOnInsert" in update:
+                for k, v in update["$setOnInsert"].items():
+                    new_doc[k] = copy.deepcopy(v)
+            if "$inc" in update:
+                for k, v in update["$inc"].items():
+                    new_doc[k] = new_doc.get(k, 0) + v
             if "$set" in update:
                 for k, v in update["$set"].items():
                     new_doc[k] = copy.deepcopy(v)
@@ -107,6 +147,12 @@ class _FakeColl:
                 for k, v in update["$push"].items():
                     new_doc.setdefault(k, []).append(copy.deepcopy(v))
             self.docs.append(new_doc)
+            if return_document == ReturnDocument.AFTER:
+                res = copy.deepcopy(new_doc)
+                if projection and projection.get("_id") == 0:
+                    res.pop("_id", None)
+                return res
+        return None
 
     async def delete_many(self, query):
         kept = [d for d in self.docs if not self._match(d, query)]

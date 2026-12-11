@@ -394,118 +394,12 @@ async def resend_otp(registration_id: str = ""):
     }
 
 
-# Keep old register endpoint for backward compatibility (deprecated)
-@router.post("/register", response_model=TokenResponse)
-async def register_operator(data: OperatorCreate):
-    """Register a new operator with 3-day trial on the lowest available plan."""
-    existing = await db.users.find_one({"email": data.email, "deleted_at": None})
-    if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
-
-    # Check phone uniqueness
-    phone_digits = ''.join(c for c in data.phone if c.isdigit())
-    existing_phone = await db.operators.find_one({
-        "phone": {"$in": [data.phone, phone_digits, phone_digits[-10:] if len(phone_digits) >= 10 else phone_digits]},
-        "deleted_at": None
-    })
-    if existing_phone:
-        raise HTTPException(status_code=400, detail="Phone number already registered")
-
-    # Find the lowest-priced plan (not deleted) for the trial
-    lowest_plan = await db.saas_plans.find_one(
-        {"deleted_at": None},
-        {"_id": 0},
-        sort=[("monthly_price", 1)]
-    )
-
-    now = datetime.now(timezone.utc)
-    operator_id = generate_id()
-    user_id = generate_id()
-    session_id = generate_id()
-
-    # Set subscription to expire in 3 days
-    trial_end = (now + timedelta(days=3)).isoformat()
-
-    # Validate referral code
-    referred_by_code = data.referral_code.upper().strip() if data.referral_code else None
-    referral_discount_eligible = False
-    if referred_by_code:
-        referrer = await db.operators.find_one({"referral_code": referred_by_code, "deleted_at": None})
-        if referrer:
-            referral_discount_eligible = True
-        else:
-            referred_by_code = None
-
-    new_referral_code = await generate_unique_referral_code(db)
-
-    operator = {
-        "id": operator_id,
-        "company_name": data.company_name,
-        "owner_name": data.owner_name,
-        "email": data.email,
-        "phone": data.phone,
-        "business_type": data.business_type,
-        "gst_number": data.gst_number,
-        "pan_number": data.pan_number,
-        "address": data.address,
-        "charge_gst": data.charge_gst,
-        "bank_account_name": data.bank_account_name,
-        "bank_account_number": data.bank_account_number,
-        "bank_ifsc": data.bank_ifsc,
-        "bank_name": data.bank_name,
-        "status": "trial",
-        "saas_plan_id": lowest_plan["id"] if lowest_plan else None,
-        "saas_plan_name": lowest_plan["name"] if lowest_plan else None,
-        "trial_ends_at": trial_end,
-        "subscription_ends_at": trial_end,
-        "is_read_only": False,
-        "referral_code": new_referral_code,
-        "referred_by_code": referred_by_code,
-        "referral_discount_eligible": referral_discount_eligible,
-        "referral_discount_used": False,
-        "wallet_suspended": False,
-        "created_at": now.isoformat(),
-        "updated_at": now.isoformat(),
-        "deleted_at": None
-    }
-    await db.operators.insert_one(operator)
-
-    user = {
-        "id": user_id,
-        "email": data.email,
-        "name": data.owner_name,
-        "phone": data.phone,
-        "password": hash_password(data.password),
-        "role": "operator",
-        "operator_id": operator_id,
-        "status": "active",
-        "active_session_id": session_id,
-        "created_at": now.isoformat(),
-        "updated_at": now.isoformat(),
-        "deleted_at": None
-    }
-    await db.users.insert_one(user)
-
-    settings = await db.global_settings.find_one({"type": "platform"}) or {}
-    timeout = float(settings.get("session_timeout_hours", 24.0))
-    token = create_token(
-        {
-            "id": user_id,
-            "email": data.email,
-            "role": "operator",
-            "operator_id": operator_id,
-            "session_id": session_id,
-        },
-        expiration_hours=timeout,
-    )
-
-    return TokenResponse(
-        access_token=token,
-        user=UserResponse(
-            id=user_id, email=data.email, name=data.owner_name,
-            phone=data.phone, role="operator", operator_id=operator_id,
-            status="active", created_at=now
-        )
+@router.post("/register", include_in_schema=False)
+async def register_operator():
+    """Legacy unverified registration endpoint disabled; enforce email OTP verification."""
+    raise HTTPException(
+        status_code=410,
+        detail="Direct registration has been disabled. Please register via email OTP verification (/api/auth/register-init).",
     )
 
 

@@ -21,8 +21,8 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 
 | Tool | Use when |
 |------|----------|
-| `detect_changes` | Reviewing code changes — gives risk-scored analysis |
-| `get_review_context` | Need source snippets for review — token-efficient |
+| `detect_changes` | Reviewing code changes ï¿½ gives risk-scored analysis |
+| `get_review_context` | Need source snippets for review ï¿½ token-efficient |
 | `get_impact_radius` | Understanding blast radius of a change |
 | `get_affected_flows` | Finding which execution paths are impacted |
 | `query_graph` | Tracing callers, callees, imports, tests, dependencies |
@@ -36,3 +36,9 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 2. Use `detect_changes` for code review.
 3. Use `get_affected_flows` to understand impact.
 4. Use `query_graph` pattern="tests_for" to check coverage.
+
+### Pre-Push & Version Control Checklist (MANDATORY)
+
+1. Every time **before pushing to Git** (any branch, including `main` or `live`), read `memory/PENDING_TASKS.md`.
+2. Surface open/pending tasks (highlighting Critical/High security & flow items first) and **explicitly ask the user whether they want to fix any task from `memory/PENDING_TASKS.md` before pushing**.
+3. Wait for the user's confirmation before executing `git push`, and ensure `memory/PENDING_TASKS.md` (check off any resolved items), `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` are updated cleanly.

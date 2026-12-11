@@ -1,10 +1,27 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.67
-# Latest Stable Update: V9.57
+# Current Version: V9.68
+# Latest Stable Update: V9.67
 
 ## 2026-12-11
 
-### V9.67 — Simplify Invoices Page UI (Flat View Default & Remove WA Templates Button)
+### V9.68 — Security Hardening (SEC-04, SEC-08, SEC-10) & Pre-Push Backlog Tracking
+
+- **Disable Legacy OTP-Bypass Registration (`SEC-04`, `backend/routers/auth.py`)**:
+  - Replaced `POST /api/auth/register` with a `410 Gone` handler (`include_in_schema=False`) directing clients to email OTP verification (`/api/auth/register-init` and `/api/auth/verify-otp`).
+- **Atomic Wallet Balance & Top-Up Verification (`SEC-08`, `backend/routers/wallet.py`)**:
+  - Updated `get_or_create_wallet`, `credit_wallet`, and `deduct_wallet` to use atomic MongoDB `find_one_and_update` + `$inc` + `{"balance": {"$gte": amount}}` overdraft preconditions and optional `idempotency_key` tracking.
+  - Converted operator `wallet_suspended` / `is_read_only` toggles on low balance (< ₹50) and top-up/admin-credit recovery (≥ ₹50) to atomic conditional updates.
+  - Updated `verify_topup_payment` to atomically claim `checkout_orders` (`status != "paid"` → `"paid"`) before crediting the wallet and awarding idempotent referral rewards.
+- **Sanitized Support Payloads (`SEC-10`, `backend/models.py`, `backend/routers/support.py`)**:
+  - Added `SupportTicketCreate`, `SupportTicketReplyCreate`, and `SupportTicketStatusUpdate` (`SanitizedModel` subclasses) across operator and admin support ticket endpoints while preserving `HTTP 400` validation responses.
+- **Codebase Audit Backlog & Pre-Push Rules (`memory/PENDING_TASKS.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, `README.md`)**:
+  - Created `memory/PENDING_TASKS.md` capturing the full platform Code Map, security audit, broken-flow list, and P1/P2 improvements, and wired pre-push rules to review open items before pushing.
+- **Tests (`backend/tests/test_security_sec04_sec08_sec10.py`, `backend/tests/test_overdue_pagination_sorting.py`)**:
+  - Added offline unit tests covering `SEC-04`, concurrent wallet race/overdraft checks and idempotent top-up verification (`SEC-08`), and support `SanitizedModel` sanitization (`SEC-10`); 31 offline unit tests passing.
+
+---
+
+### V9.67 (Stable) — Simplify Invoices Page UI (Flat View Default & Remove WA Templates Button)
 
 - **Operator Invoices Page UI Cleanup (`frontend/src/pages/operator/Invoices.jsx`)**:
   - Removed the **WA Templates** header button and modal from the Invoices page; WhatsApp Web message templates remain customizable from **Settings → WhatsApp Web** (`frontend/src/pages/operator/Settings.jsx`) and continue to apply automatically when clicking **Send via WhatsApp Web**.

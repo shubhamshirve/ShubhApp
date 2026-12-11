@@ -1,7 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.67)
+## Completed (as of V9.68)
 
+- [x] Security hardening (`SEC-04`, `SEC-08`, `SEC-10`): disabled OTP-bypass `/api/auth/register` (`410 Gone`), atomic `$inc` wallet operations & idempotent top-up claiming, and `SanitizedModel` schemas on support endpoints
+- [x] Added [memory/PENDING_TASKS.md](PENDING_TASKS.md) codebase audit, Code Map & mandatory pre-push review workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 - [x] Simplified Operator Invoices UI (`Invoices.jsx`): removed Flat / By Subscriber view switcher (Flat table default) and removed inline **WA Templates** button (managed via Settings → WhatsApp Web)
 - [x] Fixed UTF-8 emoji corruption (``) in "Send via WhatsApp Web" (`whatsappWeb.js`: direct `web.whatsapp.com/send` / `api.whatsapp.com/send`) + editable per-operator WhatsApp Web templates (`Settings.jsx`, `WhatsAppWebTemplatesEditor.jsx`)
 - [x] Cashfree Payment Gateway integration (`cashfree_service.py`, `payment_gateway_service.py`, `paymentCheckout.js`, `/webhooks/cashfree`) across SaaS checkout, wallet topups, payment links, and public invoices
@@ -50,6 +52,8 @@
 ---
 
 ## Planned
+
+> **Security, Flow & Technical Debt Backlog:** See [`memory/PENDING_TASKS.md`](PENDING_TASKS.md) for the complete prioritized audit (`SEC-*`, `FLOW-*`, `PERF-*`, `ARCH-*`, `FEAT-*`) and the fast navigation Code Map. Always review `memory/PENDING_TASKS.md` and ask the user whether to fix any open item before pushing to Git.
 
 ### P1 — High Priority
 - [ ] **Payment Receipts** — Generate and deliver payment confirmation receipts to subscribers

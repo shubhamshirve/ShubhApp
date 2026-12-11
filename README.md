@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.67 (Latest Stable: V9.57) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.68 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -129,7 +129,7 @@ backend/                  FastAPI app (routers, services, models)
 frontend/                 React app (CRA + craco)
 docker/                   Init scripts
 .github/workflows/        GitHub Actions CI/CD
-memory/                   Project docs (changelog, roadmap, PRD, agent-handoff)
+memory/                   Project docs (changelog, roadmap, PRD, agent-handoff, PENDING_TASKS.md)
 Caddyfile                 Reverse proxy config
 docker-compose.yml        Local dev
 docker-compose.prod.yml   Production

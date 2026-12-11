@@ -8,6 +8,7 @@ from database import db
 from utils import generate_id
 from dependencies import require_operator, require_admin
 from audit import log_audit
+from models import SupportTicketCreate, SupportTicketReplyCreate, SupportTicketStatusUpdate
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Support"])
@@ -20,13 +21,13 @@ VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
 
 @router.post("/operator/support/tickets")
 async def create_ticket(
-    data: dict,
+    data: SupportTicketCreate,
     current_user: dict = Depends(require_operator),
 ):
     """Create a support ticket."""
-    title = (data.get("title") or "").strip()
-    description = (data.get("description") or "").strip()
-    priority = data.get("priority", "medium")
+    title = (data.title or "").strip()
+    description = (data.description or "").strip()
+    priority = data.priority if data.priority is not None else "medium"
 
     if not title:
         raise HTTPException(status_code=400, detail="Title is required")
@@ -91,10 +92,10 @@ async def get_ticket_detail(
 @router.post("/operator/support/tickets/{ticket_id}/reply")
 async def add_operator_reply(
     ticket_id: str,
-    data: dict,
+    data: SupportTicketReplyCreate,
     current_user: dict = Depends(require_operator),
 ):
-    message = (data.get("message") or "").strip()
+    message = (data.message or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="Message is required")
 
@@ -190,10 +191,10 @@ async def admin_get_ticket(
 @router.post("/admin/support/tickets/{ticket_id}/reply")
 async def admin_reply_ticket(
     ticket_id: str,
-    data: dict,
+    data: SupportTicketReplyCreate,
     current_user: dict = Depends(require_admin),
 ):
-    message = (data.get("message") or "").strip()
+    message = (data.message or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="Message is required")
 
@@ -235,10 +236,10 @@ async def admin_reply_ticket(
 @router.put("/admin/support/tickets/{ticket_id}/status")
 async def admin_update_ticket_status(
     ticket_id: str,
-    data: dict,
+    data: SupportTicketStatusUpdate,
     current_user: dict = Depends(require_admin),
 ):
-    new_status = data.get("status")
+    new_status = data.status
     if new_status not in VALID_STATUSES:
         raise HTTPException(status_code=400, detail=f"Status must be one of {VALID_STATUSES}")
 
