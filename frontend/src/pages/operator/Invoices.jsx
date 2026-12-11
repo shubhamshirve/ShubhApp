@@ -66,6 +66,7 @@ import {
   CheckCircle, 
   Clock,
   AlertTriangle,
+  XCircle,
   CalendarIcon,
   IndianRupee,
   Link2,
@@ -254,6 +255,8 @@ const OperatorInvoices = () => {
   const [generatingLink, setGeneratingLink] = useState(false);
   const [showPaymentConfirmDialog, setShowPaymentConfirmDialog] = useState(false);
   const [paymentTargetInvoice, setPaymentTargetInvoice] = useState(null);
+  const [cancelTargetInvoice, setCancelTargetInvoice] = useState(null);
+  const [cancellingInvoice, setCancellingInvoice] = useState(false);
   const [paymentForm, setPaymentForm] = useState({
     payment_mode: "cash",
     payment_date: new Date(),
@@ -658,10 +661,31 @@ const OperatorInvoices = () => {
   const handleStatusUpdate = async (invoiceId, status, extra = {}) => {
     try {
       await authAxios.put(`/operator/invoices/${invoiceId}/status`, { status, ...extra });
-      toast.success(`Invoice marked as ${status}`);
+      toast.success(status === "cancelled" ? "Invoice cancelled and changes reverted" : `Invoice marked as ${status}`);
       fetchInvoices();
+      fetchDashboard();
     } catch (error) {
       toast.error(error.response?.data?.detail || "Failed to update status");
+    }
+  };
+
+  const confirmCancelInvoice = async () => {
+    if (!cancelTargetInvoice) return;
+    setCancellingInvoice(true);
+    try {
+      await authAxios.put(`/operator/invoices/${cancelTargetInvoice.id}/status`, { status: "cancelled" });
+      toast.success(
+        cancelTargetInvoice.status === "paid" || cancelTargetInvoice.status === "partial"
+          ? "Invoice cancelled and payment/plan changes reverted"
+          : "Invoice cancelled and plan changes reverted"
+      );
+      setCancelTargetInvoice(null);
+      fetchInvoices();
+      fetchDashboard();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Failed to cancel invoice");
+    } finally {
+      setCancellingInvoice(false);
     }
   };
 
@@ -966,9 +990,14 @@ const OperatorInvoices = () => {
                 Mark as Overdue
               </DropdownMenuItem>
             )}
-            {invoice.status !== "cancelled" && invoice.status !== "paid" && invoice.status !== "consolidated" && (
-              <DropdownMenuItem onClick={() => handleStatusUpdate(invoice.id, "cancelled")}>
-                Cancel Invoice
+            {invoice.status !== "cancelled" && invoice.status !== "consolidated" && (
+              <DropdownMenuItem
+                className="text-red-600 focus:text-red-600"
+                data-testid={`cancel-invoice-${invoice.id}`}
+                onClick={() => setCancelTargetInvoice(invoice)}
+              >
+                <XCircle className="w-4 h-4 mr-2 text-red-600" />
+                {invoice.status === "paid" ? "Cancel Paid Invoice" : "Cancel Invoice"}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -1722,6 +1751,67 @@ const OperatorInvoices = () => {
                   Close
                 </Button>
               </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Cancel Invoice Confirmation Dialog */}
+        <Dialog
+          open={Boolean(cancelTargetInvoice)}
+          onOpenChange={(open) => {
+            if (!open && !cancellingInvoice) setCancelTargetInvoice(null);
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-red-600">
+                <XCircle className="w-5 h-5" />
+                {cancelTargetInvoice?.status === "paid" ? "Cancel Paid Invoice?" : "Cancel Invoice?"}
+              </DialogTitle>
+              <DialogDescription>
+                {cancelTargetInvoice ? (
+                  <>
+                    Invoice <span className="font-mono font-semibold">{cancelTargetInvoice.invoice_number}</span> for{" "}
+                    <span className="font-medium">{cancelTargetInvoice.subscriber_name}</span> (₹
+                    {Number(cancelTargetInvoice.final_amount || 0).toLocaleString("en-IN")}).
+                  </>
+                ) : null}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2 text-sm text-slate-600">
+              {cancelTargetInvoice?.status === "paid" || cancelTargetInvoice?.status === "partial" ? (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                  Cancelling this {cancelTargetInvoice.status === "paid" ? "paid" : "partially paid"} invoice will:
+                  <ul className="list-disc pl-5 mt-1.5 space-y-1 text-xs">
+                    <li>Revert recorded payment details (₹{Number(cancelTargetInvoice.amount_paid || cancelTargetInvoice.final_amount || 0).toLocaleString("en-IN")}) from collections &amp; ledger.</li>
+                    <li>Revert subscriber plan expiry/start dates or newly added plans applied by this invoice.</li>
+                    <li>Restore any older consolidated invoices back to pending/overdue.</li>
+                  </ul>
+                </div>
+              ) : (
+                <p>
+                  Cancelling this invoice will mark it as cancelled, revert any subscriber plan expiry/start updates made by it, and restore any consolidated previous invoices.
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cancellingInvoice}
+                onClick={() => setCancelTargetInvoice(null)}
+              >
+                Keep Invoice
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={cancellingInvoice}
+                data-testid="confirm-cancel-invoice-btn"
+                onClick={confirmCancelInvoice}
+              >
+                {cancellingInvoice ? "Cancelling..." : "Confirm Cancel & Revert"}
+              </Button>
             </div>
           </DialogContent>
         </Dialog>

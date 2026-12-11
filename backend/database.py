@@ -3,8 +3,11 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from contextvars import ContextVar
 from pathlib import Path
 from dotenv import load_dotenv
+import logging
 import os
 from urllib.parse import quote_plus, urlparse
+
+logger = logging.getLogger(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parent
 load_dotenv(ROOT_DIR.parent / ".env")
@@ -75,6 +78,18 @@ def create_isolated_db():
     """Create a fresh AsyncIOMotorClient/DB pair bound to the caller's running event loop."""
     thread_client = AsyncIOMotorClient(mongo_url)
     return thread_client, thread_client[db_name]
+
+
+async def ensure_indexes(target_db=None):
+    """Ensure required MongoDB indexes exist (called on startup and after restore)."""
+    tdb = target_db if target_db is not None else db
+    try:
+        from pymongo import ASCENDING
+        await tdb.whatsapp_message_logs.create_index([("message_id", ASCENDING)], background=True)
+        await tdb.webhook_events.create_index([("received_at", ASCENDING)], background=True)
+        logger.info("MongoDB indexes ensured for whatsapp_message_logs and webhook_events")
+    except Exception as idx_err:
+        logger.warning("Index creation warning (non-fatal): %s", idx_err)
 
 
 async def close_db():

@@ -10,7 +10,7 @@ import io
 import os
 import logging
 
-from database import db
+from database import db, ensure_indexes
 from dependencies import require_admin
 from utils import generate_id
 from sanitization import SanitizedModel, sanitize_text
@@ -56,6 +56,7 @@ COLLECTIONS = [
 
     # WhatsApp
     "whatsapp_templates",
+    "whatsapp_web_templates",
     "whatsapp_message_logs",
 
     # Communications
@@ -291,6 +292,9 @@ async def _do_restore(backup_id: str, data: dict, target_db=None) -> dict:
             await worker_db[col].delete_many({})
         except Exception:
             pass
+
+    # Rebuild critical indexes cleared by collection wipe
+    await ensure_indexes(worker_db)
 
     logger.info(
         "Restore complete — backup_id=%s, collections=%d, records=%d, skipped=%s",

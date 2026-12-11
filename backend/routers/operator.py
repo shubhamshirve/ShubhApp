@@ -3018,13 +3018,8 @@ async def update_invoice_status(
         raise HTTPException(status_code=400, detail="Cancelled invoice cannot be changed")
     if invoice["status"] == "consolidated":
         raise HTTPException(status_code=400, detail="This invoice has been consolidated into a newer invoice and cannot be modified")
-    if invoice["status"] == "paid":
-        if status == "cancelled" and current_user["role"] == "admin":
-            pass
-        elif status != "paid":
-            raise HTTPException(status_code=403, detail="Paid invoice cannot be changed by operator")
-    if status == "cancelled" and invoice["status"] == "paid" and current_user["role"] != "admin":
-        raise HTTPException(status_code=403, detail="Only admin can cancel a paid invoice")
+    if invoice["status"] == "paid" and status not in ("paid", "cancelled"):
+        raise HTTPException(status_code=403, detail="Paid invoice cannot be changed except to cancelled")
 
     # Check partial payment setting
     if status == "partial":
@@ -3081,15 +3076,36 @@ async def update_invoice_status(
     elif status == "cancelled":
         updates["cancelled_at"] = now.isoformat()
         updates["cancelled_by_role"] = current_user["role"]
+        if (
+            invoice.get("status") in ("paid", "partial")
+            or (invoice.get("amount_paid") or 0) > 0
+            or invoice.get("payments_received")
+            or invoice.get("paid_at")
+        ):
+            updates["cancelled_payment_snapshot"] = {
+                "previous_status": invoice.get("status"),
+                "amount_paid": round(float(invoice.get("amount_paid") or 0), 2),
+                "payments_received": list(invoice.get("payments_received") or []),
+                "paid_at": invoice.get("paid_at"),
+                "payment_mode": invoice.get("payment_mode"),
+                "payment_id": invoice.get("payment_id"),
+            }
+            updates["amount_paid"] = 0.0
+            updates["payments_received"] = []
+            updates["paid_at"] = None
+            updates["payment_mode"] = None
+            updates["payment_id"] = None
+            updates["payment_link"] = None
     else:
         updates["cancelled_at"] = None
         updates["cancelled_by_role"] = None
 
     await db.invoices.update_one({"id": invoice_id}, {"$set": updates})
 
+    revert_result = None
     if status == "cancelled":
         try:
-            await revert_invoice_changes_on_cancel(db, invoice, now.isoformat())
+            revert_result = await revert_invoice_changes_on_cancel(db, invoice, now.isoformat())
         except Exception as revert_err:
             logger.warning(f"Revert on invoice cancel failed for {invoice_id}: {revert_err}")
 
@@ -3100,12 +3116,13 @@ async def update_invoice_status(
             "status_change", "invoice",
             old_value={"invoice_number": invoice["invoice_number"],
                        "subscriber_name": invoice.get("subscriber_name"),
-                       "status": invoice["status"]},
+                       "status": invoice["status"],
+                       **({"amount_paid": invoice.get("amount_paid", 0), "payment_mode": invoice.get("payment_mode"), "paid_at": invoice.get("paid_at")} if status == "cancelled" and invoice.get("status") in ("paid", "partial") else {})},
             new_value={"invoice_number": invoice["invoice_number"],
                        "subscriber_name": invoice.get("subscriber_name"),
                        "status": status,
                        **({"paid_at": updates["paid_at"], "payment_mode": updates.get("payment_mode")} if status == "paid" else {}),
-                       **({"cancelled_at": updates["cancelled_at"]} if status == "cancelled" else {})},
+                       **({"cancelled_at": updates["cancelled_at"], "reverted": revert_result} if status == "cancelled" else {})},
             operator_id=current_user.get("operator_id"),
             ip_address=current_user.get("_ip_address"),
         )
@@ -3259,7 +3276,10 @@ async def update_invoice_status(
             target_db=db,
         )
 
-    return {"message": f"Invoice marked as {status}"}
+    return {
+        "message": f"Invoice marked as {status}",
+        **({"reverted": revert_result} if revert_result is not None else {}),
+    }
 
 
 @router.post("/invoices/{invoice_id}/payment-link", response_model=PaymentLinkResponse)
@@ -3497,21 +3517,6 @@ async def configure_payment_gateway(data: PaymentGatewayConfig, current_user: di
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot configure operator payment gateway")
     raise HTTPException(status_code=403, detail="Payment gateway keys are managed by admin. Please contact admin for updates.")
-    if await check_operator_read_only(current_user["operator_id"]):
-        raise HTTPException(status_code=403, detail="Account is in read-only mode")
-    if not await _has_addon(current_user["operator_id"], "payment_gateway"):
-        raise HTTPException(status_code=403, detail="Payment Gateway add-on is not enabled for your plan.")
-    now = datetime.now(timezone.utc)
-    gateway_config = {
-        "id": generate_id(), "operator_id": current_user["operator_id"],
-        "gateway_type": data.gateway_type, "api_key": data.api_key,
-        "api_secret": data.api_secret, "webhook_secret": data.webhook_secret,
-        "is_active": True, "created_at": now.isoformat(), "updated_at": now.isoformat()
-    }
-    await db.payment_gateways.update_one(
-        {"operator_id": current_user["operator_id"]}, {"$set": gateway_config}, upsert=True
-    )
-    return {"message": "Payment gateway configured successfully"}
 
 
 @router.get("/payment-gateway")
@@ -4085,212 +4090,3 @@ async def get_job_status(job_id: str, current_user: dict = Depends(require_opera
 # GET /reminder-settings and PUT /reminder-settings are now admin-only endpoints
 # located in admin.py. Operators are subject to the platform-wide reminder config.
 
-
-# ─── WhatsApp WebJS Integration ──────────────────────────────────────────────
-# These endpoints proxy requests to the WhatsApp WebJS microservice for operators
-# to connect their personal WhatsApp accounts via QR code scanning.
-
-import httpx
-from config import WHATSAPP_WEBJS_URL
-
-@router.post("/whatsapp-webjs/init")
-async def init_whatsapp_webjs(current_user: dict = Depends(require_operator)):
-    """Initialize WhatsApp WebJS client for the operator."""
-    operator_id = current_user["operator_id"]
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(f"{WHATSAPP_WEBJS_URL}/init/{operator_id}")
-            return response.json()
-    except httpx.ConnectError:
-        raise HTTPException(status_code=503, detail="WhatsApp WebJS service is not available")
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS init error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/whatsapp-webjs/status")
-async def get_whatsapp_webjs_status(current_user: dict = Depends(require_operator)):
-    """Get WhatsApp WebJS connection status for the operator."""
-    operator_id = current_user["operator_id"]
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(f"{WHATSAPP_WEBJS_URL}/status/{operator_id}")
-            return response.json()
-    except httpx.ConnectError:
-        return {"status": "service_unavailable", "hasQR": False}
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS status error: {e}")
-        return {"status": "error", "hasQR": False, "error": str(e)}
-
-
-@router.get("/whatsapp-webjs/qr")
-async def get_whatsapp_webjs_qr(current_user: dict = Depends(require_operator)):
-    """Get QR code for WhatsApp WebJS authentication."""
-    operator_id = current_user["operator_id"]
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(f"{WHATSAPP_WEBJS_URL}/qr/{operator_id}")
-            return response.json()
-    except httpx.ConnectError:
-        raise HTTPException(status_code=503, detail="WhatsApp WebJS service is not available")
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS QR error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.post("/whatsapp-webjs/disconnect")
-async def disconnect_whatsapp_webjs(current_user: dict = Depends(require_operator)):
-    """Disconnect WhatsApp WebJS client for the operator."""
-    operator_id = current_user["operator_id"]
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(f"{WHATSAPP_WEBJS_URL}/disconnect/{operator_id}")
-            return response.json()
-    except httpx.ConnectError:
-        raise HTTPException(status_code=503, detail="WhatsApp WebJS service is not available")
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS disconnect error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-from pydantic import BaseModel
-
-class WhatsAppWebJSSendRequest(BaseModel):
-    phone: str
-    message: str
-
-@router.post("/whatsapp-webjs/send")
-async def send_whatsapp_webjs_message(
-    data: WhatsAppWebJSSendRequest,
-    current_user: dict = Depends(require_operator)
-):
-    """Send a message via WhatsApp WebJS."""
-    operator_id = current_user["operator_id"]
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                f"{WHATSAPP_WEBJS_URL}/send/{operator_id}",
-                json={"phone": data.phone, "message": data.message}
-            )
-            if response.status_code != 200:
-                error_data = response.json()
-                raise HTTPException(status_code=response.status_code, detail=error_data.get("error", "Failed to send message"))
-            return response.json()
-    except httpx.ConnectError:
-        raise HTTPException(status_code=503, detail="WhatsApp WebJS service is not available. Please try again later.")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS send error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.post("/whatsapp-webjs/send-invoice/{invoice_id}")
-async def send_invoice_via_webjs(
-    invoice_id: str,
-    current_user: dict = Depends(require_operator)
-):
-    """Send invoice details via WhatsApp WebJS."""
-    operator_id = current_user["operator_id"]
-    
-    # Get invoice details
-    invoice = await db.invoices.find_one(
-        {"id": invoice_id, "operator_id": operator_id, "deleted_at": None}, {"_id": 0}
-    )
-    if not invoice:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    
-    # Get subscriber details
-    subscriber = await db.subscribers.find_one(
-        {"id": invoice["subscriber_id"], "deleted_at": None}, {"_id": 0}
-    )
-    if not subscriber:
-        raise HTTPException(status_code=404, detail="Subscriber not found")
-    
-    whatsapp_number = subscriber.get("whatsapp_number")
-    if not whatsapp_number:
-        raise HTTPException(status_code=400, detail="Subscriber does not have a WhatsApp number")
-    
-    # Get operator details for company name
-    operator = await db.operators.find_one({"id": operator_id, "deleted_at": None}, {"_id": 0})
-    company_name = operator.get("company_name", "Your Service Provider") if operator else "Your Service Provider"
-
-    # Build public invoice URL (for online viewing)
-    from services.invoice_view_service import build_public_invoice_url_from_env
-    public_invoice_url = await build_public_invoice_url_from_env(invoice)
-
-    # Build invoice message — professional, WhatsApp-friendly format
-    due_date_str = ""
-    try:
-        due_date_str = datetime.fromisoformat(invoice["due_date"].replace('Z', '+00:00')).strftime("%d %b %Y")
-    except Exception:
-        due_date_str = invoice.get("due_date", "N/A")
-    amount = f"₹{invoice['final_amount']:,.2f}"
-    status = invoice.get("status", "pending")
-    status_label = "✅ Paid" if status == "paid" else "⚠️ Overdue" if status == "overdue" else "🕐 Pending"
-
-    message = (
-        f"Hello {subscriber['name']}! 👋\n\n"
-        f"Here is your invoice from *{company_name}*.\n\n"
-        f"🧾 *Invoice #{invoice['invoice_number']}*\n"
-        f"💰 Amount: *{amount}*\n"
-        f"📅 Due Date: {due_date_str}\n"
-        f"📊 Status: {status_label}\n"
-    )
-
-    if public_invoice_url:
-        message += f"\n📄 View your invoice online:\n{public_invoice_url}\n"
-
-    # Add payment link if available
-    if invoice.get("payment_link"):
-        message += f"\n💳 Pay online:\n{invoice['payment_link']}\n"
-
-    message += "\nFor any queries, feel free to reach out.\n\nThank you! 🙏"
-    
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            # First check if WhatsApp is connected
-            status_response = await client.get(f"{WHATSAPP_WEBJS_URL}/status/{operator_id}")
-            status_data = status_response.json()
-            
-            if status_data.get("status") != "ready":
-                raise HTTPException(
-                    status_code=400, 
-                    detail="WhatsApp is not connected. Please connect your WhatsApp from Settings first."
-                )
-            
-            # Send the message
-            response = await client.post(
-                f"{WHATSAPP_WEBJS_URL}/send/{operator_id}",
-                json={"phone": whatsapp_number, "message": message}
-            )
-            
-            if response.status_code != 200:
-                error_data = response.json()
-                raise HTTPException(status_code=response.status_code, detail=error_data.get("error", "Failed to send message"))
-            
-            result = response.json()
-            
-            # Log the action
-            await log_audit(
-                operator_id=operator_id,
-                action="whatsapp_webjs_invoice_sent",
-                entity_type="invoice",
-                entity_id=invoice_id,
-                details={
-                    "invoice_number": invoice["invoice_number"],
-                    "subscriber_name": subscriber["name"],
-                    "phone": whatsapp_number
-                },
-                user_id=current_user.get("user_id") or current_user.get("id"),
-                user_name=current_user.get("name", "System")
-            )
-            
-            return {"success": True, "message_id": result.get("messageId")}
-    except httpx.ConnectError:
-        raise HTTPException(status_code=503, detail="WhatsApp WebJS service is not available. Please try again later.")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"WhatsApp WebJS send invoice error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))

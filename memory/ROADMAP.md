@@ -1,7 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.68)
+## Completed (as of V9.69)
 
+- [x] Cancel already-`paid` invoices with full payment snapshot & reset, subscriber plan expiry/addition revert, and un-consolidation (`operator.py`, `Invoices.jsx`)
+- [x] Technical flow fixes (`FLOW-02`, `FLOW-03`, `FLOW-04`): removed dead gateway stub & zombie WebJS routes/UI polling, added `whatsapp_web_templates` to backups + `ensure_indexes()` rebuild after restore, and switched all cron batch queries to unbounded cursor streaming (`_stream_cursor`)
 - [x] Security hardening (`SEC-04`, `SEC-08`, `SEC-10`): disabled OTP-bypass `/api/auth/register` (`410 Gone`), atomic `$inc` wallet operations & idempotent top-up claiming, and `SanitizedModel` schemas on support endpoints
 - [x] Added [memory/PENDING_TASKS.md](PENDING_TASKS.md) codebase audit, Code Map & mandatory pre-push review workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 - [x] Simplified Operator Invoices UI (`Invoices.jsx`): removed Flat / By Subscriber view switcher (Flat table default) and removed inline **WA Templates** button (managed via Settings → WhatsApp Web)

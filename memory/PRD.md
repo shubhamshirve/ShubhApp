@@ -1,5 +1,5 @@
 # E-Bill — Product Requirements Document
-<!-- Current Version: V9.68 (Latest Stable: V9.67) -->
+<!-- Current Version: V9.69 (Latest Stable: V9.67) -->
 
 ## Product Summary
 
@@ -23,7 +23,7 @@ Multi-tenant SaaS billing platform for ISP, broadband, and cable operators. Supp
 ## Core Business Rules
 
 - One active session per user — new login invalidates previous token
-- Pending and overdue invoices are editable (moving an overdue invoice's due date to today or future resets status to `pending`); paid invoices protected from operator cancellation
+- Pending and overdue invoices are editable (moving an overdue invoice's due date to today or future resets status to `pending`); pending, overdue, partial, and already-paid invoices can be cancelled with confirmation, reverting payment totals/records, subscriber plan expiry updates, and consolidated previous invoices
 - Pending invoices automatically transition to `overdue` when their IST calendar due date passes (via `daily_overdue_check` cron at 00:10 IST and real-time sync on invoice/dashboard/report/public views)
 - All admin and operator list views paginate at 15 items per page with sortable amount columns
 - Password recovery via email OTP only (WhatsApp discontinued)

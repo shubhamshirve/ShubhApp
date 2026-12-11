@@ -1,6 +1,6 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.68 (Latest Stable: V9.67)  
+**Baseline Version:** V9.69 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-11  
 
 > **MANDATORY PRE-PUSH WORKFLOW:** Before pushing any commit to Git (`origin`, `live`, or any branch), **ALWAYS review this file (`memory/PENDING_TASKS.md`), summarize open/high-priority items, and explicitly ask the user whether they want to fix any task from this list before pushing.** Do not push until the user confirms.
@@ -64,14 +64,14 @@
 - [ ] **FLOW-01: Fix Partial-Payment Mismatch on Public Invoices & Payment Links** (`backend/routers/public.py:130-162, 250-294`, `backend/routers/operator.py:3115`)
   - *Issue:* `create_public_payment_order` and `create_payment_link` bill the full `final_amount` instead of `balance_due = max(0, final_amount - amount_paid)` on `partial` invoices. Public `verify-payment` marks `status="paid"` without syncing `amount_paid` / `payments_received` or sending WhatsApp payment confirmation, and `create_payment_link` does not block already `paid`/`cancelled`/`consolidated` invoices.
 
-- [ ] **FLOW-02: Remove Dead Payment Gateway Stub & Zombie WhatsApp WebJS Code** (`backend/routers/operator.py:3330-3348, 4120-4296`, `frontend/src/pages/operator/Settings.jsx:54-60, 263-378`)
-  - *Issue:* `configure_payment_gateway` immediately raises HTTP 403 making lines 3334–3348 unreachable. `/whatsapp-webjs/*` routes in `operator.py` and `waWebStatus` state/polling in `operator/Settings.jsx` still reference the decommissioned `WHATSAPP_WEBJS_URL` (`localhost:8002`).
+- [x] **FLOW-02: Remove Dead Payment Gateway Stub & Zombie WhatsApp WebJS Code** (`backend/routers/operator.py`, `backend/config.py`, `frontend/src/pages/operator/Settings.jsx`)
+  - *Resolution:* Removed unreachable lines after HTTP 403 in `configure_payment_gateway`, deleted all decommissioned `/whatsapp-webjs/*` routes & `WHATSAPP_WEBJS_URL`, and stripped unused `waWebStatus`/QR polling code & imports from `Settings.jsx` while keeping editable WhatsApp Web templates intact.
 
-- [ ] **FLOW-03: Fix Backup & Restore Gaps** (`backend/routers/backup.py`)
-  - *Issue:* `COLLECTIONS` omits `whatsapp_web_templates`; restore deletes and re-inserts collections without rebuilding startup indexes (`whatsapp_message_logs.message_id`, `webhook_events.received_at`). Extract `ensure_indexes(db)` in `server.py` and run it after restore.
+- [x] **FLOW-03: Fix Backup & Restore Gaps** (`backend/routers/backup.py`, `backend/database.py`, `backend/server.py`)
+  - *Resolution:* Added `whatsapp_web_templates` to `COLLECTIONS` in `backup.py`, extracted `ensure_indexes(target_db)` into `database.py`, and invoked it both on startup (`server.py`) and after `_do_restore()` (`backup.py`) to rebuild `whatsapp_message_logs.message_id` and `webhook_events.received_at` indexes.
 
-- [ ] **FLOW-04: Replace Bounded `to_list(1000)` in Cron Jobs with Cursor Streaming** (`backend/services/cron_service.py`)
-  - *Issue:* Batch cron loops using `.to_list(1000)` silently ignore operators/subscribers beyond 1,000 records. Switch to `async for doc in cursor:`.
+- [x] **FLOW-04: Replace Bounded `to_list(1000)` in Cron Jobs with Cursor Streaming** (`backend/services/cron_service.py`)
+  - *Resolution:* Added `_stream_cursor()` (`batch_size(500)` + `async for`) and replaced all bounded `.to_list(500|1000|5000)` batch loops in `CronJobService` and cron entrypoints so no operators, subscribers, or invoices are silently skipped past 1,000 records.
 
 - [ ] **FLOW-05: Complete Tenant Purge on Operator Delete & Audit System Reset Manifest** (`backend/routers/admin.py`)
   - *Issue:* Operator deletion leaves behind `whatsapp_web_templates` and `support_tickets`; system reset omits/retains collections inconsistently.

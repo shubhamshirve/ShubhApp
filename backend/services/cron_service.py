@@ -10,6 +10,18 @@ logger = logging.getLogger(__name__)
 
 from services.global_settings_store import get_global_settings_doc
 
+
+async def _stream_cursor(cursor, batch_size: int = 500):
+    """Stream all documents from a Motor or test cursor without bounded to_list() caps."""
+    if hasattr(cursor, "batch_size"):
+        cursor = cursor.batch_size(batch_size)
+    if hasattr(cursor, "__aiter__"):
+        async for doc in cursor:
+            yield doc
+        return
+    for doc in await cursor.to_list(None):
+        yield doc
+
 async def get_maintenance_state(db) -> Dict[str, Any]:
     settings = await get_global_settings_doc({"type": "platform"}, {"_id": 0}) or {}
     return {
@@ -72,13 +84,13 @@ class CronJobService:
         today_str = now.strftime("%Y-%m-%d")
         target_str = (now + timedelta(days=days_before)).strftime("%Y-%m-%d")
 
-        operators = await self.db.operators.find({
+        operators_cursor = self.db.operators.find({
             "status": {"$nin": ["suspended", "deleted"]},
             "wallet_suspended": {"$ne": True},
             "deleted_at": None
-        }, {"_id": 0}).to_list(1000)
+        }, {"_id": 0})
 
-        for operator in operators:
+        async for operator in _stream_cursor(operators_cursor):
             try:
                 # Skip if operator wallet balance is below ₹50
                 op_wallet = await self.db.operator_wallets.find_one({"operator_id": operator["id"]}, {"_id": 0})
@@ -88,7 +100,7 @@ class CronJobService:
 
                 # ── Expiry-date approach: find subscribers whose plan expires within days_before ──
                 # Also include legacy billing_date subscribers that haven't been migrated yet
-                subscribers_expiry = await self.db.subscribers.find({
+                expiry_cursor = self.db.subscribers.find({
                     "operator_id": operator["id"],
                     "status": "active",
                     "plans": {
@@ -98,11 +110,10 @@ class CronJobService:
                         }
                     },
                     "deleted_at": None
-                }, {"_id": 0}).to_list(1000)
+                }, {"_id": 0})
 
-                # ── Legacy billing_date approach: subscribers without plan_expiry_date ──
                 target_day = (now + timedelta(days=days_before)).day
-                subscribers_legacy = await self.db.subscribers.find({
+                legacy_cursor = self.db.subscribers.find({
                     "operator_id": operator["id"],
                     "status": "active",
                     "plans": {
@@ -113,14 +124,21 @@ class CronJobService:
                         }
                     },
                     "deleted_at": None
-                }, {"_id": 0}).to_list(1000)
+                }, {"_id": 0})
 
-                # Merge without duplicates
-                seen_ids = {s["id"] for s in subscribers_expiry}
-                all_subscribers = subscribers_expiry + [s for s in subscribers_legacy if s["id"] not in seen_ids]
-                results["total_checked"] += len(all_subscribers)
-                
-                for subscriber in all_subscribers:
+                seen_ids: set[str] = set()
+
+                async def _iter_operator_subscribers():
+                    async for sub in _stream_cursor(expiry_cursor):
+                        seen_ids.add(sub["id"])
+                        yield sub
+                    async for sub in _stream_cursor(legacy_cursor):
+                        if sub["id"] not in seen_ids:
+                            seen_ids.add(sub["id"])
+                            yield sub
+
+                async for subscriber in _iter_operator_subscribers():
+                    results["total_checked"] += 1
                     try:
                         # ── Expiry-date plans ─────────────────────────────────
                         plans_due_expiry = [
@@ -212,24 +230,24 @@ class CronJobService:
 
         # Only process invoices for non-deleted operators
         active_operator_ids = [
-            op["id"] for op in await self.db.operators.find(
-                {"deleted_at": None}, {"_id": 0, "id": 1}
-            ).to_list(5000)
+            op["id"]
+            async for op in _stream_cursor(
+                self.db.operators.find({"deleted_at": None}, {"_id": 0, "id": 1})
+            )
         ]
 
-        overdue_invoices = await self.db.invoices.find({
+        overdue_cursor = self.db.invoices.find({
             "status": "pending",
             "due_date": {"$lt": cutoff_date},
             "deleted_at": None,
             "operator_id": {"$in": active_operator_ids}
-        }, {"_id": 0}).to_list(1000)
-        
-        results["total_overdue"] = len(overdue_invoices)
+        }, {"_id": 0})
         
         from services.whatsapp_service import get_whatsapp_service_async, log_whatsapp_message
         wa_service = await get_whatsapp_service_async()
 
-        for invoice in overdue_invoices:
+        async for invoice in _stream_cursor(overdue_cursor):
+            results["total_overdue"] += 1
             try:
                 await self.db.invoices.update_one(
                     {"id": invoice["id"]},
@@ -311,33 +329,36 @@ class CronJobService:
 
         now = datetime.now(timezone.utc)
         
-        trial_operators = await self.db.operators.find({
+        checked_ops = 0
+        trial_cursor = self.db.operators.find({
             "status": "trial",
             "trial_ends_at": {"$lt": now.isoformat()},
             "deleted_at": None
-        }, {"_id": 0}).to_list(1000)
-        
-        for op in trial_operators:
+        }, {"_id": 0})
+
+        async for op in _stream_cursor(trial_cursor):
+            checked_ops += 1
             await self.db.operators.update_one(
                 {"id": op["id"]},
                 {"$set": {"status": "expired", "is_read_only": True, "updated_at": now.isoformat()}}
             )
             results["expired"] += 1
         
-        active_operators = await self.db.operators.find({
+        active_cursor = self.db.operators.find({
             "status": "active",
             "subscription_ends_at": {"$lt": now.isoformat()},
             "deleted_at": None
-        }, {"_id": 0}).to_list(1000)
-        
-        for op in active_operators:
+        }, {"_id": 0})
+
+        async for op in _stream_cursor(active_cursor):
+            checked_ops += 1
             await self.db.operators.update_one(
                 {"id": op["id"]},
                 {"$set": {"status": "expired", "is_read_only": True, "updated_at": now.isoformat()}}
             )
             results["set_read_only"] += 1
         
-        results["checked"] = len(trial_operators) + len(active_operators)
+        results["checked"] = checked_ops
         
         return results
     
@@ -925,10 +946,10 @@ class CronJobService:
         remind_after  = global_reminder.get("remind_after_due", list(range(1, 11)))
         max_reminders = global_reminder.get("max_reminders_per_invoice", 20)
 
-        operators = await self.db.operators.find(
+        operators_cursor = self.db.operators.find(
             {"status": {"$in": ["active", "trial"]}, "deleted_at": None},
             {"_id": 0},
-        ).to_list(1000)
+        )
 
         from services.whatsapp_service import get_whatsapp_service_async
         wa_service = await get_whatsapp_service_async()
@@ -939,7 +960,7 @@ class CronJobService:
             {"type": "whatsapp_template_settings"}, {"_id": 0}
         ) or {}
 
-        for operator in operators:
+        async for operator in _stream_cursor(operators_cursor):
             operator_id = operator["id"]
             try:
                 has_addon = "whatsapp_notifications" in operator.get("active_addons", [])
@@ -954,16 +975,16 @@ class CronJobService:
 
                 results["operators_processed"] += 1
 
-                invoices = await self.db.invoices.find(
+                invoices_cursor = self.db.invoices.find(
                     {
                         "operator_id": operator_id,
                         "status": {"$in": ["pending", "overdue"]},
                         "deleted_at": None,
                     },
                     {"_id": 0},
-                ).to_list(5000)
+                )
 
-                for invoice in invoices:
+                async for invoice in _stream_cursor(invoices_cursor):
                     try:
                         due_str = invoice.get("due_date", "")
                         if not due_str:
@@ -1197,9 +1218,9 @@ async def run_daily_wallet_check(db):
     if maintenance["maintenance_mode"]:
         return {**results, "skipped": True, "reason": maintenance["maintenance_message"]}
 
-    operators = await db.operators.find(
+    operators_cursor = db.operators.find(
         {"status": {"$in": ["active", "trial"]}, "deleted_at": None}, {"_id": 0}
-    ).to_list(5000)
+    )
 
     from services.whatsapp_service import get_whatsapp_service_async, log_whatsapp_message
     wa_service = await get_whatsapp_service_async()
@@ -1209,7 +1230,7 @@ async def run_daily_wallet_check(db):
     ) or {}
     low_balance_tpl = template_settings.get("operator_low_balance_template", "")
 
-    for op in operators:
+    async for op in _stream_cursor(operators_cursor):
         try:
             wallet = await db.operator_wallets.find_one({"operator_id": op["id"]}, {"_id": 0})
             balance = (wallet or {}).get("balance", 0)
@@ -1338,13 +1359,15 @@ async def run_daily_expiry_check(db):
     renewal_tpl = template_settings.get("operator_renewal_template", "")
 
     # ── 1. Trial operators past trial end ────────────────────────────────────
-    trial_operators = await db.operators.find({
+    checked_count = 0
+    trial_cursor = db.operators.find({
         "status": "trial",
         "trial_ends_at": {"$lt": now.isoformat()},
         "deleted_at": None
-    }, {"_id": 0}).to_list(1000)
+    }, {"_id": 0})
 
-    for op in trial_operators:
+    async for op in _stream_cursor(trial_cursor):
+        checked_count += 1
         await db.operators.update_one(
             {"id": op["id"]},
             {"$set": {"status": "expired", "is_read_only": True, "updated_at": now.isoformat()}}
@@ -1378,13 +1401,14 @@ async def run_daily_expiry_check(db):
                 logger.warning(f"Expiry WA failed for {op['id']}: {wa_err}")
 
     # ── 2. Active operators past subscription end ─────────────────────────────
-    active_operators = await db.operators.find({
+    active_cursor = db.operators.find({
         "status": "active",
         "subscription_ends_at": {"$lt": now.isoformat()},
         "deleted_at": None
-    }, {"_id": 0}).to_list(1000)
+    }, {"_id": 0})
 
-    for op in active_operators:
+    async for op in _stream_cursor(active_cursor):
+        checked_count += 1
         await db.operators.update_one(
             {"id": op["id"]},
             {"$set": {"status": "expired", "is_read_only": True, "updated_at": now.isoformat()}}
@@ -1417,7 +1441,7 @@ async def run_daily_expiry_check(db):
             except Exception as wa_err:
                 logger.warning(f"Expiry WA failed for {op['id']}: {wa_err}")
 
-    results["checked"] = len(trial_operators) + len(active_operators)
+    results["checked"] = checked_count
 
     # ── 3. Renewal reminders — 7, 3, 1 days before expiry ────────────────────
     if wa_service and renewal_tpl:
@@ -1427,16 +1451,16 @@ async def run_daily_expiry_check(db):
             target_start = datetime(target_date.year, target_date.month, target_date.day, 0, 0, 0, tzinfo=timezone.utc).isoformat()
             target_end   = datetime(target_date.year, target_date.month, target_date.day, 23, 59, 59, tzinfo=timezone.utc).isoformat()
 
-            expiring_ops = await db.operators.find({
+            expiring_cursor = db.operators.find({
                 "status": {"$in": ["active", "trial"]},
                 "deleted_at": None,
                 "$or": [
                     {"subscription_ends_at": {"$gte": target_start, "$lte": target_end}},
                     {"trial_ends_at": {"$gte": target_start, "$lte": target_end}},
                 ]
-            }, {"_id": 0}).to_list(500)
+            }, {"_id": 0})
 
-            for op in expiring_ops:
+            async for op in _stream_cursor(expiring_cursor):
                 try:
                     expiry_str = op.get("subscription_ends_at") or op.get("trial_ends_at") or ""
                     tmpl_doc = await db.whatsapp_templates.find_one(
@@ -1497,11 +1521,11 @@ async def run_daily_operator_report(db):
     if not report_tpl:
         return {**results, "skipped": 1, "reason": "operator_daily_report_template not assigned"}
 
-    operators = await db.operators.find(
+    operators_cursor = db.operators.find(
         {"status": "active", "deleted_at": None}, {"_id": 0}
-    ).to_list(5000)
+    )
 
-    for op in operators:
+    async for op in _stream_cursor(operators_cursor):
         try:
             results["checked"] += 1
             if not op.get("phone"):
@@ -1516,13 +1540,15 @@ async def run_daily_operator_report(db):
                 "deleted_at": None,
             })
             # Amount collected today (paid invoices)
-            paid_cursor = await db.invoices.find({
+            paid_cursor = db.invoices.find({
                 "operator_id": op_id,
                 "status": "paid",
                 "paid_at": {"$gte": today_start.isoformat()},
                 "deleted_at": None,
-            }, {"final_amount": 1, "_id": 0}).to_list(5000)
-            collected_today = sum(inv.get("final_amount", 0) for inv in paid_cursor)
+            }, {"final_amount": 1, "_id": 0})
+            collected_today = 0.0
+            async for inv in _stream_cursor(paid_cursor):
+                collected_today += inv.get("final_amount", 0) or 0
 
             # Pending & overdue counts
             pending_count = await db.invoices.count_documents({

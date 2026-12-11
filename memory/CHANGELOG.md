@@ -1,8 +1,25 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.68
+# Current Version: V9.69
 # Latest Stable Update: V9.67
 
 ## 2026-12-11
+
+### V9.69 — Paid Invoice Cancel & Revert + Flow Cleanup (FLOW-02, FLOW-03, FLOW-04)
+
+- **Cancel Paid Invoices & Revert All Changes (`backend/routers/operator.py`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Allowed operators (`PUT /api/operator/invoices/{invoice_id}/status`) to cancel already-`paid` invoices while keeping other non-cancel transitions out of `paid` blocked (`403`).
+  - Snapshots pre-cancel payment state into `cancelled_payment_snapshot` and `audit_logs`, resets `amount_paid = 0.0`, `payments_received = []`, `paid_at = None`, `payment_mode = None`, `payment_id = None`, and `payment_link = None`, and invokes `revert_invoice_changes_on_cancel()` to revert subscriber plan expiries/start dates/added plans and un-consolidate any older rolled-up invoices.
+  - Added **Cancel Paid Invoice** (`cancel-invoice-${invoice.id}`) action and confirmation dialog (`confirm-cancel-invoice-btn`) in `Invoices.jsx` detailing payment, plan, and consolidation reverts and refreshing both invoices and dashboard stats.
+- **Remove Dead Gateway Stub & Zombie WebJS Code (`FLOW-02`, `backend/routers/operator.py`, `backend/config.py`, `frontend/src/pages/operator/Settings.jsx`)**:
+  - Removed unreachable dead lines in `configure_payment_gateway`, deleted all decommissioned `/whatsapp-webjs/*` proxy endpoints and `WHATSAPP_WEBJS_URL`, and removed unused `waWebStatus`/QR polling code & imports from Operator `Settings.jsx` (keeping editable **WhatsApp Web** templates intact).
+- **Backup & Restore Integrity (`FLOW-03`, `backend/database.py`, `backend/server.py`, `backend/routers/backup.py`)**:
+  - Added `whatsapp_web_templates` to `COLLECTIONS` in `backup.py`, extracted `ensure_indexes(target_db)` into `database.py`, and called it at startup and after `_do_restore()` to rebuild `whatsapp_message_logs.message_id` and `webhook_events.received_at` indexes.
+- **Unbounded Cron Cursor Streaming (`FLOW-04`, `backend/services/cron_service.py`)**:
+  - Replaced bounded `.to_list(500|1000|5000)` batch loops with `_stream_cursor()` (`batch_size(500)` + `async for`) across auto-invoice generation, overdue/scheduled reminders, subscription expiry, wallet balance checks, and daily operator reports.
+- **Tests (`backend/tests/test_flows_02_03_04.py`, `backend/tests/test_overdue_pagination_sorting.py`)**:
+  - Added `test_operator_can_cancel_paid_invoice_and_revert_all_changes` and `test_flows_02_03_04.py` covering `FLOW-02`, `FLOW-03`, and `FLOW-04` (>1,000 subscribers/operators); **35/35** offline unit tests passing.
+
+---
 
 ### V9.68 — Security Hardening (SEC-04, SEC-08, SEC-10) & Pre-Push Backlog Tracking
 

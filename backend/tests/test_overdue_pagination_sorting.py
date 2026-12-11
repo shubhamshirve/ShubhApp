@@ -29,6 +29,13 @@ class _FakeCursor:
             self._docs = self._docs[:n]
         return self
 
+    def batch_size(self, _n):
+        return self
+
+    async def __aiter__(self):
+        for doc in self._docs:
+            yield copy.deepcopy(doc)
+
     async def to_list(self, length=None):
         docs = self._docs if length is None else self._docs[:length]
         return [copy.deepcopy(d) for d in docs]
@@ -1747,5 +1754,145 @@ def test_whatsapp_web_templates_get_and_update_preserves_emojis(monkeypatch):
         assert "👋" in loaded["pending_template"]
         assert "🧾" in loaded["pending_template"]
         assert "🙏" in loaded["pending_template"]
+
+    asyncio.run(_run())
+
+
+def test_operator_can_cancel_paid_invoice_and_revert_all_changes(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    import routers.operator as op_router
+    from models import InvoiceStatusUpdate
+    from services.invoice_helpers import sync_subscriber_plans_from_invoice
+
+    now = datetime.now(timezone.utc)
+    fake_db = _FakeDB(
+        subscribers=[
+            {
+                "id": "sub1",
+                "operator_id": "op1",
+                "name": "Alice",
+                "deleted_at": None,
+                "plans": [
+                    {
+                        "plan_id": "p1",
+                        "plan_name": "Fiber 50",
+                        "selected_validity": "monthly",
+                        "plan_start_date": "2026-08-01",
+                        "plan_expiry_date": "2026-08-31",
+                        "status": "active",
+                    }
+                ],
+            }
+        ],
+        operator_plans=[
+            {"id": "p1", "name": "Fiber 50", "validity": "monthly", "deleted_at": None},
+            {"id": "p2", "name": "Cable Plus", "validity": "monthly", "deleted_at": None},
+        ],
+        invoices=[
+            {
+                "id": "inv_old",
+                "invoice_number": "INV-100",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "status": "consolidated",
+                "consolidated_into": "inv_paid",
+                "amount_paid": 0.0,
+                "final_amount": 300.0,
+                "due_date": "2099-01-15T00:00:00+00:00",
+                "deleted_at": None,
+                "line_items": [],
+            },
+            {
+                "id": "inv_paid",
+                "invoice_number": "INV-101",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "subscriber_name": "Alice",
+                "status": "paid",
+                "final_amount": 800.0,
+                "amount_paid": 800.0,
+                "payments_received": [{"amount": 800.0, "mode": "cash", "date": now.isoformat()}],
+                "paid_at": now.isoformat(),
+                "payment_mode": "cash",
+                "payment_id": "pay_123",
+                "payment_link": "https://rzp.io/i/abc",
+                "deleted_at": None,
+                "line_items": [
+                    {
+                        "plan_id": "p1",
+                        "is_custom": False,
+                        "selected_validity": "monthly",
+                        "service_start_date": "2026-09-01T00:00:00+00:00",
+                        "service_end_date": "2026-09-30T00:00:00+00:00",
+                    },
+                    {
+                        "plan_id": "p2",
+                        "is_custom": False,
+                        "selected_validity": "monthly",
+                        "service_start_date": "2026-09-01T00:00:00+00:00",
+                        "service_end_date": "2026-09-30T00:00:00+00:00",
+                    },
+                ],
+            },
+        ],
+    )
+    monkeypatch.setattr(op_router, "db", fake_db)
+
+    async def fake_read_only(_op_id):
+        return False
+
+    async def fake_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(op_router, "check_operator_read_only", fake_read_only)
+    monkeypatch.setattr(op_router, "log_audit", fake_audit)
+    op_user = {"role": "operator", "operator_id": "op1", "id": "u1", "name": "Op"}
+
+    async def _run():
+        # Simulate plan sync applied when inv_paid was created
+        inv_paid = await fake_db.invoices.find_one({"id": "inv_paid"})
+        await sync_subscriber_plans_from_invoice(fake_db, "sub1", inv_paid["line_items"], invoice_id="inv_paid")
+        sub_synced = await fake_db.subscribers.find_one({"id": "sub1"})
+        assert sub_synced["plans"][0]["plan_expiry_date"] == "2026-09-30"
+        assert len(sub_synced["plans"]) == 2
+
+        # Other transitions from paid (e.g. pending) remain blocked with 403
+        with pytest.raises(HTTPException) as exc:
+            await op_router.update_invoice_status("inv_paid", InvoiceStatusUpdate(status="pending"), current_user=op_user)
+        assert exc.value.status_code == 403
+
+        # Operator cancels paid invoice and reverts all changes made by it
+        res = await op_router.update_invoice_status("inv_paid", InvoiceStatusUpdate(status="cancelled"), current_user=op_user)
+        assert res["message"] == "Invoice marked as cancelled"
+        assert res["reverted"]["plans_reverted"] is True
+        assert res["reverted"]["consolidated_reverted"] == 1
+
+        inv_after = await fake_db.invoices.find_one({"id": "inv_paid"})
+        assert inv_after["status"] == "cancelled"
+        assert inv_after["amount_paid"] == 0.0
+        assert inv_after["payments_received"] == []
+        assert inv_after["paid_at"] is None
+        assert inv_after["payment_mode"] is None
+        assert inv_after["payment_id"] is None
+        assert inv_after["payment_link"] is None
+        assert inv_after["cancelled_payment_snapshot"]["previous_status"] == "paid"
+        assert inv_after["cancelled_payment_snapshot"]["amount_paid"] == 800.0
+
+        # Subscriber plans reverted (p1 back to 2026-08-31, p2 removed)
+        sub_after = await fake_db.subscribers.find_one({"id": "sub1"})
+        assert len(sub_after["plans"]) == 1
+        assert sub_after["plans"][0]["plan_id"] == "p1"
+        assert sub_after["plans"][0]["plan_expiry_date"] == "2026-08-31"
+
+        # Consolidated older invoice restored to pending
+        old_after = await fake_db.invoices.find_one({"id": "inv_old"})
+        assert old_after["status"] == "pending"
+        assert old_after["consolidated_into"] is None
+
+        # Payments endpoint no longer includes cancelled paid invoice
+        payments_res = await op_router.get_received_payments(current_user=op_user)
+        assert payments_res["total"] == 0
+        assert payments_res["total_collected"] == 0.0
 
     asyncio.run(_run())

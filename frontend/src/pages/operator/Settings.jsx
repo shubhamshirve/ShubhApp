@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../components/ui/card";
@@ -31,13 +31,6 @@ import {
   Upload,
   Database,
   MessageCircle,
-  QrCode,
-  Wifi,
-  WifiOff,
-  RefreshCw,
-  LogOut,
-  Smartphone,
-  AlertCircle,
 } from "lucide-react";
 
 const OperatorSettings = () => {
@@ -51,14 +44,6 @@ const OperatorSettings = () => {
   // Theme state
   const [currentTheme, setCurrentTheme] = useState("modern");
   const [themeSaving, setThemeSaving] = useState(false);
-
-  // WhatsApp WebJS state
-  const [waWebStatus, setWaWebStatus] = useState("disconnected");
-  const [waWebQr, setWaWebQr] = useState(null);
-  const [waWebLoading, setWaWebLoading] = useState(false);
-  const [waWebInitializing, setWaWebInitializing] = useState(false);
-  const [waWebDisconnecting, setWaWebDisconnecting] = useState(false);
-  const qrPollRef = useRef(null);
   
   const [profileForm, setProfileForm] = useState({
     company_name: "",
@@ -260,124 +245,6 @@ const OperatorSettings = () => {
       e.target.value = "";
     }
   };
-
-  // ─── WhatsApp WebJS Functions ────────────────────────────────────────────
-  const fetchWaWebStatus = useCallback(async () => {
-    try {
-      const res = await authAxios.get("/operator/whatsapp-webjs/status");
-      setWaWebStatus(res.data.status || "disconnected");
-      return res.data;
-    } catch (error) {
-      setWaWebStatus("error");
-      return null;
-    }
-  }, [authAxios]);
-
-  const fetchWaWebQr = useCallback(async () => {
-    try {
-      const res = await authAxios.get("/operator/whatsapp-webjs/qr");
-      if (res.data.qr) {
-        setWaWebQr(res.data.qr);
-      }
-      if (res.data.status) {
-        setWaWebStatus(res.data.status);
-      }
-      return res.data;
-    } catch (error) {
-      console.error("Failed to fetch QR:", error);
-      return null;
-    }
-  }, [authAxios]);
-
-  const startQrPolling = useCallback(() => {
-    // Clear existing interval
-    if (qrPollRef.current) {
-      clearInterval(qrPollRef.current);
-    }
-
-    // Give Chromium ~5s to spin up before the first poll
-    const startPolling = () => {
-      qrPollRef.current = setInterval(async () => {
-        const data = await fetchWaWebQr();
-        if (data?.status === "ready") {
-          // Connected! Stop polling
-          clearInterval(qrPollRef.current);
-          qrPollRef.current = null;
-          setWaWebQr(null);
-          toast.success("WhatsApp connected successfully!");
-        } else if (data?.status === "error" || data?.status === "auth_failed") {
-          // Failed — stop polling and show error
-          clearInterval(qrPollRef.current);
-          qrPollRef.current = null;
-          setWaWebStatus(data.status);
-          toast.error(data.error || "WhatsApp connection failed. Please try again.");
-        }
-      }, 4000); // Poll every 4 seconds
-    };
-
-    // Wait 5 seconds initially so Chromium has time to launch
-    setTimeout(startPolling, 5000);
-  }, [fetchWaWebQr]);
-
-  const stopQrPolling = useCallback(() => {
-    if (qrPollRef.current) {
-      clearInterval(qrPollRef.current);
-      qrPollRef.current = null;
-    }
-  }, []);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => stopQrPolling();
-  }, [stopQrPolling]);
-
-  const handleConnectWhatsApp = async () => {
-    setWaWebInitializing(true);
-    setWaWebQr(null);
-    try {
-      const res = await authAxios.post("/operator/whatsapp-webjs/init");
-      if (res.data.status === "already_ready") {
-        setWaWebStatus("ready");
-        toast.success("WhatsApp is already connected!");
-      } else {
-        setWaWebStatus("initializing");
-        // Start polling for QR code after a short delay
-        startQrPolling();
-        toast.info("Starting WhatsApp... QR code may take 20-40 seconds to appear on first launch.");
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.detail || "Failed to initialize WhatsApp");
-      setWaWebStatus("error");
-    } finally {
-      setWaWebInitializing(false);
-    }
-  };
-
-  const handleDisconnectWhatsApp = async () => {
-    setWaWebDisconnecting(true);
-    stopQrPolling();
-    try {
-      await authAxios.post("/operator/whatsapp-webjs/disconnect");
-      setWaWebStatus("disconnected");
-      setWaWebQr(null);
-      toast.success("WhatsApp disconnected successfully");
-    } catch (error) {
-      toast.error(error.response?.data?.detail || "Failed to disconnect WhatsApp");
-    } finally {
-      setWaWebDisconnecting(false);
-    }
-  };
-
-  const handleRefreshStatus = async () => {
-    setWaWebLoading(true);
-    await fetchWaWebStatus();
-    setWaWebLoading(false);
-  };
-
-  // Fetch WhatsApp status on mount
-  useEffect(() => {
-    fetchWaWebStatus();
-  }, [fetchWaWebStatus]);
 
   if (loading) {
     return (

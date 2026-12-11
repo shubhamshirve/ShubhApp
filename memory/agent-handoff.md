@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-11
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.68
+**Latest Version:** V9.69
 **Latest Stable Update:** V9.67
 
 ---
@@ -38,7 +38,7 @@
 - **Automatic Overdue Transition**: Pending invoices automatically transition to `overdue` when their IST calendar due date has passed (`is_due_date_passed()` & `sync_overdue_invoices()` in `backend/services/invoice_helpers.py`), enforced via daily cron (`00:10` IST), app startup, invoice create/update/bulk upload, and read endpoints (dashboard, invoices, reports, ledger, public invoice)
 - **Pagination & Amount/Plan Sorting**: All lists across admin and operator pages use 15-per-page pagination (`ListControls.jsx` + backend `limit=15` defaults) and sortable amount columns, plus full sorting on Operator Plans (`Plan Name`, `Price`, `Base Validity`, `Available Tenures`, `Tax`, `Status` + toolbar Sort selector in `Plans.jsx`) and Admin SaaS Plans (`Name`, `Monthly Price`, `Per Invoice Price` selector in `SaaSPlans.jsx`) using natural case-insensitive string ordering in `sortItemsByField`
 - **Invoices page** uses the Flat invoice table view by default (Flat / By Subscriber toggle and grouped view removed) and includes `partial` in status filter; `Edit Invoice` is enabled for both `pending` and `overdue` invoices (moving due date to today/future resets `overdue` → `pending`); uses direct subscriber lookup (`GET /operator/subscribers/{id}`), `fallbackLabel` on `PlanCombobox`, timezone-safe date parsing, and sends `selected_validity`
-- **Cancellation revert**: Cancelling an invoice reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices
+- **Cancellation revert**: Cancelling pending, overdue, partial, or already-`paid` invoices clears payment state (`amount_paid`, `payments_received`, `paid_at`, `payment_mode`, `payment_id`, `payment_link` after snapshotting to `cancelled_payment_snapshot`), reverts `subscriber.plans[]` expiry/start/status (and removes newly added plans) via `plan_sync_snapshot` + active-invoice reconciliation, and un-consolidates rolled-up invoices; `Invoices.jsx` provides a confirmation dialog explaining reverted payment/plan/consolidation changes
 - **Total Collected parity**: Dashboard (`total_revenue`, `total_value_received_this_month`) and Payments (`/operator/payments`) share `invoice_helpers.py` (`get_invoice_collected_amount`, `build_payment_records`), counting `partial` invoices by amount received only
 - **Cancelled invoices** shown as 5th card in operator dashboard
 - **Payments tab** (`/operator/payments` / `GET /api/operator/payments`) lists received payments from `paid` + `partial` invoices with search, XLSX/CSV export, and print
@@ -85,6 +85,7 @@
 ### Scheduled Jobs & Background Execution (IST, configurable from admin UI)
 - Auto Backup: 03:00 | Expiry Check: 00:05 | Overdue Check: 00:10 | Invoice Generation: 08:00
 - Reminder Processing: 10:00 | Wallet Check: 09:00 | Daily Operator Report: 09:30 | WhatsApp Log Cleanup (3m): 03:15 | Audit Log Cleanup (3m): 03:25
+- **Cursor streaming & Index Integrity**: Cron batch loops stream unbounded via `_stream_cursor()` (`cron_service.py`, `FLOW-04`), and backups include `whatsapp_web_templates` with automatic index rebuild (`ensure_indexes()` in `database.py`) after restore (`FLOW-03`)
 - **Thread-isolated background execution** (`backend/services/background_runner.py` + `database._ScopedDBProxy`): scheduled cron jobs, manual cron triggers (`POST /api/admin/cron/*`), announcements (`POST /api/operator/announcements`), manual backups/restore/purge (`POST /api/admin/backup/*`), and post-action invoice/payment WhatsApp notifications run on daemon worker threads with isolated Motor DB clients so UI requests return immediately; PDF generation runs via `asyncio.to_thread`
 
 ### Other
