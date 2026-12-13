@@ -53,5 +53,11 @@ async def get_jwt_secret() -> str:
     return secret
 
 async def get_backup_password() -> str:
-    """Retrieves the backup encryption password."""
-    return await get_env_setting("backup_password", "ebill_default_bk_pw_2024")
+    """Retrieve the backup password from DB env_settings, env var, or non-prod config fallback."""
+    secret = await get_env_setting("backup_password")
+    if secret:
+        return secret
+    from config import BACKUP_PASSWORD, IS_PRODUCTION
+    if IS_PRODUCTION:
+        raise RuntimeError("Backup password is not configured in database env_settings or BACKUP_PASSWORD env.")
+    return BACKUP_PASSWORD

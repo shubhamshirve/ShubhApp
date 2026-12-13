@@ -1661,7 +1661,7 @@ async def search_subscribers(
     
     subscribers = await db.subscribers.find(
         query, 
-        {"_id": 0, "id": 1, "name": 1, "whatsapp_number": 1, "email": 1, "cable_hardware_id": 1, "internet_hardware_id": 1}
+        {"_id": 0, "id": 1, "name": 1, "whatsapp_number": 1, "email": 1, "status": 1, "cable_hardware_id": 1, "internet_hardware_id": 1}
     ).sort("name", 1).to_list(limit)
     
     return subscribers
@@ -1839,6 +1839,33 @@ async def bulk_upload_subscribers(
     }
 
 
+@router.get("/subscribers/deleted")
+async def get_deleted_subscribers(
+    search: Optional[str] = Query(None, description="Optional search query"),
+    current_user: dict = Depends(require_operator),
+):
+    """Return deleted subscribers archived for the current operator."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator subscribers")
+
+    query: dict = {"operator_id": current_user["operator_id"]}
+    if search and search.strip():
+        pat = {"$regex": search.strip(), "$options": "i"}
+        query["$or"] = [
+            {"name": pat},
+            {"whatsapp_number": pat},
+            {"email": pat},
+            {"id": pat},
+            {"cable_hardware_id": pat},
+            {"internet_hardware_id": pat},
+        ]
+
+    deleted_docs = await db.deleted_subscribers.find(
+        query, {"_id": 0}
+    ).sort("deleted_at", -1).to_list(None)
+    return deleted_docs
+
+
 @router.get("/subscribers/{subscriber_id}", response_model=SubscriberResponse)
 async def get_subscriber(subscriber_id: str, current_user: dict = Depends(require_operator)):
     subscriber = await db.subscribers.find_one(
@@ -1923,31 +1950,62 @@ async def update_subscriber(subscriber_id: str, data: SubscriberCreate, current_
 
 @router.delete("/subscribers/{subscriber_id}")
 async def delete_subscriber(subscriber_id: str, current_user: dict = Depends(require_operator_no_staff)):
-    # Only admin impersonating as operator can delete subscribers
-    if not current_user.get("impersonated_by"):
-        raise HTTPException(status_code=403, detail="Only admin can delete subscribers. Use suspend instead.")
-    if await check_operator_read_only(current_user["operator_id"]):
+    """Delete a suspended subscriber and archive their data into deleted_subscribers for the operator."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot delete subscribers directly")
+    operator_id = current_user["operator_id"]
+    if await check_operator_read_only(operator_id):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
-    
-    # Check for linked invoices that are not cancelled
-    linked_invoices = await db.invoices.find(
-        {"subscriber_id": subscriber_id, "operator_id": current_user["operator_id"], "deleted_at": None, "status": {"$ne": "cancelled"}}
-    ).to_list(None)
-    
-    if linked_invoices:
-        invoice_numbers = ", ".join([inv.get("invoice_number", inv.get("id", "")) for inv in linked_invoices[:5]])
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Cannot delete subscriber with active invoices. Please cancel these invoices first: {invoice_numbers}"
-        )
-    
-    result = await db.subscribers.update_one(
-        {"id": subscriber_id, "operator_id": current_user["operator_id"], "deleted_at": None},
-        {"$set": {"deleted_at": datetime.now(timezone.utc).isoformat()}}
+
+    subscriber = await db.subscribers.find_one(
+        {"id": subscriber_id, "operator_id": operator_id, "deleted_at": None},
+        {"_id": 0},
     )
-    if result.modified_count == 0:
+    if not subscriber:
         raise HTTPException(status_code=404, detail="Subscriber not found")
-    return {"message": "Subscriber deleted"}
+
+    if str(subscriber.get("status") or "").lower() not in ("inactive", "suspended"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only suspended subscribers can be deleted. Please suspend the subscriber first.",
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    archived_subscriber = {
+        **subscriber,
+        "deleted_at": now_iso,
+        "deleted_by_user_id": current_user.get("id"),
+        "deleted_by_name": current_user.get("name"),
+        "deleted_by_role": current_user.get("role"),
+        "previous_status": subscriber.get("status"),
+    }
+    await db.deleted_subscribers.update_one(
+        {"id": subscriber_id, "operator_id": operator_id},
+        {"$set": archived_subscriber},
+        upsert=True,
+    )
+    delete_res = await db.subscribers.delete_one(
+        {"id": subscriber_id, "operator_id": operator_id}
+    )
+    if delete_res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Subscriber not found")
+
+    try:
+        await log_audit(
+            current_user["id"],
+            current_user["name"],
+            current_user["role"],
+            "delete",
+            "subscriber",
+            old_value={"id": subscriber_id, "name": subscriber.get("name"), "status": subscriber.get("status")},
+            new_value={"archived_to": "deleted_subscribers", "deleted_at": now_iso},
+            operator_id=operator_id,
+            ip_address=current_user.get("_ip_address"),
+        )
+    except Exception as _ae:
+        logger.warning(f"Audit log failed for deleted subscriber {subscriber_id}: {_ae}")
+
+    return {"message": "Subscriber deleted and moved to Deleted Users", "subscriber_id": subscriber_id}
 
 
 @router.post("/subscribers/{subscriber_id}/suspend")

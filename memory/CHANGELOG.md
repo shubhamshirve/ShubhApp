@@ -1,6 +1,26 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.69
+# Current Version: V9.70
 # Latest Stable Update: V9.67
+
+## 2026-12-13
+
+### V9.70 — Suspended Subscriber Archive & Delete + Invoice Status Label + Security Hardening (SEC-06, SEC-07)
+
+- **Show `(Suspended)` Status in Invoice Subscriber Selector (`backend/routers/operator.py`, `frontend/src/pages/operator/Invoices.jsx`)**:
+  - Added `"status": 1` to the `GET /api/operator/subscribers/search` projection.
+  - Updated `SearchableSubscriberSelect` in `Invoices.jsx` (`isSubscriberSuspended()` / `formatSubscriberName()`) to render `(Suspended)` after suspended/inactive subscriber names in both the search dropdown list and selected field label.
+- **Suspended-Only Subscriber Delete & Operator Deleted Users Archive (`backend/routers/operator.py`, `backend/routers/backup.py`, `backend/routers/admin.py`, `frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Updated `DELETE /api/operator/subscribers/{subscriber_id}` (`require_operator_no_staff`) so non-staff operators can delete a subscriber **only** when their status is suspended (`"inactive"` / `"suspended"`), archiving the full record (`deleted_at`, `deleted_by_*`, `previous_status`) into `deleted_subscribers` and removing it from `subscribers` (with audit log).
+  - Added `GET /api/operator/subscribers/deleted` (mounted before `/subscribers/{subscriber_id}`) returning the operator's archived deleted users sorted newest-first with optional search filtering.
+  - Included `deleted_subscribers` in backup `COLLECTIONS`, admin operator deletion cleanup, and system reset cleanup.
+  - Updated `Subscribers.jsx` to show the **Delete** menu item for non-staff operators only on suspended subscribers, and added the **Deleted Users** button beside **Bulk Upload** to load and browse archived deleted users directly on the page (with search, 15/page pagination, previous plans, and deletion timestamp/actor).
+- **Security Hardening (`SEC-06` & `SEC-07`, `backend/server.py`, `backend/config.py`, `backend/services/env_service.py`, `backend/routers/backup.py`)**:
+  - Enforced `API_DOCS_ENABLED` (`docs_url`, `redoc_url`, `openapi_url`), request body size caps (`MAX_UPLOAD_SIZE = 50 MB` on `multipart/form-data`, `MAX_JSON_SIZE = 10 MB` on other payloads returning `413`), and sliding-window rate limiting (`RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS_PER_MINUTE`, stricter `min(20, ...)` limit on `/api/auth/*`, exempting `/api/health`, `/api/webhooks/*`, `/api/uploads/*`, and `OPTIONS` returning `429` + `Retry-After`) in `server.py`.
+  - Removed hardcoded weak fallback secret literals across `config.py`, `backup.py`, and `env_service.py`; enforced strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` in production and unified `get_backup_password()`.
+- **Tests (`backend/tests/test_sec06_sec07_and_subscriber_features.py`, `backend/tests/test_overdue_pagination_sorting.py`)**:
+  - Added offline tests covering `SEC-06` middleware enforcement, `SEC-07` secret validation, suspended search status, and suspended subscriber archival/listing; **38/38** offline unit tests passing.
+
+---
 
 ## 2026-12-11
 

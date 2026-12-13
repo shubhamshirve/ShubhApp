@@ -1,7 +1,7 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.69 (Latest Stable: V9.67)  
-**Last Audited:** 2026-12-11  
+**Baseline Version:** V9.70 (Latest Stable: V9.67)  
+**Last Audited:** 2026-12-13  
 
 > **MANDATORY PRE-PUSH WORKFLOW:** Before pushing any commit to Git (`origin`, `live`, or any branch), **ALWAYS review this file (`memory/PENDING_TASKS.md`), summarize open/high-priority items, and explicitly ask the user whether they want to fix any task from this list before pushing.** Do not push until the user confirms.
 
@@ -31,13 +31,11 @@
   - *Issue:* `pending_registrations` stores plaintext user `password` and plaintext 6-digit OTP; `password_recovery` and `admin_reset_otp` store OTPs in plaintext.
   - *Fix:* Call `hash_password()` before inserting into `pending_registrations`, hash OTPs with keyed HMAC/SHA-256, and enforce MongoDB TTL indexes (`expireAfterSeconds`).
 
-- [ ] **SEC-06 (High): Enforce `config.py` Security Controls (`API_DOCS_ENABLED`, Rate Limiting, Upload/JSON Size Limits)** (`backend/config.py:77,89-94`, `backend/server.py:77`)
-  - *Issue:* `config.py` declares `API_DOCS_ENABLED = IS_DEVELOPMENT`, `RATE_LIMIT_ENABLED`, `RATE_LIMIT_REQUESTS_PER_MINUTE = 60`, `MAX_UPLOAD_SIZE = 50MB`, and `MAX_JSON_SIZE = 10MB`, but `server.py` never passes `docs_url`/`redoc_url`/`openapi_url` and has no rate-limit or request-size middleware.
-  - *Fix:* Disable Swagger/ReDoc/OpenAPI when `API_DOCS_ENABLED` is `False`; implement sliding-window rate limiting (tightest on `/auth/*`, `/public/*`, `/webhooks/*`) and request body size guards.
+- [x] **SEC-06 (High): Enforce `config.py` Security Controls (`API_DOCS_ENABLED`, Rate Limiting, Upload/JSON Size Limits)** (`backend/config.py:77,89-94`, `backend/server.py:77-190`)
+  - *Resolution:* Wired `docs_url`/`redoc_url`/`openapi_url` to `API_DOCS_ENABLED` in `server.py`, and added `security_controls_middleware` enforcing `MAX_UPLOAD_SIZE` (50 MB) / `MAX_JSON_SIZE` (10 MB) and sliding-window `RATE_LIMIT_ENABLED` (`RATE_LIMIT_REQUESTS_PER_MINUTE`, stricter cap on `/api/auth/*`, exempting `/api/health` and `/api/webhooks/*`).
 
-- [ ] **SEC-07 (High): Remove Hardcoded Fallback Secrets & Resolve Backup Password Drift** (`backend/config.py`, `backend/routers/backup.py:21-22`, `backend/services/env_service.py:57`)
-  - *Issue:* `config.py` has dev fallback `JWT_SECRET` / `BACKUP_PASSWORD`; `backup.py` defaults to `"Shubham@123"` while `env_service.py` defaults to `"ebill_default_bk_pw_2024"`.
-  - *Fix:* Resolve backup password exclusively via `get_backup_password()`, remove hardcoded weak literals, and fail fast on production startup if `JWT_SECRET` or `BACKUP_PASSWORD` are unset.
+- [x] **SEC-07 (High): Remove Hardcoded Fallback Secrets & Resolve Backup Password Drift** (`backend/config.py`, `backend/routers/backup.py`, `backend/services/env_service.py`)
+  - *Resolution:* Removed hardcoded fallback secret literals across `config.py`, `backup.py`, and `env_service.py`; `config.py` enforces strong non-default secrets in production and generates ephemeral random secrets in dev; `get_backup_password()` resolves DB `env_settings` -> `BACKUP_PASSWORD` env -> non-prod fallback cleanly.
 
 - [x] **SEC-08 (High): Fix Non-Atomic Wallet Race Conditions** (`backend/routers/wallet.py:28-145`)
   - *Issue:* `credit_wallet` and `deduct_wallet` perform read-modify-`$set` in Python, risking lost updates or overdrafts during concurrent sends/cron/verification.

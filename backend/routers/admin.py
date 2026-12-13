@@ -334,6 +334,7 @@ async def delete_operator(operator_id: str, current_user: dict = Depends(require
     await db.operators.update_one({"id": operator_id}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
     await db.users.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
     await db.subscribers.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
+    await db.deleted_subscribers.delete_many({"operator_id": operator_id})
     await db.operator_plans.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
     await db.invoices.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
 
@@ -2208,6 +2209,7 @@ async def execute_system_reset(data: SystemResetOTPRequest, current_user: dict =
         ("audit_logs", "audit_logs"),
         ("error_logs", "error_logs"),
         ("support_tickets", "support_tickets"),
+        ("deleted_subscribers", "deleted_subscribers"),
     ]:
         res = await db[col].delete_many({})
         reset_summary[key] = res.deleted_count

@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-11
+**Last Updated:** 2026-12-13
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.69
+**Latest Version:** V9.70
 **Latest Stable Update:** V9.67
 
 ---
@@ -19,12 +19,15 @@
 ### Auth & Sessions
 - JWT with single active session enforcement per user
 - Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
+- Production config enforces `API_DOCS_ENABLED` (`False` disables `/docs`/`/redoc`/`/openapi.json`), request body size caps (`MAX_JSON_SIZE` / `MAX_UPLOAD_SIZE`), sliding-window rate limiting (`SEC-06` in `server.py`), and strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` resolution (`SEC-07` in `config.py` / `env_service.py`)
 - Admin impersonation flow with return capability
 
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)
 - Plan discounts carry `discount_validity` so auto/first-invoice generation applies a subscriber discount only when the invoice tenure matches the discount's configured tenure (`get_applicable_plan_discount()` in `backend/services/invoice_helpers.py`)
 - Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs for plan rows, normalizes `YYYY-MM-DD` dates, includes optional `cable_hardware_id` and `internet_hardware_id` fields (`null` by default), and renders placeholders cleanly
+- **Suspended Subscriber Delete & Deleted Users Archive**: Non-staff operators can delete suspended (`inactive` / `suspended`) subscribers (`DELETE /api/operator/subscribers/{id}`), archiving them to per-operator `deleted_subscribers` (included in backups/cleanup) and viewing them directly on `Subscribers.jsx` via the **Deleted Users** toggle beside **Bulk Upload** (`GET /api/operator/subscribers/deleted`); active subscribers cannot be deleted directly
+- Invoice creation subscriber search (`GET /api/operator/subscribers/search` + `SearchableSubscriberSelect` in `Invoices.jsx`) includes `status` and displays `(Suspended)` after inactive/suspended subscriber names
 - Bulk upload via CSV/XLSX: columns `cable_hardware_id`, `internet_hardware_id` (optional), `plan_name_1..5`, `plan_start_date_1..5`, `tenure_1..5`, `discount_1..5`
 - Duplicate WhatsApp check on bulk upload; subscriber limit enforced from SaaS plan
 

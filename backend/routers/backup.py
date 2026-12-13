@@ -19,7 +19,6 @@ from services.background_runner import spawn_background_thread, get_background_r
 logger = logging.getLogger(__name__)
 
 BACKUP_DIR = Path("/app/backups")
-BACKUP_PASSWORD = os.environ.get("BACKUP_PASSWORD", "Shubham@123")
 BACKUP_RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
 
 # ── Collections included in every backup ────────────────────────────────────
@@ -38,6 +37,7 @@ COLLECTIONS = [
 
     # Subscriber & billing
     "subscribers",
+    "deleted_subscribers",
     "invoices",
     "invoice_settings",        # per-operator invoice branding
     "operator_theme",          # per-operator colour theme / logo

@@ -59,8 +59,10 @@ const OperatorSubscribers = () => {
   const { authAxios, user } = useAuth();
   const navigate = useNavigate();
   const isStaff = user?.role === "staff";
-  const isAdminImpersonating = !!user?.impersonated_by; // admin logged in as operator
   const [subscribers, setSubscribers] = useState([]);
+  const [showDeletedUsers, setShowDeletedUsers] = useState(false);
+  const [deletedSubscribers, setDeletedSubscribers] = useState([]);
+  const [deletedLoading, setDeletedLoading] = useState(false);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -215,6 +217,27 @@ const OperatorSubscribers = () => {
     }
   };
 
+  const fetchDeletedSubscribers = async () => {
+    setDeletedLoading(true);
+    try {
+      const response = await authAxios.get("/operator/subscribers/deleted");
+      setDeletedSubscribers(response.data || []);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Failed to load deleted users");
+    } finally {
+      setDeletedLoading(false);
+    }
+  };
+
+  const handleToggleDeletedUsers = async () => {
+    const next = !showDeletedUsers;
+    setShowDeletedUsers(next);
+    setCurrentPage(1);
+    if (next) {
+      await fetchDeletedSubscribers();
+    }
+  };
+
   const fetchPlans = async () => {
     try {
       const response = await authAxios.get("/operator/plans");
@@ -318,11 +341,12 @@ const OperatorSubscribers = () => {
   };
 
   const handleDelete = async (subscriberId) => {
-    if (!confirm("Are you sure you want to delete this subscriber? This action cannot be undone.")) return;
+    if (!confirm("Are you sure you want to delete this suspended subscriber? Their record will be moved to Deleted Users.")) return;
     try {
       await authAxios.delete(`/operator/subscribers/${subscriberId}`);
-      toast.success("Subscriber deleted");
+      toast.success("Subscriber moved to Deleted Users");
       fetchSubscribers();
+      fetchDashboard();
     } catch (error) {
       toast.error(error.response?.data?.detail || "Failed to delete subscriber");
     }
@@ -476,9 +500,11 @@ const OperatorSubscribers = () => {
     });
   };
 
-  const filteredSubscribers = subscribers.filter(sub =>
-    sub.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    sub.whatsapp_number.includes(searchTerm) ||
+  const activeDataset = showDeletedUsers ? deletedSubscribers : subscribers;
+  const filteredSubscribers = activeDataset.filter(sub =>
+    (sub.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (sub.whatsapp_number || "").includes(searchTerm) ||
+    (sub.email && sub.email.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (sub.cable_hardware_id && sub.cable_hardware_id.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (sub.internet_hardware_id && sub.internet_hardware_id.toLowerCase().includes(searchTerm.toLowerCase()))
   );
@@ -602,6 +628,14 @@ const OperatorSubscribers = () => {
               <Upload className="w-4 h-4 mr-2" />
               Bulk Upload
             </Button>
+            <Button
+              variant={showDeletedUsers ? "default" : "outline"}
+              onClick={handleToggleDeletedUsers}
+              data-testid="deleted-users-btn"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              {showDeletedUsers ? "Back to Subscribers" : "Deleted Users"}
+            </Button>
             <Button 
               onClick={() => { resetForm(); setShowDialog(true); }}
               disabled={isReadOnly}
@@ -612,6 +646,20 @@ const OperatorSubscribers = () => {
             </Button>
           </div>
         </div>
+
+        {showDeletedUsers && (
+          <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-slate-100 border border-slate-200 text-sm text-slate-700">
+            <div className="flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-slate-500" />
+              <span>
+                Showing archived <strong>Deleted Users</strong> ({filteredSubscribers.length})
+              </span>
+            </div>
+            <Button variant="ghost" size="sm" onClick={handleToggleDeletedUsers}>
+              View Active &amp; Suspended Subscribers
+            </Button>
+          </div>
+        )}
 
         {/* Subscriber usage bar */}
         {dashboardStats?.max_subscribers != null && (
@@ -648,7 +696,7 @@ const OperatorSubscribers = () => {
           </div>
         )}
 
-        {/* Subscribers Table */}
+        {/* Subscribers / Deleted Users Table */}
         <Card>
           <CardContent className="p-0">
             <Table>
@@ -656,19 +704,88 @@ const OperatorSubscribers = () => {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>WhatsApp</TableHead>
-                  <TableHead>Active Plans</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[50px]"></TableHead>
+                  <TableHead>{showDeletedUsers ? "Previous Plans" : "Active Plans"}</TableHead>
+                  <TableHead>{showDeletedUsers ? "Deleted On" : "Status"}</TableHead>
+                  {!showDeletedUsers && <TableHead className="w-[50px]"></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {paginatedSubscribers.length === 0 ? (
+                {showDeletedUsers && deletedLoading ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-slate-500">
-                      <Users className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                      No subscribers found
+                    <TableCell colSpan={4} className="text-center py-8 text-slate-500">
+                      Loading deleted users...
                     </TableCell>
                   </TableRow>
+                ) : paginatedSubscribers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={showDeletedUsers ? 4 : 5} className="text-center py-8 text-slate-500">
+                      <Users className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                      {showDeletedUsers ? "No deleted users found" : "No subscribers found"}
+                    </TableCell>
+                  </TableRow>
+                ) : showDeletedUsers ? (
+                  paginatedSubscribers.map((subscriber) => (
+                    <TableRow key={subscriber.id} data-testid={`deleted-subscriber-row-${subscriber.id}`}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center">
+                            <span className="text-slate-600 font-medium text-sm">
+                              {(subscriber.name || "?").charAt(0).toUpperCase()}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="font-medium block">{subscriber.name}</span>
+                            <span className="text-xs text-slate-400 font-mono">{subscriber.id}</span>
+                            {subscriber.email && (
+                              <span className="text-xs text-slate-500 block">{subscriber.email}</span>
+                            )}
+                            {(subscriber.cable_hardware_id || subscriber.internet_hardware_id) && (
+                              <div className="flex flex-wrap gap-1.5 mt-1">
+                                {subscriber.cable_hardware_id && (
+                                  <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                    Cable ID: {subscriber.cable_hardware_id}
+                                  </span>
+                                )}
+                                {subscriber.internet_hardware_id && (
+                                  <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                    Internet ID: {subscriber.internet_hardware_id}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3 h-3 text-slate-400" />
+                          <span className="font-mono text-sm">{subscriber.whatsapp_number || "—"}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="space-y-1">
+                          {subscriber.plans?.length ? subscriber.plans.map((p, idx) => (
+                            <div key={idx} className="text-xs text-slate-600">
+                              <span className="font-medium">{p.plan_name}</span>
+                              {p.plan_expiry_date && (
+                                <span className="text-slate-400 ml-1">({p.plan_expiry_date})</span>
+                              )}
+                            </div>
+                          )) : <span className="text-slate-400">-</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-xs">
+                          <span className="font-medium text-slate-700 block">
+                            {subscriber.deleted_at ? formatDateTime(subscriber.deleted_at) : "—"}
+                          </span>
+                          {subscriber.deleted_by_name && (
+                            <span className="text-slate-400">by {subscriber.deleted_by_name}</span>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
                 ) : (
                   paginatedSubscribers.map((subscriber) => (
                     <TableRow key={subscriber.id} data-testid={`subscriber-row-${subscriber.id}`}>
@@ -800,10 +917,10 @@ const OperatorSubscribers = () => {
                                 </DropdownMenuItem>
                               )
                             )}
-                            {isAdminImpersonating && (
+                            {!isStaff && (subscriber.status === "inactive" || subscriber.status === "suspended") && (
                               <DropdownMenuItem
                                 onClick={() => handleDelete(subscriber.id)}
-                                className="text-red-600"
+                                className="text-red-600 focus:text-red-600"
                                 data-testid={`delete-subscriber-${subscriber.id}`}
                               >
                                 <Trash2 className="w-4 h-4 mr-2" />

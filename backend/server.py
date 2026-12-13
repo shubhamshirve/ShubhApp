@@ -31,13 +31,17 @@ Modules:
 """
 
 from fastapi import FastAPI, Request, HTTPException
-from config import API_VERSION
 from fastapi.responses import JSONResponse, FileResponse
 from starlette.middleware.cors import CORSMiddleware
+from collections import defaultdict, deque
 import logging
+import math
+import threading
+import time
 import traceback
 from pathlib import Path
 
+import config as app_config
 from database import db, close_db
 from routers.auth import router as auth_router
 from routers.admin import router as admin_router
@@ -51,7 +55,7 @@ from services.global_settings_store import get_global_settings_doc
 from services.scheduler_settings import merge_cron_schedule_settings, split_cron_time
 from services.job_queue_service import JobQueueService
 from services.background_runner import spawn_background_thread
-from config import LOG_LEVEL, IS_PRODUCTION
+from config import API_VERSION, API_DOCS_ENABLED, LOG_LEVEL, IS_PRODUCTION
 
 # ── Logging ────────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -74,7 +78,120 @@ def _ensure_env_files():
     pass
 
 # ── App & routers ───────────────────────────────────────────────────────────
-app = FastAPI(title="Multi-Tenant SaaS Billing Platform", version=API_VERSION)
+app = FastAPI(
+    title="Multi-Tenant SaaS Billing Platform",
+    version=API_VERSION,
+    docs_url="/docs" if API_DOCS_ENABLED else None,
+    redoc_url="/redoc" if API_DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if API_DOCS_ENABLED else None,
+)
+
+_AUTH_RATE_LIMIT_PATHS = {
+    "/api/auth/login",
+    "/api/auth/register-init",
+    "/api/auth/verify-otp",
+    "/api/auth/resend-otp",
+    "/api/auth/forgot-password",
+    "/api/auth/verify-recovery-otp",
+    "/api/auth/reset-password",
+}
+
+
+class _SlidingWindowRateLimiter:
+    """Thread-safe in-memory sliding window rate limiter keyed by (ip, bucket)."""
+
+    def __init__(self, window_seconds: int = 60):
+        self.window_seconds = window_seconds
+        self._buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+        self._last_prune = time.monotonic()
+
+    def check(self, key: tuple[str, str], limit: int) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            if now - self._last_prune > self.window_seconds * 5:
+                stale = [k for k, dq in self._buckets.items() if not dq or dq[-1] <= cutoff]
+                for k in stale:
+                    del self._buckets[k]
+                self._last_prune = now
+
+            dq = self._buckets[key]
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                retry_after = max(1, int(math.ceil(dq[0] + self.window_seconds - now)))
+                return False, retry_after
+            dq.append(now)
+            return True, 0
+
+    def reset(self):
+        with self._lock:
+            self._buckets.clear()
+
+
+_rate_limiter = _SlidingWindowRateLimiter(window_seconds=60)
+
+
+def _extract_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def security_controls_middleware(request: Request, call_next):
+    """Enforce config-driven request size caps (MAX_JSON_SIZE / MAX_UPLOAD_SIZE) and rate limiting."""
+    path = request.url.path
+    if request.method in ("POST", "PUT", "PATCH"):
+        content_type = (request.headers.get("content-type") or "").lower()
+        is_multipart = "multipart/form-data" in content_type
+        max_bytes = app_config.MAX_UPLOAD_SIZE if is_multipart else app_config.MAX_JSON_SIZE
+        cl_header = request.headers.get("content-length")
+        if cl_header is not None:
+            try:
+                content_length = int(cl_header)
+            except ValueError:
+                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header"})
+            if content_length > max_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": f"Request payload too large (max {max_bytes // (1024 * 1024)} MB)"},
+                )
+        elif not is_multipart:
+            body = await request.body()
+            if len(body) > max_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": f"Request payload too large (max {max_bytes // (1024 * 1024)} MB)"},
+                )
+
+    if (
+        app_config.RATE_LIMIT_ENABLED
+        and request.method != "OPTIONS"
+        and path.startswith("/api")
+        and path != "/api/health"
+        and not path.startswith("/api/webhooks/")
+        and not path.startswith("/api/uploads/")
+    ):
+        client_ip = _extract_client_ip(request)
+        base_limit = max(1, int(app_config.RATE_LIMIT_REQUESTS_PER_MINUTE))
+        if path in _AUTH_RATE_LIMIT_PATHS:
+            bucket = "auth"
+            limit = min(20, base_limit)
+        else:
+            bucket = "api"
+            limit = base_limit
+        allowed, retry_after = _rate_limiter.check((client_ip, bucket), limit)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests. Please try again later."},
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    return await call_next(request)
 
 app.include_router(auth_router,      prefix="/api")
 app.include_router(admin_router,     prefix="/api")

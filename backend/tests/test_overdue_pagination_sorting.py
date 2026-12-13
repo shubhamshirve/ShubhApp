@@ -161,6 +161,13 @@ class _FakeColl:
                 return res
         return None
 
+    async def delete_one(self, query):
+        for idx, doc in enumerate(self.docs):
+            if self._match(doc, query):
+                self.docs.pop(idx)
+                return type("Res", (), {"deleted_count": 1})()
+        return type("Res", (), {"deleted_count": 0})()
+
     async def delete_many(self, query):
         kept = [d for d in self.docs if not self._match(d, query)]
         deleted = len(self.docs) - len(kept)

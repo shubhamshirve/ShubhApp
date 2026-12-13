@@ -87,6 +87,16 @@ import {
   Check,
 } from "lucide-react";
 
+const isSubscriberSuspended = (sub) => {
+  const status = String(sub?.status || "").toLowerCase();
+  return status === "inactive" || status === "suspended";
+};
+
+const formatSubscriberName = (sub) => {
+  if (!sub) return "";
+  return isSubscriberSuspended(sub) ? `${sub.name} (Suspended)` : sub.name;
+};
+
 const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = [], fallbackName = "" }) => {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -160,7 +170,7 @@ const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = 
   };
 
   const displaySubscriberLabel = selectedSubscriber
-    ? `${selectedSubscriber.name}${selectedSubscriber.whatsapp_number ? ` - ${selectedSubscriber.whatsapp_number}` : ""}`
+    ? `${formatSubscriberName(selectedSubscriber)}${selectedSubscriber.whatsapp_number ? ` - ${selectedSubscriber.whatsapp_number}` : ""}`
     : value && fallbackName
     ? fallbackName
     : null;
@@ -212,7 +222,12 @@ const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = 
                       }`}
                     />
                     <div className="flex flex-col">
-                      <span className="font-medium">{subscriber.name}</span>
+                      <span className="font-medium">
+                        {subscriber.name}
+                        {isSubscriberSuspended(subscriber) && (
+                          <span className="text-red-600 ml-1">(Suspended)</span>
+                        )}
+                      </span>
                       <span className="text-xs text-muted-foreground">
                         {subscriber.whatsapp_number}
                         {subscriber.email && ` • ${subscriber.email}`}

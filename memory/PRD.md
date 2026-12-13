@@ -1,5 +1,5 @@
 # E-Bill — Product Requirements Document
-<!-- Current Version: V9.69 (Latest Stable: V9.67) -->
+<!-- Current Version: V9.70 (Latest Stable: V9.67) -->
 
 ## Product Summary
 
@@ -33,7 +33,7 @@ Multi-tenant SaaS billing platform for ISP, broadband, and cable operators. Supp
 - Bulk subscriber CSV: one row per subscriber, plan columns suffixed `_1` through `_5`
 - Wallet crediting is GST-exclusive
 - Operator payment gateway keys enforced on public payments (no platform fallback)
-- Staff cannot perform destructive deletes
+- Staff cannot perform destructive deletes; non-staff operators can delete suspended subscribers (archiving to `deleted_subscribers` and viewable via **Deleted Users**)
 
 ## Key Workflows
 

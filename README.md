@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.69 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.70 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -43,6 +43,8 @@ git push origin live
 - Bulk upload: subscribers (multi-plan CSV), plans (invoice bulk-remind available via **Remind All**)
 - **Remind All** on Operator Invoices page: lets operators select any combination of `pending`, `partial`, and `overdue` invoices, previews count & total wallet cost (`₹0.50`/msg), and sends WhatsApp payment reminders in a background worker thread with per-send wallet deduction
 - Auto invoice generation via scheduled cron (blocked if wallet < ₹50) with tenure-scoped subscriber plan discounts (`discount_validity`)
+- Invoice creation subscriber search labels suspended customers clearly with `(Suspended)`
+- Suspended subscribers can be deleted by non-staff operators (`DELETE /api/operator/subscribers/{id}`), archiving their record to `deleted_subscribers` and loading the archived list in-page via **Deleted Users** beside **Bulk Upload**
 - Cancelled invoice tracking in operator dashboard, including paid-invoice cancellation with full payment, subscriber plan expiry, and consolidated invoice revert
 
 ### Payments

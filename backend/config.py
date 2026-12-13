@@ -1,6 +1,7 @@
 """Application configuration constants."""
 import os
 import logging
+import secrets
 from enum import Enum
 
 logger = logging.getLogger(__name__)
@@ -12,25 +13,34 @@ ENV = os.environ.get('ENV', 'development').lower()
 IS_PRODUCTION = ENV == 'production'
 IS_DEVELOPMENT = ENV == 'development'
 
+_WEAK_SECRET_DEFAULTS = {
+    "dev-key-change-in-production-2024",
+    "dev-password",
+    "Shubham@123",
+    "ebill_default_bk_pw_2024",
+    "changeme",
+    "secret",
+}
+
 # ============================================================================
-# Security Configuration (Required)
+# Security Configuration (Required in Production; Ephemeral Random in Dev)
 # ============================================================================
 JWT_SECRET = os.environ.get('JWT_SECRET')
-if not JWT_SECRET:
+if not JWT_SECRET or (IS_PRODUCTION and JWT_SECRET in _WEAK_SECRET_DEFAULTS):
     if IS_PRODUCTION:
-        raise ValueError("JWT_SECRET is required in production!")
-    JWT_SECRET = 'dev-key-change-in-production-2024'
-    logger.warning("JWT_SECRET not set — using insecure development fallback. Set JWT_SECRET in production.")
+        raise ValueError("Strong JWT_SECRET environment variable is required in production!")
+    JWT_SECRET = secrets.token_urlsafe(32)
+    logger.warning("JWT_SECRET not set — generated ephemeral development secret for this process.")
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
 
 BACKUP_PASSWORD = os.environ.get('BACKUP_PASSWORD')
-if not BACKUP_PASSWORD:
+if not BACKUP_PASSWORD or (IS_PRODUCTION and BACKUP_PASSWORD in _WEAK_SECRET_DEFAULTS):
     if IS_PRODUCTION:
-        raise ValueError("BACKUP_PASSWORD is required in production!")
-    BACKUP_PASSWORD = 'dev-password'
-    logger.warning("BACKUP_PASSWORD not set — using insecure development fallback. Set BACKUP_PASSWORD in production.")
+        raise ValueError("Strong BACKUP_PASSWORD environment variable is required in production!")
+    BACKUP_PASSWORD = secrets.token_urlsafe(24)
+    logger.warning("BACKUP_PASSWORD not set — generated ephemeral development secret for this process.")
 
 # ============================================================================
 # Database Configuration

@@ -1,7 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.69)
+## Completed (as of V9.70)
 
+- [x] Suspended-only subscriber deletion archiving into per-operator `deleted_subscribers`, **Deleted Users** list view beside **Bulk Upload** (`Subscribers.jsx`), and `(Suspended)` label in invoice creation subscriber selector (`Invoices.jsx`)
+- [x] Security hardening (`SEC-06`, `SEC-07`): enforced `API_DOCS_ENABLED`, request size caps (`MAX_JSON_SIZE`/`MAX_UPLOAD_SIZE`), and sliding-window rate limiting in `server.py`; removed weak hardcoded fallback secrets & unified `get_backup_password()`
 - [x] Cancel already-`paid` invoices with full payment snapshot & reset, subscriber plan expiry/addition revert, and un-consolidation (`operator.py`, `Invoices.jsx`)
 - [x] Technical flow fixes (`FLOW-02`, `FLOW-03`, `FLOW-04`): removed dead gateway stub & zombie WebJS routes/UI polling, added `whatsapp_web_templates` to backups + `ensure_indexes()` rebuild after restore, and switched all cron batch queries to unbounded cursor streaming (`_stream_cursor`)
 - [x] Security hardening (`SEC-04`, `SEC-08`, `SEC-10`): disabled OTP-bypass `/api/auth/register` (`410 Gone`), atomic `$inc` wallet operations & idempotent top-up claiming, and `SanitizedModel` schemas on support endpoints
