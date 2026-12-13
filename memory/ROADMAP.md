@@ -1,7 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.70)
+## Completed (as of V9.71)
 
+- [x] Auto-remove `POST /api/seed` once any non-deleted admin exists (`SEC-03` in `server.py`), persist background thread run history to `db.background_jobs` (`ARCH-01`), and modularize `operator.py`, `admin.py`, `Settings.jsx`, and `Invoices.jsx` (`ARCH-02`)
+- [x] Tenant purge & reset cleanup (`FLOW-05`), route RBAC alignment with preserved read-only Support access & clean async logout (`FLOW-06`), `PERF-01`/`PERF-02`/`PERF-03` polling removal, batched `$in` lookups, and compound + 90-day TTL MongoDB indexes
 - [x] Suspended-only subscriber deletion archiving into per-operator `deleted_subscribers`, **Deleted Users** list view beside **Bulk Upload** (`Subscribers.jsx`), and `(Suspended)` label in invoice creation subscriber selector (`Invoices.jsx`)
 - [x] Security hardening (`SEC-06`, `SEC-07`): enforced `API_DOCS_ENABLED`, request size caps (`MAX_JSON_SIZE`/`MAX_UPLOAD_SIZE`), and sliding-window rate limiting in `server.py`; removed weak hardcoded fallback secrets & unified `get_backup_password()`
 - [x] Cancel already-`paid` invoices with full payment snapshot & reset, subscriber plan expiry/addition revert, and un-consolidation (`operator.py`, `Invoices.jsx`)

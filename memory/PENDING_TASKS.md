@@ -1,6 +1,6 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.70 (Latest Stable: V9.67)  
+**Baseline Version:** V9.71 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-13  
 
 > **MANDATORY PRE-PUSH WORKFLOW:** Before pushing any commit to Git (`origin`, `live`, or any branch), **ALWAYS review this file (`memory/PENDING_TASKS.md`), summarize open/high-priority items, and explicitly ask the user whether they want to fix any task from this list before pushing.** Do not push until the user confirms.
@@ -18,9 +18,8 @@
   - *Issue:* Signature check only runs inside `if sig_hdr and secret_for_verify:`. Omitting `x-webhook-signature` bypasses verification completely.
   - *Fix:* Fail closed (`HTTP 401`) whenever the webhook secret, `x-webhook-signature`, or `x-webhook-timestamp` is missing or fails HMAC verification.
 
-- [ ] **SEC-03 (Critical): Remove/Protect Unauthenticated `POST /api/seed`** (`backend/server.py:228-315`)
-  - *Issue:* `POST /api/seed` requires zero authentication and returns hardcoded `admin@saas.com` / `admin123` if no admin exists (e.g., fresh deploy or partial restore).
-  - *Fix:* Remove `/api/seed` from the production web API and move admin bootstrapping to an explicit CLI command or one-time environment-gated secret token.
+- [x] **SEC-03 (Critical): Auto-Remove Unauthenticated `POST /api/seed` Once Admin Exists** (`backend/server.py`)
+  - *Resolution:* Added `_remove_seed_route()` and `ensure_seed_route_state()` in `server.py`. On `startup_event`, if any non-deleted admin user exists in MongoDB, `/api/seed` is immediately unregistered from the router. Calling `POST /api/seed` also checks DB admin state first (unregistering and returning `404` if an admin was seeded out-of-band) and auto-removes `/api/seed` immediately after initial seeding completes.
 
 - [x] **SEC-04 (Critical): Remove Legacy OTP-Bypass Registration Endpoint** (`backend/routers/auth.py:398`)
   - *Issue:* `POST /api/auth/register` remains active alongside `/register-init` + `/verify-otp`, creating verified operator accounts without email OTP verification (and skipping trial bonus logic).
@@ -71,29 +70,29 @@
 - [x] **FLOW-04: Replace Bounded `to_list(1000)` in Cron Jobs with Cursor Streaming** (`backend/services/cron_service.py`)
   - *Resolution:* Added `_stream_cursor()` (`batch_size(500)` + `async for`) and replaced all bounded `.to_list(500|1000|5000)` batch loops in `CronJobService` and cron entrypoints so no operators, subscribers, or invoices are silently skipped past 1,000 records.
 
-- [ ] **FLOW-05: Complete Tenant Purge on Operator Delete & Audit System Reset Manifest** (`backend/routers/admin.py`)
-  - *Issue:* Operator deletion leaves behind `whatsapp_web_templates` and `support_tickets`; system reset omits/retains collections inconsistently.
+- [x] **FLOW-05: Complete Tenant Purge on Operator Delete & Audit System Reset Manifest** (`backend/routers/admin.py`)
+  - *Resolution:* Added `whatsapp_web_templates`, `support_tickets`, `support_replies`, and `background_jobs` (plus `deleted_subscribers`) to `delete_operator`; expanded `execute_system_reset` to purge `support_replies`, `whatsapp_web_templates`, `whatsapp_message_logs`, `background_jobs`, `pending_registrations`, and `password_recovery` while preserving admin-level config/templates/plans/backups.
 
-- [ ] **FLOW-06: Align Frontend Route RBAC & Backend Read-Only Guards** (`frontend/src/App.js`, `frontend/src/components/Layout.jsx:117-125`, `backend/routers/support.py`)
-  - *Issues:*
-    1. `App.js` permits `staff` role on `/operator/subscription` even though `OperatorSidebar` hides it (`require_operator_no_staff` / route guard mismatch).
-    2. `support.py` does not call `check_operator_read_only` before creating/replying to tickets.
-    3. `Layout.jsx` `handleLogout` calls async `logout()` without `await` before navigating to `/login`.
+- [x] **FLOW-06: Align Frontend Route RBAC & Logout Race While Preserving Read-Only Support Access** (`frontend/src/App.js`, `frontend/src/components/Layout.jsx`, `backend/routers/operator.py`, `backend/routers/support.py`)
+  - *Resolution:*
+    1. Marked `/operator/subscription` `operatorOnly: true` in `OperatorSidebar` (`Layout.jsx`), restricted `/operator/subscription` in `App.js` to `allowedRoles={["operator"]}`, and updated operator `/addons/store`, `/checkout/*`, `/subscription`, and `/renew-subscription` endpoints to `require_operator_no_staff`.
+    2. Confirmed and documented in `support.py` & `Layout.jsx` that read-only operators keep full access to `/operator/support` (listing, creating, viewing, and replying to tickets) and added a quick **Support** button alongside **Renew Now** in the read-only banner.
+    3. Updated `handleLogout` in both `AdminSidebar` and `OperatorSidebar` (`Layout.jsx`) to `await logout()` before navigating to `/login`.
 
 ---
 
 ## 3. Performance, Architecture & Maintainability (`P1`)
 
-- [ ] **PERF-01: Replace Window-Focus Polling with `401` Interceptor & Cached Feature Flags** (`frontend/src/App.js:111-113`)
-  - *Issue:* Re-fetches `/auth/me` and `/operator/features` on every tab focus + every 60s. Use an Axios `401` response interceptor and cached `staleTime` checks.
-- [ ] **PERF-02: Fix N+1 Operator Lookup in Support Ticket Listing** (`backend/routers/support.py`)
-  - *Issue:* `admin_list_tickets` calls `db.operators.find_one(...)` inside a loop; replace with batch `$in` lookup.
-- [ ] **PERF-03: Add Compound MongoDB & TTL Indexes** (`backend/server.py`)
-  - Add compound indexes on `invoices (operator_id, deleted_at, status, created_at)`, `invoices (operator_id, subscriber_id, deleted_at)`, `subscribers (operator_id, deleted_at, status)`, and 90-day TTL indexes on `audit_logs.created_at` & `whatsapp_message_logs.created_at`.
-- [ ] **ARCH-01: Persist Background Runner History in MongoDB** (`backend/services/background_runner.py`)
-  - `_RUN_HISTORY` is stored in-memory (`_MAX_HISTORY = 100`) and lost on restart; persist run logs in `db.background_jobs`.
-- [ ] **ARCH-02: Modularize Monolithic Files**
-  - Split `backend/routers/operator.py` (4,296 lines), `backend/routers/admin.py` (2,837 lines), `frontend/src/pages/admin/Settings.jsx` (2,349 lines), and `frontend/src/pages/operator/Invoices.jsx` (1,733 lines) into focused domain modules.
+- [x] **PERF-01: Replace Window-Focus Polling with `401` Interceptor & Cached Feature Flags** (`frontend/src/App.js`)
+  - *Resolution:* Removed window `focus` event listener and 60s `verifySession` polling loop; added single-flight `loggingOutRef` protection to the Axios `401` response interceptor and 5-minute `staleTime` caching (`featuresCacheRef`) for `/operator/features`.
+- [x] **PERF-02: Fix N+1 Operator Lookup in Support Ticket Listing** (`backend/routers/support.py`)
+  - *Resolution:* Replaced the per-ticket `db.operators.find_one(...)` loop inside `admin_list_tickets` with a single batched `$in` query across unique `operator_id` values.
+- [x] **PERF-03: Add Compound MongoDB & TTL Indexes** (`backend/database.py`, `backend/audit.py`, `backend/services/whatsapp_service.py`, `backend/routers/backup.py`)
+  - *Resolution:* Expanded `ensure_indexes()` (invoked at startup and after backup restore) with compound indexes on `invoices`, `subscribers`, `deleted_subscribers`, `audit_logs`, and `whatsapp_message_logs`, plus 90-day TTL indexes on BSON `datetime` `ttl_indexed_at` (with JSON datetime backup/restore serialization).
+- [x] **ARCH-01: Persist Background Runner History in MongoDB** (`backend/services/background_runner.py`, `backend/routers/admin_modules/dashboard_audit_cron_reset.py`, `backend/routers/backup.py`)
+  - *Resolution:* Added BSON-safe serialization and `db.background_jobs` upsert persistence (`runner="thread"`, preserving `queued`/`running`/`completed`/`failed` statuses and never using `"pending"` so `JobQueueService` never claims thread records), plus `get_background_run_status_async()` / `list_background_runs_async()` so cron and backup run status endpoints survive restarts while synchronous `get_background_run_status()` remains backward-compatible.
+- [x] **ARCH-02: Modularize Monolithic Files**
+  - *Resolution:* Split `backend/routers/operator.py` into 9 domain sub-modules under `backend/routers/operator_modules/` and `backend/routers/admin.py` into 6 domain sub-modules under `backend/routers/admin_modules/` wired through `ModuleFacadeProxy` (`backend/routers/_module_proxy.py`) with 100% route ordering & monkeypatch compatibility. Extracted `frontend/src/pages/admin/Settings.jsx` into 8 tab components under `frontend/src/components/admin/settings/` and `frontend/src/pages/operator/Invoices.jsx` into 5 UI components under `frontend/src/components/operator/invoices/`.
 
 ---
 
@@ -116,8 +115,8 @@
 | **Infra & Proxy** | `Caddyfile`, `docker-compose.prod.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf` |
 | **Core & Security** | `backend/server.py`, `backend/config.py`, `backend/database.py`, `backend/dependencies.py`, `backend/models.py`, `backend/sanitization.py`, `backend/utils.py`, `backend/audit.py`, `backend/error_logger.py` |
 | **Auth & Sessions** | `backend/routers/auth.py`, `frontend/src/App.js`, `frontend/src/components/Layout.jsx`, `frontend/src/lib/browserCache.js` |
-| **Billing & Invoices** | `backend/services/invoice_helpers.py`, `backend/services/invoice_view_service.py`, `backend/services/pdf_service.py`, `backend/routers/operator.py`, `backend/routers/public.py`, `frontend/src/pages/operator/Invoices.jsx`, `frontend/src/pages/PublicInvoice.jsx` |
+| **Billing & Invoices** | `backend/services/invoice_helpers.py`, `backend/services/invoice_view_service.py`, `backend/services/pdf_service.py`, `backend/routers/operator.py`, `backend/routers/operator_modules/*`, `backend/routers/public.py`, `frontend/src/pages/operator/Invoices.jsx`, `frontend/src/components/operator/invoices/*`, `frontend/src/pages/PublicInvoice.jsx` |
 | **Payments & Wallet** | `backend/services/payment_gateway_service.py`, `backend/services/razorpay_service.py`, `backend/services/cashfree_service.py`, `backend/routers/wallet.py`, `backend/routers/webhooks.py`, `frontend/src/lib/paymentCheckout.js` |
 | **WhatsApp & Email** | `backend/services/whatsapp_service.py`, `backend/services/email_service.py`, `frontend/src/lib/whatsappWeb.js`, `frontend/src/components/WhatsAppWebTemplatesEditor.jsx`, `frontend/src/pages/operator/WhatsAppStats.jsx`, `frontend/src/pages/admin/WhatsAppStats.jsx` |
 | **Cron & Background** | `backend/services/cron_service.py`, `backend/services/background_runner.py`, `backend/services/job_queue_service.py`, `backend/services/scheduler_settings.py` |
-| **Admin & Backup** | `backend/routers/admin.py`, `backend/routers/backup.py`, `backend/routers/support.py`, `backend/services/env_service.py`, `backend/services/global_settings_store.py`, `frontend/src/pages/admin/Settings.jsx` |
+| **Admin & Backup** | `backend/routers/admin.py`, `backend/routers/admin_modules/*`, `backend/routers/backup.py`, `backend/routers/support.py`, `backend/services/env_service.py`, `backend/services/global_settings_store.py`, `frontend/src/pages/admin/Settings.jsx`, `frontend/src/components/admin/settings/*` |

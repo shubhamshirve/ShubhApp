@@ -16,6 +16,7 @@ async def log_audit(
     ip_address: Optional[str] = None,
     operator_id: Optional[str] = None
 ):
+    now = datetime.now(timezone.utc)
     audit_log = {
         "id": generate_id(),
         "user_id": user_id,
@@ -27,6 +28,7 @@ async def log_audit(
         "new_value": new_value,
         "ip_address": ip_address,
         "operator_id": operator_id,
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "created_at": now.isoformat(),
+        "ttl_indexed_at": now,
     }
     await db.audit_logs.insert_one(audit_log)

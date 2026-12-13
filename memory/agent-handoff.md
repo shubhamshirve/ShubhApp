@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-13
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.70
+**Latest Version:** V9.71
 **Latest Stable Update:** V9.67
 
 ---
@@ -18,9 +18,11 @@
 
 ### Auth & Sessions
 - JWT with single active session enforcement per user
+- `POST /api/seed` automatically unregisters itself on startup, if an admin appears out-of-band, and right after initial seeding (`SEC-03` in `server.py`)
 - Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
 - Production config enforces `API_DOCS_ENABLED` (`False` disables `/docs`/`/redoc`/`/openapi.json`), request body size caps (`MAX_JSON_SIZE` / `MAX_UPLOAD_SIZE`), sliding-window rate limiting (`SEC-06` in `server.py`), and strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` resolution (`SEC-07` in `config.py` / `env_service.py`)
 - Admin impersonation flow with return capability
+- Frontend `AuthContext` (`frontend/src/App.js`) handles session expiry via single-flight `401` interceptor and caches `/operator/features` for 5 minutes (`PERF-01`); sidebars `await logout()` cleanly and keep Support accessible to read-only operators (`FLOW-06`)
 
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)
@@ -105,11 +107,11 @@
 
 | File | Purpose |
 |------|---------|
-| `backend/routers/admin.py` | Admin API (operators, WA templates, WA stats, settings) |
-| `backend/routers/operator.py` | Operator API (invoices, subscribers, WA sends, payment links) |
+| `backend/routers/admin.py` | Admin router facade mounting 6 domain modules in `admin_modules/` (`saas_plans_addons`, `operators`, `settings_comms`, `whatsapp_config_gateways`, `whatsapp_templates_logs`, `dashboard_audit_cron_reset`) |
+| `backend/routers/operator.py` | Operator router facade mounting 9 domain modules in `operator_modules/` (`settings_profile`, `announcements_dashboard`, `addons_checkout`, `plans`, `subscribers`, `invoices_remind_all`, `invoices_payments`, `staff_gateway`, `reports_audit_whatsapp`) |
 | `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check |
-| `backend/services/background_runner.py` | Thread-isolated daemon runner (`spawn_background_thread`, overlap guard, status tracking) |
-| `backend/database.py` | Motor connection + `_ScopedDBProxy` (`ContextVar`) for thread-isolated DB handles |
+| `backend/services/background_runner.py` | Thread-isolated daemon runner persisting history to `db.background_jobs` (`runner="thread"`) with async post-restart lookups |
+| `backend/database.py` | Motor connection, `_ScopedDBProxy`, and `ensure_indexes()` compound + 90-day TTL indexes |
 | `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert, overdue sync |
 | `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
 | `backend/services/cashfree_service.py` | Cashfree PG API `2023-08-01` client (orders, verification, links, webhook HMAC, QR) |
@@ -120,13 +122,13 @@
 | `backend/models.py` | All Pydantic models incl. `WhatsAppTemplateTestRequest` |
 | `frontend/src/components/ListControls.jsx` | Shared 15-per-page `PaginationControls`, `SortableAmountHead`, sort/page helpers |
 | `frontend/src/components/SubscriberLedger.jsx` | Slide-over subscriber ledger with paginated/sortable invoice history |
-| `frontend/src/pages/operator/Invoices.jsx` | Invoice CRUD, search, pagination, amount sorting, payment recording |
+| `frontend/src/pages/operator/Invoices.jsx` | Invoice page container + 5 UI modules in `components/operator/invoices/` |
 | `frontend/src/pages/operator/Payments.jsx` | Received payments list + XLSX/CSV/print export |
 | `frontend/src/pages/operator/Announcements.jsx` | Announcements + `SubscriberPicker` multi-select |
 | `frontend/src/utils/dateFormat.js` | Shared `dd/mm/yyyy` date formatting helpers |
 | `frontend/src/pages/admin/WhatsAppTemplates.jsx` | Template CRUD + test dialog |
 | `frontend/src/pages/admin/WhatsAppStats.jsx` | Stats, logs, error logs |
-| `frontend/src/pages/admin/Settings.jsx` | Template assignment (incl. payment_due_reminder) |
+| `frontend/src/pages/admin/Settings.jsx` | Admin settings page container + 8 tab components in `components/admin/settings/` |
 | `vps-restart.sh` | VPS reboot auto-start & latest Docker image loader (`--install`, `--status`, manual start) |
 | `memory/PENDING_TASKS.md` | Security audit findings, broken flow fixes, fast Code Map & prioritized feature backlog (check before every `git push`) |
 

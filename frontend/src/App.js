@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster, toast } from "sonner";
-import { createContext, useContext, useState, useEffect, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useMemo, useRef } from "react";
 import axios from "axios";
 
 // Pages
@@ -54,31 +54,52 @@ const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [features, setFeatures] = useState({});
+  const FEATURES_STALE_MS = 5 * 60 * 1000;
+  const featuresCacheRef = useRef({ key: "", fetchedAt: 0, data: {} });
+  const loggingOutRef = useRef(false);
 
-  const refreshCurrentUser = async () => {
+  const loadFeatures = async (role, operatorId = null, { force = false } = {}) => {
+    if (role === "operator" || role === "staff") {
+      const cacheKey = `${role}:${operatorId || ""}`;
+      const cached = featuresCacheRef.current;
+      if (
+        !force &&
+        cached.key === cacheKey &&
+        Date.now() - cached.fetchedAt < FEATURES_STALE_MS
+      ) {
+        setFeatures(cached.data);
+        return cached.data;
+      }
+      try {
+        const res = await axios.get(`${API}/operator/features`, {
+          withCredentials: true
+        });
+        const data = res.data || {};
+        featuresCacheRef.current = { key: cacheKey, fetchedAt: Date.now(), data };
+        setFeatures(data);
+        return data;
+      } catch {
+        setFeatures({});
+        return {};
+      }
+    } else {
+      featuresCacheRef.current = { key: "", fetchedAt: 0, data: {} };
+      setFeatures({});
+      return {};
+    }
+  };
+
+  const refreshCurrentUser = async ({ forceFeatures = false } = {}) => {
     try {
       const response = await axios.get(`${API}/auth/me`, {
         withCredentials: true  // Send cookies with request
       });
       setUser(response.data);
-      await loadFeatures(response.data.role);
+      await loadFeatures(response.data.role, response.data.operator_id, { force: forceFeatures });
       return response.data;
     } catch (error) {
       setUser(null);
       return null;
-    }
-  };
-
-  const loadFeatures = async (role) => {
-    if (role === "operator" || role === "staff") {
-      try {
-        const res = await axios.get(`${API}/operator/features`, {
-          withCredentials: true
-        });
-        setFeatures(res.data);
-      } catch { setFeatures({}); }
-    } else {
-      setFeatures({});
     }
   };
 
@@ -94,30 +115,6 @@ const AuthProvider = ({ children }) => {
     initAuth();
   }, []);
 
-  useEffect(() => {
-    if (!user) return undefined;
-
-    const verifySession = async () => {
-      try {
-        await refreshCurrentUser();
-      } catch (error) {
-        if (error.response?.status === 401) {
-          toast.error("Session expired. Please log in again.");
-          logout();
-        }
-      }
-    };
-
-    const intervalId = window.setInterval(verifySession, 60000);
-    const handleFocus = () => verifySession();
-    window.addEventListener("focus", handleFocus);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [user]);
-
   const login = async (email, password) => {
     const response = await axios.post(
       `${API}/auth/login`, 
@@ -125,9 +122,11 @@ const AuthProvider = ({ children }) => {
       { withCredentials: true }  // Allow cookies to be set
     );
     const { user: userData } = response.data;
+    loggingOutRef.current = false;
+    featuresCacheRef.current = { key: "", fetchedAt: 0, data: {} };
     await clearBrowserCache();
     setUser(userData);
-    await loadFeatures(userData.role);
+    await loadFeatures(userData.role, userData.operator_id, { force: true });
     return userData;
   };
 
@@ -138,9 +137,11 @@ const AuthProvider = ({ children }) => {
       { withCredentials: true }
     );
     const { user: userData } = response.data;
+    loggingOutRef.current = false;
+    featuresCacheRef.current = { key: "", fetchedAt: 0, data: {} };
     await clearBrowserCache();
     setUser(userData);
-    await loadFeatures(userData.role);
+    await loadFeatures(userData.role, userData.operator_id, { force: true });
     return userData;
   };
 
@@ -154,11 +155,12 @@ const AuthProvider = ({ children }) => {
     } catch (error) {
       // Ignore errors on logout
     }
+    featuresCacheRef.current = { key: "", fetchedAt: 0, data: {} };
     setUser(null);
     setFeatures({});
   };
 
-  // Create axios instance with credentials
+  // Create axios instance with credentials and 401 session-expiry handler
   const authAxios = useMemo(() => {
     const instance = axios.create({
       baseURL: API,
@@ -168,9 +170,12 @@ const AuthProvider = ({ children }) => {
     instance.interceptors.response.use(
       (response) => response,
       (error) => {
-        if (error.response?.status === 401 && user) {
+        if (error.response?.status === 401 && user && !loggingOutRef.current) {
+          loggingOutRef.current = true;
           toast.error("Session expired. Please log in again.");
-          logout();
+          logout().finally(() => {
+            loggingOutRef.current = false;
+          });
         }
         return Promise.reject(error);
       }
@@ -359,7 +364,7 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/operator/subscription" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator"]}>
               <OperatorSubscription />
             </ProtectedRoute>
           } />

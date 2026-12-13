@@ -91,8 +91,8 @@ def test_flow03_backup_includes_whatsapp_web_templates_and_rebuilds_indexes():
         assert "whatsapp_web_templates" in res["collections_restored"]
         assert len(fake_db.whatsapp_web_templates.docs) == 1
         assert fake_db.whatsapp_web_templates.docs[0]["pending_template"] == "Hi {subscriber_name} 👋"
-        assert len(fake_db.whatsapp_message_logs.indexes_created) == 1
-        assert fake_db.whatsapp_message_logs.indexes_created[0][0][0][0] == "message_id"
+        assert len(fake_db.whatsapp_message_logs.indexes_created) >= 1
+        assert any(keys[0][0] == "message_id" for keys, _ in fake_db.whatsapp_message_logs.indexes_created)
         assert len(fake_db.webhook_events.indexes_created) == 1
         assert fake_db.webhook_events.indexes_created[0][0][0][0] == "received_at"
 

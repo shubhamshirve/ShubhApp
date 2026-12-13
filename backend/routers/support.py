@@ -18,6 +18,8 @@ VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
 
 
 # ─── Operator/Staff Endpoints ──────────────────────────────────────────────────
+# Support endpoints intentionally remain accessible even when an operator account
+# is in read-only mode so operators can always view, create, and reply to tickets.
 
 @router.post("/operator/support/tickets")
 async def create_ticket(
@@ -157,11 +159,20 @@ async def admin_list_tickets(
     tickets = await db.support_tickets.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     total = await db.support_tickets.count_documents(query)
 
-    # Enrich with company_name
-    enriched = []
-    for t in tickets:
-        op = await db.operators.find_one({"id": t["operator_id"]}, {"_id": 0, "company_name": 1})
-        enriched.append({**t, "company_name": (op or {}).get("company_name", "Unknown")})
+    # Batch-fetch operator company names (avoid N+1 queries)
+    operator_ids = list({t.get("operator_id") for t in tickets if t.get("operator_id")})
+    operator_name_map = {}
+    if operator_ids:
+        operators = await db.operators.find(
+            {"id": {"$in": operator_ids}},
+            {"_id": 0, "id": 1, "company_name": 1},
+        ).to_list(len(operator_ids))
+        operator_name_map = {op["id"]: op.get("company_name", "Unknown") for op in operators}
+
+    enriched = [
+        {**t, "company_name": operator_name_map.get(t.get("operator_id"), "Unknown")}
+        for t in tickets
+    ]
 
     return {"tickets": enriched, "total": total}
 

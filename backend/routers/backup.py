@@ -14,7 +14,11 @@ from database import db, ensure_indexes
 from dependencies import require_admin
 from utils import generate_id
 from sanitization import SanitizedModel, sanitize_text
-from services.background_runner import spawn_background_thread, get_background_run_status
+from services.background_runner import (
+    spawn_background_thread,
+    get_background_run_status,
+    get_background_run_status_async,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +98,16 @@ class RestoreRequest(SanitizedModel):
 
 # ── Internal helpers ────────────────────────────────────────────────────────
 
+def _json_default(obj):
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    return str(obj)
+
+
 def _write_backup_gzip(filepath: Path, payload: dict) -> int:
     """Synchronous gzip+JSON write helper offloaded via asyncio.to_thread."""
     with gzip.open(filepath, "wt", encoding="utf-8") as f:
-        json.dump(payload, f)
+        json.dump(payload, f, default=_json_default)
     return filepath.stat().st_size
 
 
@@ -279,6 +289,14 @@ async def _do_restore(backup_id: str, data: dict, target_db=None) -> dict:
         try:
             await worker_db[col].delete_many({})
             if docs:
+                if col in ("audit_logs", "whatsapp_message_logs"):
+                    for d in docs:
+                        ttl_val = d.get("ttl_indexed_at")
+                        if isinstance(ttl_val, str):
+                            try:
+                                d["ttl_indexed_at"] = datetime.fromisoformat(ttl_val.replace("Z", "+00:00"))
+                            except ValueError:
+                                pass
                 await worker_db[col].insert_many(docs)
                 records_restored += len(docs)
             restored.append(col)
@@ -540,7 +558,7 @@ async def purge_old_backups(
 @router.get("/runs/{run_id}")
 async def get_backup_run_status(run_id: str, current_user: dict = Depends(require_admin)):
     """Check execution status of a background backup/restore/purge run."""
-    status_info = get_background_run_status(run_id)
+    status_info = await get_background_run_status_async(run_id, target_db=db)
     if not status_info:
         raise HTTPException(status_code=404, detail="Backup task run not found")
     return status_info

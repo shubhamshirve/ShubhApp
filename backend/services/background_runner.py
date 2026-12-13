@@ -17,20 +17,127 @@ _RUN_HISTORY: dict[str, dict[str, Any]] = {}
 _MAX_HISTORY = 100
 
 
-def _record_run(run_id: str, **updates) -> None:
+def _serialize_for_mongo(value: Any, _depth: int = 0) -> Any:
+    """Recursively convert values into BSON/JSON-safe structures for background_jobs persistence."""
+    if _depth > 6:
+        return str(value)
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(k): _serialize_for_mongo(v, _depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_serialize_for_mongo(v, _depth + 1) for v in value]
+    return str(value)
+
+
+def _record_run(run_id: str, **updates) -> dict[str, Any]:
     with _LOCK:
-        entry = _RUN_HISTORY.setdefault(run_id, {"run_id": run_id})
+        entry = _RUN_HISTORY.setdefault(run_id, {"run_id": run_id, "id": run_id, "runner": "thread"})
         entry.update(updates)
         if len(_RUN_HISTORY) > _MAX_HISTORY:
             oldest_key = next(iter(_RUN_HISTORY))
             _RUN_HISTORY.pop(oldest_key, None)
+        return dict(entry)
+
+
+async def _persist_run(target_db: Any, run_id: str, entry: dict[str, Any]) -> None:
+    """Persist a thread run record into MongoDB background_jobs (survives restarts)."""
+    if target_db is None or not hasattr(target_db, "background_jobs"):
+        return
+    try:
+        doc = _serialize_for_mongo(entry)
+        doc["id"] = run_id
+        doc["run_id"] = run_id
+        doc["runner"] = "thread"
+        doc.setdefault("type", f"thread:{doc.get('name') or 'task'}")
+        doc.setdefault("created_at", doc.get("queued_at") or datetime.now(timezone.utc).isoformat())
+        doc["updated_at"] = datetime.now(timezone.utc).isoformat()
+        await target_db.background_jobs.update_one(
+            {"id": run_id},
+            {"$set": doc},
+            upsert=True,
+        )
+    except Exception:
+        logger.warning("Failed to persist background run '%s' to background_jobs", run_id, exc_info=True)
 
 
 def get_background_run_status(run_id: str) -> Optional[dict[str, Any]]:
-    """Return a copy of the tracked status dict for a background run, if present."""
+    """Return a copy of the tracked status dict for a background run from memory, if present."""
     with _LOCK:
         entry = _RUN_HISTORY.get(run_id)
         return dict(entry) if entry else None
+
+
+async def get_background_run_status_async(
+    run_id: str,
+    target_db: Any = None,
+) -> Optional[dict[str, Any]]:
+    """Return background run status from memory, falling back to MongoDB background_jobs."""
+    in_memory = get_background_run_status(run_id)
+    if in_memory:
+        return in_memory
+
+    tdb = target_db
+    if tdb is None:
+        from database import db as default_db
+        tdb = default_db
+    if tdb is None or not hasattr(tdb, "background_jobs"):
+        return None
+    try:
+        doc = await tdb.background_jobs.find_one(
+            {"$or": [{"id": run_id}, {"run_id": run_id}], "runner": "thread"},
+            {"_id": 0},
+        )
+        return dict(doc) if doc else None
+    except Exception:
+        logger.warning("Failed to query persisted background run '%s'", run_id, exc_info=True)
+        return None
+
+
+async def list_background_runs_async(
+    target_db: Any = None,
+    *,
+    limit: int = 50,
+    name: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    """List recent thread background runs across memory and persisted MongoDB history."""
+    merged: dict[str, dict[str, Any]] = {}
+    tdb = target_db
+    if tdb is None:
+        from database import db as default_db
+        tdb = default_db
+    if tdb is not None and hasattr(tdb, "background_jobs"):
+        try:
+            query: dict[str, Any] = {"runner": "thread"}
+            if name:
+                query["name"] = name
+            cursor = (
+                tdb.background_jobs.find(query, {"_id": 0})
+                .sort("queued_at", -1)
+                .limit(limit)
+            )
+            docs = await cursor.to_list(length=limit)
+            for doc in docs:
+                rid = doc.get("run_id") or doc.get("id")
+                if rid:
+                    merged[rid] = dict(doc)
+        except Exception:
+            logger.warning("Failed to list persisted background runs", exc_info=True)
+
+    with _LOCK:
+        for rid, entry in _RUN_HISTORY.items():
+            if name and entry.get("name") != name:
+                continue
+            merged[rid] = dict(entry)
+
+    items = sorted(
+        merged.values(),
+        key=lambda d: d.get("queued_at") or d.get("started_at") or "",
+        reverse=True,
+    )
+    return items[:limit]
 
 
 def spawn_background_thread(
@@ -69,7 +176,7 @@ def spawn_background_thread(
     use_isolated_motor = target_db is None or isinstance(target_db, _ScopedDBProxy)
 
     def _worker():
-        _record_run(
+        running_snapshot = _record_run(
             run_id,
             status="running",
             started_at=datetime.now(timezone.utc).isoformat(),
@@ -83,21 +190,24 @@ def spawn_background_thread(
                 thread_client, worker_db = create_isolated_db()
             token = _scoped_db.set(worker_db)
             try:
+                await _persist_run(worker_db, run_id, running_snapshot)
                 result = await coro_factory(worker_db)
-                _record_run(
+                completed_snapshot = _record_run(
                     run_id,
                     status="completed",
                     completed_at=datetime.now(timezone.utc).isoformat(),
                     result=result,
                 )
+                await _persist_run(worker_db, run_id, completed_snapshot)
             except Exception as exc:
                 logger.exception("Background task '%s' (run_id=%s) failed", name, run_id)
-                _record_run(
+                failed_snapshot = _record_run(
                     run_id,
                     status="failed",
                     completed_at=datetime.now(timezone.utc).isoformat(),
                     error=str(exc),
                 )
+                await _persist_run(worker_db, run_id, failed_snapshot)
                 if on_error is not None:
                     try:
                         await on_error(worker_db, exc)

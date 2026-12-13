@@ -342,9 +342,45 @@ async def health_check():
     return {"status": "healthy", "service": "E-Bill - ISP & Cable Billing Solutions"}
 
 
+def _remove_seed_route(app_instance=None) -> bool:
+    """Unregister POST /api/seed once an admin user exists in the database."""
+    target_app = app_instance or app
+    before = len(target_app.router.routes)
+    target_app.router.routes[:] = [
+        r for r in target_app.router.routes
+        if getattr(r, "path", None) != "/api/seed"
+    ]
+    removed = len(target_app.router.routes) != before
+    if removed:
+        target_app.openapi_schema = None
+        logger.info("SEC-03: Removed /api/seed endpoint because an admin user exists.")
+    return removed
+
+
+async def ensure_seed_route_state(app_instance=None, target_db=None) -> bool:
+    """Remove /api/seed if an active admin exists in MongoDB. Returns True if removed."""
+    active_db = target_db or db
+    try:
+        admin_exists = await active_db.users.find_one(
+            {"role": "admin", "deleted_at": None},
+            {"_id": 1},
+        )
+    except Exception as exc:
+        logger.warning(f"SEC-03: Could not inspect admin seed state: {exc}")
+        return False
+    if admin_exists:
+        _remove_seed_route(app_instance or app)
+        return True
+    return False
+
+
 @app.post("/api/seed")
 async def seed_data():
-    """Seed initial admin, addons, and default SaaS plans (idempotent)."""
+    """Seed initial admin, addons, and default SaaS plans (auto-removed once admin exists)."""
+    from fastapi import HTTPException
+    if await ensure_seed_route_state(app, db):
+        raise HTTPException(status_code=404, detail="Not Found")
+
     _ensure_env_files()
     from utils import generate_id, hash_password
     from datetime import datetime, timezone
@@ -424,6 +460,7 @@ async def seed_data():
     if not seeded:
         return {"message": "Data already seeded (migration applied)"}
 
+    await ensure_seed_route_state(app, db)
     return {
         "message": "Data seeded successfully",
         "seeded": seeded,
@@ -439,6 +476,7 @@ async def startup_event():
     """Start scheduled jobs and ensure DB indexes exist."""
     from database import ensure_indexes
     await ensure_indexes(db)
+    await ensure_seed_route_state(app, db)
 
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
     from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED

@@ -545,7 +545,8 @@ async def log_whatsapp_message(
     """Log a WhatsApp message send attempt to the whatsapp_message_logs collection."""
     try:
         from utils import generate_id
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
         log = {
             "id": generate_id(),
             "operator_id": operator_id,
@@ -569,6 +570,7 @@ async def log_whatsapp_message(
             "invoice_number": invoice_number,
             "trigger": trigger,
             "created_at": now_iso,
+            "ttl_indexed_at": now,
         }
         await db.whatsapp_message_logs.insert_one(log)
     except Exception as e:

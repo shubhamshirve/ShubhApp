@@ -45,8 +45,8 @@ const AdminSidebar = ({ isOpen, onClose }) => {
     { href: "/admin/audit-logs", label: "Audit Logs", icon: ClipboardList },
   ];
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
@@ -149,7 +149,7 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
     { href: "/operator/staff",        label: "Staff",        icon: UserCog,         feature: "staff_management", operatorOnly: true },
     { href: "/operator/reports",      label: "Reports",      icon: BarChart3,       always: true },
     { href: "/operator/support",      label: "Support",      icon: MessageSquare,   always: true },
-    { href: "/operator/subscription", label: "Subscription", icon: CreditCard,      always: true },
+    { href: "/operator/subscription", label: "Subscription", icon: CreditCard,      always: true, operatorOnly: true },
     { href: "/operator/settings",     label: "Settings",     icon: Settings,        always: true, operatorOnly: true },
   ];
 
@@ -159,8 +159,8 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
     return true;
   });
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
@@ -389,14 +389,26 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
                   <p className="font-medium text-amber-800">Your account is in read-only mode</p>
                   <p className="text-sm text-amber-700">Please renew your subscription to continue using all features.</p>
                 </div>
-                <Button 
-                  className="ml-auto bg-amber-600 hover:bg-amber-700" 
-                  size="sm"
-                  onClick={() => navigate("/operator/subscription")}
-                  data-testid="renew-now-banner-btn"
-                >
-                  Renew Now
-                </Button>
+                <div className="ml-auto flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("/operator/support")}
+                    data-testid="readonly-support-btn"
+                  >
+                    Support
+                  </Button>
+                  {user?.role !== "staff" && (
+                    <Button 
+                      className="bg-amber-600 hover:bg-amber-700" 
+                      size="sm"
+                      onClick={() => navigate("/operator/subscription")}
+                      data-testid="renew-now-banner-btn"
+                    >
+                      Renew Now
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           )}

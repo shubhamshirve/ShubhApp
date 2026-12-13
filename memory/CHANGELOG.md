@@ -1,8 +1,33 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.70
+# Current Version: V9.71
 # Latest Stable Update: V9.67
 
 ## 2026-12-13
+
+### V9.71 — Architecture & Performance Optimization, RBAC/Tenant Cleanup & Auto-Seed Hardening (SEC-03, FLOW-05/06, PERF-01/02/03, ARCH-01/02)
+
+- **Auto-Remove `POST /api/seed` Once Admin Exists (`SEC-03`, `backend/server.py`)**:
+  - Added `_remove_seed_route()` and `ensure_seed_route_state()` invoked during `startup_event()`, at the start of `seed_data()` (blocking out-of-band seeded DBs with HTTP `404`), and right after initial seeding completes so `/api/seed` is automatically unregistered once any non-deleted admin exists.
+- **Complete Tenant Purge & System Reset Cleanup (`FLOW-05`, `backend/routers/admin_modules/operators.py`, `backend/routers/admin_modules/dashboard_audit_cron_reset.py`)**:
+  - Updated `delete_operator` to also remove `whatsapp_web_templates`, `support_tickets`, `support_replies`, `background_jobs`, and `deleted_subscribers`.
+  - Updated `execute_system_reset` to also clear `support_replies`, `whatsapp_web_templates`, `whatsapp_message_logs`, `background_jobs`, `pending_registrations`, and `password_recovery` while keeping admin settings/templates/plans/backups intact.
+- **Frontend Route RBAC, Read-Only Support Access & Logout Race Fix (`FLOW-06`, `frontend/src/App.js`, `frontend/src/components/Layout.jsx`, `backend/routers/operator_modules/addons_checkout.py`, `backend/routers/support.py`)**:
+  - Restricted `/operator/subscription` in `App.js` and `OperatorSidebar` (`operatorOnly: true`) and switched operator addon/checkout/subscription/renew endpoints to `require_operator_no_staff`.
+  - Preserved full `/operator/support` ticket access for read-only operators and added a quick **Support** button in the read-only banner; updated `handleLogout` in both sidebars to `await logout()` before navigation.
+- **Polling Removal, Cached Feature Flags & N+1 Fix (`PERF-01` & `PERF-02`, `frontend/src/App.js`, `backend/routers/support.py`)**:
+  - Removed window focus and 60s `verifySession` polling intervals in `App.js`, added single-flight `loggingOutRef` 401 handling, and added 5-minute `featuresCacheRef` caching for `/operator/features`.
+  - Replaced per-ticket `db.operators.find_one(...)` queries in `admin_list_tickets` with a single batched `$in` lookup.
+- **Compound MongoDB & 90-Day TTL Indexes (`PERF-03`, `backend/database.py`, `backend/audit.py`, `backend/services/whatsapp_service.py`, `backend/routers/backup.py`)**:
+  - Expanded `ensure_indexes()` (startup + post-restore) with compound query indexes on `invoices`, `subscribers`, `deleted_subscribers`, `audit_logs`, and `whatsapp_message_logs`, plus 90-day TTL indexes on BSON `ttl_indexed_at` datetimes (with backup JSON roundtrip support).
+- **Persist Background Runner History (`ARCH-01`, `backend/services/background_runner.py`, `backend/routers/backup.py`, `backend/routers/admin_modules/dashboard_audit_cron_reset.py`)**:
+  - Persisted thread background task state (`runner="thread"`, never `"pending"`) into `db.background_jobs` and added `get_background_run_status_async()` / `list_background_runs_async()` with MongoDB fallback across restarts while preserving synchronous `get_background_run_status()`.
+- **Modularize Backend & Frontend Monoliths (`ARCH-02`)**:
+  - Split `backend/routers/operator.py` into 9 modules under `backend/routers/operator_modules/` and `backend/routers/admin.py` into 6 modules under `backend/routers/admin_modules/` wired via `ModuleFacadeProxy` (`backend/routers/_module_proxy.py`), preserving all routes and monkeypatch behavior.
+  - Extracted `frontend/src/pages/admin/Settings.jsx` into 8 tab components under `frontend/src/components/admin/settings/` and `frontend/src/pages/operator/Invoices.jsx` into 5 UI components under `frontend/src/components/operator/invoices/`.
+- **Tests (`backend/tests/test_sec03_arch01_arch02.py`, `backend/tests/test_flows_05_06.py`, `backend/tests/test_perf_01_02_03.py`)**:
+  - Verified **51/51** offline unit tests passing across all 8 offline test suites + `py_compile` + `@babel/parser` JSX syntax verification across all split/edited `.jsx` files.
+
+---
 
 ### V9.70 — Suspended Subscriber Archive & Delete + Invoice Status Label + Security Hardening (SEC-06, SEC-07)
 

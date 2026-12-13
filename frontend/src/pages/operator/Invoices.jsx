@@ -1,17 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
-import { Card, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
-import { Label } from "../../components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "../../components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -19,230 +10,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "../../components/ui/command";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../../components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../components/ui/dropdown-menu";
-import { Calendar } from "../../components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "../../components/ui/popover";
 import { toast } from "sonner";
-import { PlanCombobox } from "../../components/PlanCombobox";
 import { renderWhatsAppWebMessage, buildWhatsAppWebUrl } from "../../lib/whatsappWeb";
 import {
   DEFAULT_PAGE_SIZE,
-  SortableAmountHead,
   sortItemsByField,
-  toggleSortConfig,
 } from "../../components/ListControls";
 import { format } from "date-fns";
-import { formatDate, formatDateTime } from "../../utils/dateFormat";
-import { 
-  Plus, 
-  Search, 
-  MoreVertical, 
-  FileText, 
-  CheckCircle, 
-  Clock,
-  AlertTriangle,
-  XCircle,
-  CalendarIcon,
-  IndianRupee,
-  Link2,
-  Download,
-  QrCode,
-  Send,
-  Bell,
-  MessageCircle,
-  MessageSquare,
-  ExternalLink,
-  Pencil,
-  Trash2,
-  Wallet,
-  AlertCircle,
-  Loader2,
-  Smartphone,
-  ChevronsUpDown,
-  Check,
-} from "lucide-react";
+import { formatDate } from "../../utils/dateFormat";
+import { Plus, Search, Bell } from "lucide-react";
+import { SearchableSubscriberSelect, formatSubscriberName } from "../../components/operator/invoices/SearchableSubscriberSelect";
+import { InvoiceTable } from "../../components/operator/invoices/InvoiceTable";
+import { InvoiceFormDialog } from "../../components/operator/invoices/InvoiceFormDialog";
+import { RemindAllDialog } from "../../components/operator/invoices/RemindAllDialog";
+import { InvoiceActionDialogs } from "../../components/operator/invoices/InvoiceActionDialogs";
 
-const isSubscriberSuspended = (sub) => {
-  const status = String(sub?.status || "").toLowerCase();
-  return status === "inactive" || status === "suspended";
-};
-
-const formatSubscriberName = (sub) => {
-  if (!sub) return "";
-  return isSubscriberSuspended(sub) ? `${sub.name} (Suspended)` : sub.name;
-};
-
-const SearchableSubscriberSelect = ({ value, onSelect, authAxios, subscribers = [], fallbackName = "" }) => {
-  const [open, setOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [searching, setSearching] = useState(false);
-  const [selectedSubscriber, setSelectedSubscriber] = useState(null);
-
-  // Debounced search
-  useEffect(() => {
-    if (!open) return;
-    
-    const timeoutId = setTimeout(() => {
-      searchSubscribers(searchQuery);
-    }, 300);
-    
-    return () => clearTimeout(timeoutId);
-  }, [searchQuery, open]);
-
-  // Load selected subscriber details when value changes
-  useEffect(() => {
-    if (!value) {
-      setSelectedSubscriber(null);
-      return;
-    }
-    if (selectedSubscriber && selectedSubscriber.id === value) return;
-    const localMatch = subscribers.find((s) => s.id === value);
-    if (localMatch) {
-      setSelectedSubscriber(localMatch);
-      return;
-    }
-    let cancelled = false;
-    setSelectedSubscriber(null);
-    authAxios.get(`/operator/subscribers/${value}`)
-      .then((res) => {
-        if (!cancelled && res.data) {
-          setSelectedSubscriber(res.data);
-        }
-      })
-      .catch(() => {
-        // Fallback to search endpoint if direct lookup fails
-        authAxios.get(`/operator/subscribers/search?q=${encodeURIComponent(fallbackName || "")}&limit=100`)
-          .then((res) => {
-            if (cancelled) return;
-            const found = res.data.find((s) => s.id === value);
-            if (found) setSelectedSubscriber(found);
-          })
-          .catch((err) => console.error("Failed to load subscriber", err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [value, subscribers, fallbackName]);
-
-  const searchSubscribers = async (query) => {
-    setSearching(true);
-    try {
-      const response = await authAxios.get(`/operator/subscribers/search?q=${encodeURIComponent(query)}&limit=50`);
-      setSearchResults(response.data);
-    } catch (error) {
-      console.error("Failed to search subscribers", error);
-      toast.error("Failed to search subscribers");
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const handleSelect = (subscriber) => {
-    setSelectedSubscriber(subscriber);
-    onSelect(subscriber.id);
-    setOpen(false);
-  };
-
-  const displaySubscriberLabel = selectedSubscriber
-    ? `${formatSubscriberName(selectedSubscriber)}${selectedSubscriber.whatsapp_number ? ` - ${selectedSubscriber.whatsapp_number}` : ""}`
-    : value && fallbackName
-    ? fallbackName
-    : null;
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="w-full justify-between bg-white"
-          data-testid="invoice-subscriber-select"
-        >
-          {displaySubscriberLabel ? (
-            <span className="truncate">{displaySubscriberLabel}</span>
-          ) : (
-            <span className="text-muted-foreground">Select subscriber...</span>
-          )}
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[400px] p-0 z-[100]" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput 
-            placeholder="Search by name, phone, email..." 
-            value={searchQuery}
-            onValueChange={setSearchQuery}
-          />
-          <CommandList>
-            {searching ? (
-              <div className="py-6 text-center text-sm">
-                <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-              </div>
-            ) : searchResults.length === 0 ? (
-              <CommandEmpty>No subscribers found.</CommandEmpty>
-            ) : (
-              <CommandGroup>
-                {searchResults.map((subscriber) => (
-                  <CommandItem
-                    key={subscriber.id}
-                    value={subscriber.id}
-                    onSelect={() => handleSelect(subscriber)}
-                    className="cursor-pointer"
-                  >
-                    <Check
-                      className={`mr-2 h-4 w-4 ${
-                        value === subscriber.id ? "opacity-100" : "opacity-0"
-                      }`}
-                    />
-                    <div className="flex flex-col">
-                      <span className="font-medium">
-                        {subscriber.name}
-                        {isSubscriberSuspended(subscriber) && (
-                          <span className="text-red-600 ml-1">(Suspended)</span>
-                        )}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {subscriber.whatsapp_number}
-                        {subscriber.email && ` • ${subscriber.email}`}
-                      </span>
-                    </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-};
 
 const PAYMENT_MODE_OPTIONS = [
   { value: "cash", label: "Cash" },
@@ -872,173 +654,6 @@ const OperatorInvoices = () => {
 
   const isReadOnly = dashboardStats?.is_read_only;
 
-  const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
-    <TableRow key={invoice.id} data-testid={`invoice-row-${invoice.id}`}>
-      <TableCell>
-        <span className="font-mono text-sm font-medium">{invoice.invoice_number}</span>
-      </TableCell>
-      {!hideSubscriber && (
-        <TableCell>
-          <span className="font-medium block">{invoice.subscriber_name}</span>
-        </TableCell>
-      )}
-      <TableCell>
-        <div className="space-y-1">
-          {invoice.line_items?.map((item, idx) => {
-            const validity = getValidityLabel(item);
-            return (
-              <span
-                key={idx}
-                className={`text-xs px-1.5 py-0.5 rounded block w-fit ${
-                  item.is_custom ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                {item.is_custom ? (item.description || item.plan_name) : item.plan_name}
-                {item.is_custom && <span className="ml-1 opacity-60">(custom)</span>}
-                {!item.is_custom && validity && (
-                  <span className="ml-2 opacity-70 border-l border-slate-300 pl-2">{validity}</span>
-                )}
-              </span>
-            );
-          })}
-          {(!invoice.line_items || invoice.line_items.length === 0) && (
-            <span className="text-xs text-slate-400">{invoice.plan_name}</span>
-          )}
-        </div>
-      </TableCell>
-      <TableCell>
-        <div>
-          <span className="font-medium">₹{invoice.final_amount.toLocaleString("en-IN")}</span>
-          {invoice.tax_amount > 0 && (
-            <span className="text-xs text-slate-500 block">Tax: ₹{invoice.tax_amount}</span>
-          )}
-          {invoice.status === "partial" && invoice.amount_paid > 0 && (
-            <>
-              <span className="text-xs text-orange-600 block">
-                Paid: ₹{invoice.amount_paid.toLocaleString("en-IN")} · Balance: ₹{(invoice.final_amount - invoice.amount_paid).toLocaleString("en-IN")}
-              </span>
-              {(invoice.payments_received || []).map((rec, ri) => {
-                const modeLabels = { cash: "Cash", own_upi: "UPI", bank_transfer: "Bank Transfer", cheque: "Cheque" };
-                return (
-                  <span key={ri} className="text-xs text-slate-400 block">
-                    #{ri + 1} ₹{Number(rec.amount).toLocaleString("en-IN")} · {modeLabels[rec.mode] || rec.mode} · {rec.date ? formatDate(rec.date) : "—"}
-                  </span>
-                );
-              })}
-            </>
-          )}
-        </div>
-      </TableCell>
-      <TableCell className="text-sm text-slate-500">
-        {invoice.invoice_date
-          ? formatDate(invoice.invoice_date)
-          : formatDate(invoice.created_at)}
-      </TableCell>
-      <TableCell className="text-sm">
-        {formatDate(invoice.due_date)}
-      </TableCell>
-      <TableCell>{getStatusBadge(invoice.status)}</TableCell>
-      <TableCell>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" disabled={isReadOnly}>
-              <MoreVertical className="w-4 h-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {(invoice.status === "pending" || invoice.status === "overdue") && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
-              <DropdownMenuItem onClick={() => handleGeneratePaymentLink(invoice.id)}>
-                <Link2 className="w-4 h-4 mr-2 text-blue-600" />
-                Generate Payment Link
-              </DropdownMenuItem>
-            )}
-            {invoice.payment_link && (
-              <DropdownMenuItem onClick={() => {
-                setPaymentLinkData({ payment_link: invoice.payment_link });
-                setShowPaymentLinkDialog(true);
-              }}>
-                <QrCode className="w-4 h-4 mr-2 text-purple-600" />
-                View Payment Link/QR
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => handleDownloadPDF(invoice.id, invoice.invoice_number)}>
-              <Download className="w-4 h-4 mr-2 text-slate-600" />
-              Download PDF
-            </DropdownMenuItem>
-            {(invoice.status === "pending" || invoice.status === "overdue") && (
-              <DropdownMenuItem onClick={() => handleEditInvoice(invoice)}>
-                <Pencil className="w-4 h-4 mr-2 text-blue-600" />
-                Edit Invoice
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              onClick={() => window.open(`/invoice/${invoice.invoice_number || invoice.id}`, "_blank")}
-            >
-              <ExternalLink className="w-4 h-4 mr-2 text-blue-600" />
-              View Public Invoice
-            </DropdownMenuItem>
-            {features?.whatsapp_notifications && (
-              <DropdownMenuItem onClick={() => handleSendNotification(invoice.id, "invoice")}>
-                <Send className="w-4 h-4 mr-2 text-emerald-600" />
-                Send via WhatsApp API (Rs 0.5)
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => handleSendWhatsAppWeb(invoice)}>
-              <MessageSquare className="w-4 h-4 mr-2 text-green-600" />
-              Send via WhatsApp Web
-            </DropdownMenuItem>
-            {invoice.status === "overdue" && features?.whatsapp_notifications && (
-              <DropdownMenuItem onClick={() => handleSendNotification(invoice.id, "reminder")}>
-                <Bell className="w-4 h-4 mr-2 text-amber-600" />
-                Send Reminder
-              </DropdownMenuItem>
-            )}
-            {(invoice.status === "pending" || invoice.status === "partial" || invoice.status === "overdue") && (
-              <DropdownMenuItem onClick={() => openPaymentConfirmDialog(invoice)}>
-                <CheckCircle className="w-4 h-4 mr-2 text-emerald-600" />
-                {invoice.status === "partial" ? "Record More Payment" : "Mark as Paid"}
-              </DropdownMenuItem>
-            )}
-            {invoice.status !== "overdue" && invoice.status !== "paid" && invoice.status !== "consolidated" && (
-              <DropdownMenuItem onClick={() => handleStatusUpdate(invoice.id, "overdue")}>
-                <AlertTriangle className="w-4 h-4 mr-2 text-red-600" />
-                Mark as Overdue
-              </DropdownMenuItem>
-            )}
-            {invoice.status !== "cancelled" && invoice.status !== "consolidated" && (
-              <DropdownMenuItem
-                className="text-red-600 focus:text-red-600"
-                data-testid={`cancel-invoice-${invoice.id}`}
-                onClick={() => setCancelTargetInvoice(invoice)}
-              >
-                <XCircle className="w-4 h-4 mr-2 text-red-600" />
-                {invoice.status === "paid" ? "Cancel Paid Invoice" : "Cancel Invoice"}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </TableCell>
-    </TableRow>
-  );
-
-
-  const getStatusBadge = (status) => {
-    const config = {
-      pending: { class: "badge-pending", icon: Clock },
-      paid: { class: "badge-paid", icon: CheckCircle },
-      overdue: { class: "badge-overdue", icon: AlertTriangle },
-      cancelled: { class: "badge-suspended", icon: null },
-      partial: { class: "badge-warning", icon: Clock },
-      consolidated: { class: "badge-suspended", icon: null },
-    };
-    const { class: badgeClass, icon: Icon } = config[status] || config.pending;
-    return (
-      <span className={`${badgeClass} flex items-center gap-1`}>
-        {Icon && <Icon className="w-3 h-3" />}
-        {status === "partial" ? "Partially Paid" : status === "consolidated" ? "Consolidated" : status}
-      </span>
-    );
-  };
 
   if (loading) {
     return (
@@ -1102,737 +717,88 @@ const OperatorInvoices = () => {
           </div>
         </div>
 
-        {/* Invoices Flat Table */}
-        {(() => {
-          const totalItems = filteredInvoices.length;
-          const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-          const safePage = Math.min(currentPage, totalPages);
-          const startIdx = (safePage - 1) * PAGE_SIZE;
-          const endIdx = startIdx + PAGE_SIZE;
-          const pagedFlat = filteredInvoices.slice(startIdx, endIdx);
 
-          const PaginationBar = () => {
-            if (totalItems <= PAGE_SIZE) return null;
-            const goTo = (p) => setCurrentPage(Math.min(Math.max(1, p), totalPages));
-            const rangeStart = startIdx + 1;
-            const rangeEnd = Math.min(endIdx, totalItems);
-            return (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2" data-testid="invoices-pagination">
-                <p className="text-xs text-slate-500">
-                  Showing <span className="font-medium text-slate-700">{rangeStart}–{rangeEnd}</span> of{" "}
-                  <span className="font-medium text-slate-700">{totalItems}</span> invoices
-                </p>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => goTo(safePage - 1)}
-                    disabled={safePage <= 1}
-                    data-testid="pagination-prev"
-                  >
-                    Previous
-                  </Button>
-                  <span className="text-xs px-3 text-slate-600" data-testid="pagination-info">
-                    Page {safePage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => goTo(safePage + 1)}
-                    disabled={safePage >= totalPages}
-                    data-testid="pagination-next"
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            );
-          };
+        <InvoiceTable
+          filteredInvoices={filteredInvoices}
+          currentPage={currentPage}
+          setCurrentPage={setCurrentPage}
+          PAGE_SIZE={PAGE_SIZE}
+          sortConfig={sortConfig}
+          setSortConfig={setSortConfig}
+          isReadOnly={isReadOnly}
+          features={features}
+          gatewayConfigured={gatewayConfigured}
+          invoiceSettings={invoiceSettings}
+          formatDate={formatDate}
+          getValidityLabel={getValidityLabel}
+          handleEditInvoice={handleEditInvoice}
+          handleStatusUpdate={handleStatusUpdate}
+          openPaymentConfirmDialog={openPaymentConfirmDialog}
+          handleGeneratePaymentLink={handleGeneratePaymentLink}
+          handleDownloadPDF={handleDownloadPDF}
+          handleSendNotification={handleSendNotification}
+          handleSendWhatsAppWeb={handleSendWhatsAppWeb}
+          setPaymentLinkData={setPaymentLinkData}
+          setShowPaymentLinkDialog={setShowPaymentLinkDialog}
+          setCancelTargetInvoice={setCancelTargetInvoice}
+        />
 
-          return (
-            <div className="space-y-3">
-              <Card>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Invoice #</TableHead>
-                        <TableHead>Subscriber</TableHead>
-                        <TableHead>Items</TableHead>
-                        <SortableAmountHead
-                          label="Amount"
-                          field="final_amount"
-                          sortConfig={sortConfig}
-                          onSort={(f) => { setSortConfig((p) => toggleSortConfig(p, f)); setCurrentPage(1); }}
-                        />
-                        <TableHead>Invoice Date</TableHead>
-                        <TableHead>Due Date</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="w-[50px]"></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pagedFlat.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={8} className="text-center py-8 text-slate-500">
-                            <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                            No invoices found
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        pagedFlat.map((invoice) => renderInvoiceRow(invoice))
-                      )}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-              <PaginationBar />
-            </div>
-          );
-        })()}
+        <InvoiceFormDialog
+          showDialog={showDialog}
+          setShowDialog={setShowDialog}
+          editingInvoice={editingInvoice}
+          savingInvoice={savingInvoice}
+          formData={formData}
+          setFormData={setFormData}
+          subscribers={subscribers}
+          plans={plans}
+          authAxios={authAxios}
+          VALIDITY_OPTIONS_INV={VALIDITY_OPTIONS_INV}
+          priceForTenureInv={priceForTenureInv}
+          toLocalDate={toLocalDate}
+          addLineItem={addLineItem}
+          removeLineItem={removeLineItem}
+          updateLineItem={updateLineItem}
+          resetForm={resetForm}
+          handleSubmit={handleSubmit}
+        />
 
-        {/* Create Dialog */}
-        <Dialog
-          open={showDialog}
-          onOpenChange={(open) => {
-            setShowDialog(open);
-            if (!open) {
-              resetForm();
-            }
-          }}
-        >
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{editingInvoice ? "Edit Invoice" : "Create Invoice"}</DialogTitle>
-              <DialogDescription>
-                {editingInvoice ? "Update the invoice details before payment is collected" : "Generate a new invoice with multiple line items"}
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-b pb-4">
-                <div className="space-y-2">
-                  <Label>Subscriber *</Label>
-                  <SearchableSubscriberSelect
-                    value={formData.subscriber_id}
-                    onSelect={(id) => setFormData(prev => ({ ...prev, subscriber_id: id }))}
-                    authAxios={authAxios}
-                    subscribers={subscribers}
-                    fallbackName={editingInvoice?.subscriber_name || ""}
-                  />
-                </div>
+        <RemindAllDialog
+          showRemindAllDialog={showRemindAllDialog}
+          setShowRemindAllDialog={setShowRemindAllDialog}
+          remindAllPreview={remindAllPreview}
+          setRemindAllPreview={setRemindAllPreview}
+          remindAllPreviewLoading={remindAllPreviewLoading}
+          remindAllSending={remindAllSending}
+          remindAllStatuses={remindAllStatuses}
+          setRemindAllStatuses={setRemindAllStatuses}
+          selectedRemindAllStatuses={selectedRemindAllStatuses}
+          remindAllSummary={remindAllSummary}
+          handleConfirmRemindAll={handleConfirmRemindAll}
+        />
 
-                <div className="space-y-2">
-                  <Label>Invoice Date *</Label>
-                  <Input
-                    type="date"
-                    value={formData.invoice_date ? format(formData.invoice_date, "yyyy-MM-dd") : ""}
-                    onChange={(e) => setFormData(prev => ({ ...prev, invoice_date: e.target.value ? toLocalDate(e.target.value) : null }))}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Due Date *</Label>
-                  <Input
-                    type="date"
-                    value={formData.due_date ? format(formData.due_date, "yyyy-MM-dd") : ""}
-                    onChange={(e) => setFormData(prev => ({ ...prev, due_date: e.target.value ? toLocalDate(e.target.value) : null }))}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-semibold text-slate-900">Line Items</h4>
-                  <Button type="button" variant="outline" size="sm" onClick={addLineItem}>
-                    <Plus className="w-3 h-3 mr-1" /> Add Item
-                  </Button>
-                </div>
-
-                <div className="space-y-4">
-                  {formData.line_items.map((item, index) => (
-                    <div key={`line-item-${index}`} className="p-4 bg-slate-50 rounded-lg relative border border-slate-100 space-y-4">
-                      {formData.line_items.length > 1 && (
-                        <Button 
-                          type="button" 
-                          variant="ghost" 
-                          size="icon" 
-                          className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white border shadow-sm text-red-500"
-                          onClick={() => removeLineItem(index)}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </Button>
-                      )}
-
-                      {/* Item type toggle */}
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={item.item_type !== "custom" ? "default" : "outline"}
-                          className="h-7 text-xs"
-                          onClick={() => updateLineItem(index, "item_type", "plan")}
-                        >
-                          Plan
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={item.item_type === "custom" ? "default" : "outline"}
-                          className="h-7 text-xs"
-                          onClick={() => updateLineItem(index, "item_type", "custom")}
-                        >
-                          Custom Item
-                        </Button>
-                        {item.item_type === "custom" && (
-                          <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                            Ad-hoc charge (not linked to a plan)
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div className="space-y-2">
-                          {item.item_type === "custom" ? (
-                            <>
-                              <Label>Item Description *</Label>
-                              <Input
-                                type="text"
-                                placeholder="e.g. Installation charge, Router rental..."
-                                value={item.description || ""}
-                                onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                                required
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <Label>Plan *</Label>
-                              <PlanCombobox
-                                plans={plans}
-                                value={item.plan_id || ""}
-                                onSelect={(id) => updateLineItem(index, "plan_id", id)}
-                                displayFn={(p) => `${p.name} — ₹${p.price}/${p.validity}`}
-                                placeholder="Select plan"
-                                fallbackLabel={item.plan_name || ""}
-                              />
-                            </>
-                          )}
-                        </div>
-
-                        {/* Tenure dropdown — only for plan items */}
-                        {item.item_type !== "custom" && (
-                          <div className="space-y-2">
-                            <Label>Tenure</Label>
-                            {(() => {
-                              const plan = plans.find(p => p.id === item.plan_id);
-                              const avail = plan?.available_validities?.length
-                                ? plan.available_validities
-                                : plan ? [plan.validity] : [];
-                              return (
-                                <Select
-                                  value={item.selected_validity || plan?.validity || ""}
-                                  onValueChange={(v) => updateLineItem(index, "selected_validity", v)}
-                                  disabled={!plan || avail.length <= 1}
-                                >
-                                  <SelectTrigger>
-                                    <SelectValue placeholder="Select tenure" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {avail.map(v => {
-                                      const price = plan ? priceForTenureInv(plan.price, plan.validity, v) : 0;
-                                      return (
-                                        <SelectItem key={v} value={v}>
-                                          {VALIDITY_OPTIONS_INV.find(o => o.value === v)?.label || v} — ₹{price.toLocaleString('en-IN')}
-                                        </SelectItem>
-                                      );
-                                    })}
-                                  </SelectContent>
-                                </Select>
-                              );
-                            })()}
-                          </div>
-                        )}
-
-                        <div className="space-y-2">
-                          <Label>Base Amount (₹) *</Label>
-                          <Input
-                            type="number"
-                            value={item.base_amount}
-                            onChange={(e) => updateLineItem(index, "base_amount", parseFloat(e.target.value) || 0)}
-                            min="0"
-                            required
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label>Discount (₹)</Label>
-                          <Input
-                            type="number"
-                            value={item.discount}
-                            onChange={(e) => updateLineItem(index, "discount", parseFloat(e.target.value) || 0)}
-                            min="0"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Service Period Start *</Label>
-                          <Input
-                            type="date"
-                            value={item.service_start_date ? format(item.service_start_date, "yyyy-MM-dd") : ""}
-                            onChange={(e) => updateLineItem(index, "service_start_date", e.target.value ? toLocalDate(e.target.value) : null)}
-                            required
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label>Service Period End *</Label>
-                          <Input
-                            type="date"
-                            value={item.service_end_date ? format(item.service_end_date, "yyyy-MM-dd") : ""}
-                            onChange={(e) => updateLineItem(index, "service_end_date", e.target.value ? toLocalDate(e.target.value) : null)}
-                            required
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t">
-                <Button type="button" variant="outline" onClick={() => setShowDialog(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" data-testid="save-invoice-btn" disabled={savingInvoice}>
-                  {savingInvoice ? "Saving..." : (editingInvoice ? "Update Invoice" : "Create Invoice")}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog
-          open={showRemindAllDialog}
-          onOpenChange={(open) => {
-            if (!remindAllSending) {
-              setShowRemindAllDialog(open);
-              if (!open) setRemindAllPreview(null);
-            }
-          }}
-        >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Bell className="w-5 h-5 text-amber-600" />
-                Remind All Pending & Overdue Invoices
-              </DialogTitle>
-              <DialogDescription>
-                Send WhatsApp payment reminders in the background to all pending, partially paid, and overdue invoices.
-              </DialogDescription>
-            </DialogHeader>
-
-            {remindAllPreviewLoading ? (
-              <div className="flex flex-col items-center justify-center py-8 gap-2 text-sm text-slate-500">
-                <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
-                <span>Calculating eligible invoices and wallet cost...</span>
-              </div>
-            ) : remindAllPreview && remindAllSummary ? (
-              <div className="space-y-4">
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2.5 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600 font-medium">Select Invoice Statuses</span>
-                    <span className="font-semibold text-slate-900">
-                      {remindAllSummary.selectedCount} selected
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 pt-0.5">
-                    {[
-                      { key: "pending", label: "Pending", activeCls: "border-amber-400 bg-amber-50 text-amber-900" },
-                      { key: "partial", label: "Partial", activeCls: "border-purple-400 bg-purple-50 text-purple-900" },
-                      { key: "overdue", label: "Overdue", activeCls: "border-red-400 bg-red-50 text-red-900" },
-                    ].map((opt) => {
-                      const checked = !!remindAllStatuses[opt.key];
-                      const count = Number(remindAllPreview.status_counts?.[opt.key] ?? 0);
-                      return (
-                        <label
-                          key={opt.key}
-                          className={`flex flex-col gap-0.5 rounded-md border px-2.5 py-2 cursor-pointer transition-colors text-xs select-none ${
-                            checked
-                              ? opt.activeCls
-                              : "border-slate-200 bg-white text-slate-400"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 font-medium">
-                            <input
-                              type="checkbox"
-                              className="rounded border-slate-300 accent-amber-600"
-                              checked={checked}
-                              onChange={(e) =>
-                                setRemindAllStatuses((prev) => ({
-                                  ...prev,
-                                  [opt.key]: e.target.checked,
-                                }))
-                              }
-                              disabled={remindAllSending}
-                            />
-                            {opt.label}
-                          </span>
-                          <span className="pl-5 text-[11px] opacity-80">{count} invoice{count === 1 ? "" : "s"}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {remindAllSummary.selectedSkipped > 0 && (
-                    <p className="text-xs text-amber-700 pt-1">
-                      {remindAllSummary.selectedSkipped} invoice(s) in selected status(es) skipped because subscriber has no WhatsApp number.
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 space-y-2 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Fee per WhatsApp message</span>
-                    <span className="font-medium text-slate-900">
-                      ₹{remindAllSummary.perMsg.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-blue-200/70 pt-2">
-                    <span className="font-medium text-slate-800">Amount deducted from Wallet</span>
-                    <span className="font-bold text-blue-800">
-                      ₹{remindAllSummary.totalCost.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span className="flex items-center gap-1">
-                      <Wallet className="w-3.5 h-3.5" />
-                      Current Wallet Balance
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      ₹{remindAllSummary.walletBal.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span>Balance After Deduction</span>
-                    <span
-                      className={`font-semibold ${
-                        remindAllSummary.sufficientBalance ? "text-emerald-700" : "text-red-600"
-                      }`}
-                    >
-                      ₹{remindAllSummary.balanceAfter.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-
-                {!remindAllPreview.has_whatsapp_addon && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>WhatsApp Notifications add-on is not enabled for your plan.</span>
-                  </div>
-                )}
-                {remindAllPreview.has_whatsapp_addon && !remindAllPreview.whatsapp_configured && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>WhatsApp is not configured. Please contact admin.</span>
-                  </div>
-                )}
-                {selectedRemindAllStatuses.length === 0 && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>Please select at least one status (Pending, Partial, or Overdue).</span>
-                  </div>
-                )}
-                {selectedRemindAllStatuses.length > 0 && remindAllSummary.selectedCount === 0 && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>No matching invoices with subscriber WhatsApp numbers found for selected status(es).</span>
-                  </div>
-                )}
-                {remindAllSummary.selectedCount > 0 && !remindAllSummary.sufficientBalance && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Insufficient wallet balance. Please recharge your wallet with at least{" "}
-                      <strong>
-                        ₹{(remindAllSummary.totalCost - remindAllSummary.walletBal).toFixed(2)}
-                      </strong>{" "}
-                      more to send selected reminders.
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-1">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      setShowRemindAllDialog(false);
-                      setRemindAllPreview(null);
-                    }}
-                    disabled={remindAllSending}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    className="flex-1 bg-amber-600 hover:bg-amber-700 text-white"
-                    onClick={handleConfirmRemindAll}
-                    disabled={
-                      remindAllSending ||
-                      !remindAllPreview.has_whatsapp_addon ||
-                      !remindAllPreview.whatsapp_configured ||
-                      selectedRemindAllStatuses.length === 0 ||
-                      remindAllSummary.selectedCount === 0 ||
-                      !remindAllSummary.sufficientBalance
-                    }
-                    data-testid="confirm-remind-all-btn"
-                  >
-                    {remindAllSending
-                      ? "Starting..."
-                      : `Send Reminders (₹${remindAllSummary.totalCost.toFixed(2)})`}
-                  </Button>
-                </div>
-              </div>
-            ) : null}
-          </DialogContent>
-        </Dialog>
-
-        <Dialog
-          open={showPaymentConfirmDialog}
-          onOpenChange={(open) => {
-            setShowPaymentConfirmDialog(open);
-            if (!open) setPaymentTargetInvoice(null);
-          }}
-        >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Confirm Payment</DialogTitle>
-              <DialogDescription>
-                Record how this invoice was paid before marking it as paid.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-2">
-              {/* Amount field */}
-              <div className="space-y-2">
-                <Label>Amount Received (₹) *</Label>
-                <Input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  max={paymentTargetInvoice ? (paymentTargetInvoice.final_amount - (paymentTargetInvoice.amount_paid || 0)) : undefined}
-                  value={paymentForm.amount_paid}
-                  onChange={(e) => {
-                    if (invoiceSettings?.allow_partial_payments === false) return; // locked
-                    setPaymentForm(prev => ({ ...prev, amount_paid: e.target.value }));
-                  }}
-                  readOnly={invoiceSettings?.allow_partial_payments === false}
-                  placeholder="Enter amount received"
-                />
-                {invoiceSettings?.allow_partial_payments === false && (
-                  <p className="text-xs text-slate-500">Partial payments are disabled. Full amount required.</p>
-                )}
-                {invoiceSettings?.allow_partial_payments !== false && paymentTargetInvoice && (() => {
-                  const remaining = paymentTargetInvoice.final_amount - (paymentTargetInvoice.amount_paid || 0);
-                  const entered = parseFloat(paymentForm.amount_paid);
-                  if (!isNaN(entered) && entered > 0 && entered < remaining - 0.001) {
-                    return (
-                      <p className="text-xs text-orange-600">
-                        Partial payment — Balance remaining: ₹{(remaining - entered).toFixed(2)}. Invoice will be marked as Partially Paid.
-                      </p>
-                    );
-                  }
-                  return null;
-                })()}
-              </div>
-
-              <div className="space-y-2">
-                <Label>Payment Mode *</Label>
-                <Select
-                  value={paymentForm.payment_mode}
-                  onValueChange={(value) => setPaymentForm(prev => ({ ...prev, payment_mode: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select payment mode" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PAYMENT_MODE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Payment Date *</Label>
-                <Input
-                  type="date"
-                  value={paymentForm.payment_date ? format(paymentForm.payment_date, "yyyy-MM-dd") : ""}
-                  onChange={(e) => setPaymentForm(prev => ({ ...prev, payment_date: e.target.value ? new Date(e.target.value) : null }))}
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setShowPaymentConfirmDialog(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={submitPaymentConfirmation}
-                  disabled={!paymentForm.amount_paid || parseFloat(paymentForm.amount_paid) <= 0}
-                >
-                  {(() => {
-                    if (!paymentTargetInvoice) return "Confirm Payment";
-                    const remaining = paymentTargetInvoice.final_amount - (paymentTargetInvoice.amount_paid || 0);
-                    const entered = parseFloat(paymentForm.amount_paid);
-                    return (!isNaN(entered) && entered < remaining - 0.001) ? "Record Partial Payment" : "Confirm Full Payment";
-                  })()}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Payment Link Dialog */}
-        <Dialog open={showPaymentLinkDialog} onOpenChange={setShowPaymentLinkDialog}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <QrCode className="w-5 h-5 text-purple-600" />
-                Payment Link Generated
-              </DialogTitle>
-              <DialogDescription>Share this link with your customer to collect payment</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              {paymentLinkData?.qr_code && (
-                <div className="flex justify-center">
-                  <div className="p-4 bg-white border rounded-lg shadow-sm">
-                    <img 
-                      src={`data:image/png;base64,${paymentLinkData.qr_code}`} 
-                      alt="Payment QR Code"
-                      className="w-48 h-48"
-                    />
-                  </div>
-                </div>
-              )}
-              
-              <div className="space-y-2">
-                <Label>Payment Link</Label>
-                <div className="flex gap-2">
-                  <Input 
-                    value={paymentLinkData?.payment_link || ""} 
-                    readOnly 
-                    className="font-mono text-sm"
-                  />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => {
-                      navigator.clipboard.writeText(paymentLinkData?.payment_link || "");
-                      toast.success("Link copied!");
-                    }}
-                  >
-                    <Link2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-              
-              {paymentLinkData?.amount && (
-                <div className="p-4 bg-emerald-50 rounded-lg text-center">
-                  <p className="text-sm text-emerald-700">Amount to collect</p>
-                  <p className="text-2xl font-bold text-emerald-800">
-                    ₹{paymentLinkData.amount.toLocaleString('en-IN')}
-                  </p>
-                </div>
-              )}
-              
-              <div className="flex gap-2 pt-4">
-                <Button
-                  className="flex-1"
-                  onClick={() => {
-                    window.open(paymentLinkData?.payment_link, '_blank');
-                  }}
-                >
-                  Open Link
-                </Button>
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setShowPaymentLinkDialog(false)}
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* Cancel Invoice Confirmation Dialog */}
-        <Dialog
-          open={Boolean(cancelTargetInvoice)}
-          onOpenChange={(open) => {
-            if (!open && !cancellingInvoice) setCancelTargetInvoice(null);
-          }}
-        >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-red-600">
-                <XCircle className="w-5 h-5" />
-                {cancelTargetInvoice?.status === "paid" ? "Cancel Paid Invoice?" : "Cancel Invoice?"}
-              </DialogTitle>
-              <DialogDescription>
-                {cancelTargetInvoice ? (
-                  <>
-                    Invoice <span className="font-mono font-semibold">{cancelTargetInvoice.invoice_number}</span> for{" "}
-                    <span className="font-medium">{cancelTargetInvoice.subscriber_name}</span> (₹
-                    {Number(cancelTargetInvoice.final_amount || 0).toLocaleString("en-IN")}).
-                  </>
-                ) : null}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 py-2 text-sm text-slate-600">
-              {cancelTargetInvoice?.status === "paid" || cancelTargetInvoice?.status === "partial" ? (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-                  Cancelling this {cancelTargetInvoice.status === "paid" ? "paid" : "partially paid"} invoice will:
-                  <ul className="list-disc pl-5 mt-1.5 space-y-1 text-xs">
-                    <li>Revert recorded payment details (₹{Number(cancelTargetInvoice.amount_paid || cancelTargetInvoice.final_amount || 0).toLocaleString("en-IN")}) from collections &amp; ledger.</li>
-                    <li>Revert subscriber plan expiry/start dates or newly added plans applied by this invoice.</li>
-                    <li>Restore any older consolidated invoices back to pending/overdue.</li>
-                  </ul>
-                </div>
-              ) : (
-                <p>
-                  Cancelling this invoice will mark it as cancelled, revert any subscriber plan expiry/start updates made by it, and restore any consolidated previous invoices.
-                </p>
-              )}
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={cancellingInvoice}
-                onClick={() => setCancelTargetInvoice(null)}
-              >
-                Keep Invoice
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={cancellingInvoice}
-                data-testid="confirm-cancel-invoice-btn"
-                onClick={confirmCancelInvoice}
-              >
-                {cancellingInvoice ? "Cancelling..." : "Confirm Cancel & Revert"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <InvoiceActionDialogs
+          showPaymentConfirmDialog={showPaymentConfirmDialog}
+          setShowPaymentConfirmDialog={setShowPaymentConfirmDialog}
+          paymentTargetInvoice={paymentTargetInvoice}
+          setPaymentTargetInvoice={setPaymentTargetInvoice}
+          paymentForm={paymentForm}
+          setPaymentForm={setPaymentForm}
+          PAYMENT_MODE_OPTIONS={PAYMENT_MODE_OPTIONS}
+          invoiceSettings={invoiceSettings}
+          submitPaymentConfirmation={submitPaymentConfirmation}
+          showPaymentLinkDialog={showPaymentLinkDialog}
+          setShowPaymentLinkDialog={setShowPaymentLinkDialog}
+          paymentLinkData={paymentLinkData}
+          cancelTargetInvoice={cancelTargetInvoice}
+          setCancelTargetInvoice={setCancelTargetInvoice}
+          cancellingInvoice={cancellingInvoice}
+          confirmCancelInvoice={confirmCancelInvoice}
+        />
       </div>
     </OperatorLayout>
   );
 };
 
 export default OperatorInvoices;
+

@@ -80,16 +80,35 @@ def create_isolated_db():
     return thread_client, thread_client[db_name]
 
 
+RETENTION_TTL_SECONDS = 90 * 24 * 60 * 60
+
+
 async def ensure_indexes(target_db=None):
-    """Ensure required MongoDB indexes exist (called on startup and after restore)."""
+    """Ensure required compound and TTL MongoDB indexes exist (startup and post-restore)."""
     tdb = target_db if target_db is not None else db
-    try:
-        from pymongo import ASCENDING
-        await tdb.whatsapp_message_logs.create_index([("message_id", ASCENDING)], background=True)
-        await tdb.webhook_events.create_index([("received_at", ASCENDING)], background=True)
-        logger.info("MongoDB indexes ensured for whatsapp_message_logs and webhook_events")
-    except Exception as idx_err:
-        logger.warning("Index creation warning (non-fatal): %s", idx_err)
+    from pymongo import ASCENDING, DESCENDING
+
+    index_specs = [
+        ("invoices", [("operator_id", ASCENDING), ("deleted_at", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)], {}),
+        ("invoices", [("operator_id", ASCENDING), ("subscriber_id", ASCENDING), ("deleted_at", ASCENDING)], {}),
+        ("invoices", [("operator_id", ASCENDING), ("invoice_number", ASCENDING), ("deleted_at", ASCENDING)], {}),
+        ("subscribers", [("operator_id", ASCENDING), ("deleted_at", ASCENDING), ("status", ASCENDING)], {}),
+        ("deleted_subscribers", [("operator_id", ASCENDING), ("deleted_at", DESCENDING)], {}),
+        ("audit_logs", [("operator_id", ASCENDING), ("created_at", DESCENDING)], {}),
+        ("audit_logs", [("ttl_indexed_at", ASCENDING)], {"expireAfterSeconds": RETENTION_TTL_SECONDS}),
+        ("whatsapp_message_logs", [("message_id", ASCENDING)], {}),
+        ("whatsapp_message_logs", [("operator_id", ASCENDING), ("created_at", DESCENDING)], {}),
+        ("whatsapp_message_logs", [("ttl_indexed_at", ASCENDING)], {"expireAfterSeconds": RETENTION_TTL_SECONDS}),
+        ("webhook_events", [("received_at", ASCENDING)], {}),
+    ]
+    created_ok = 0
+    for coll_name, keys, opts in index_specs:
+        try:
+            await tdb[coll_name].create_index(keys, background=True, **opts)
+            created_ok += 1
+        except Exception as idx_err:
+            logger.warning("Index creation warning on %s (%s): %s", coll_name, keys, idx_err)
+    logger.info("MongoDB compound and TTL indexes verified (%d/%d)", created_ok, len(index_specs))
 
 
 async def close_db():
