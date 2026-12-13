@@ -1,7 +1,7 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.71 (Latest Stable: V9.67)  
-**Last Audited:** 2026-12-13  
+**Baseline Version:** V9.72 (Latest Stable: V9.67)  
+**Last Audited:** 2026-12-14  
 
 > **MANDATORY PRE-PUSH WORKFLOW:** Before pushing any commit to Git (`origin`, `live`, or any branch), **ALWAYS review this file (`memory/PENDING_TASKS.md`), summarize open/high-priority items, and explicitly ask the user whether they want to fix any task from this list before pushing.** Do not push until the user confirms.
 
@@ -49,10 +49,10 @@
   - *Resolution:* Added `SupportTicketCreate`, `SupportTicketReplyCreate`, and `SupportTicketStatusUpdate` (`SanitizedModel` subclasses) across all operator and admin support write endpoints while preserving `HTTP 400` validation semantics.
 - [ ] **SEC-11 (Medium): Prevent Public Invoice Enumeration** (`backend/routers/public.py`)
   - *Issue:* Sequential `INV-` numbers allow enumerating `/api/public/invoice/{invoiceRef}`. Add an unguessable HMAC token or random `public_token` (with optional backward-compat grace period if desired).
-- [ ] **SEC-12 (Low): Enforce Short TTL on Admin Impersonation Tokens** (`backend/dependencies.py`, `backend/routers/admin.py`)
-  - *Issue:* Impersonation tokens bypass `active_session_id` checks; cap impersonation JWT expiry to 15–30 minutes.
-- [ ] **SEC-13 (Low): Run Backend Docker Container as Non-Root User** (`backend/Dockerfile`)
-  - *Fix:* Add non-root `USER appuser` before `CMD`.
+- [x] **SEC-12 (Low): Enforce 30-Minute TTL on Admin Impersonation Tokens** (`backend/utils.py`, `backend/dependencies.py`, `backend/routers/admin_modules/operators.py`)
+  - *Resolution:* Set `IMPERSONATION_TOKEN_TTL_MINUTES = 30` in `utils.py` (`create_token` caps any token with `impersonated_by` to 30m max and includes `iat`), updated `impersonate_operator` to issue 30-minute JWT/cookies (`max_age=1800`, `expires_in=1800`), and updated `get_current_user` in `dependencies.py` to enforce max impersonation lifetime and active admin check.
+- [x] **SEC-13 (Low): Run Backend Docker Container as Non-Root User** (`backend/Dockerfile`, `docker/init-env.sh`)
+  - *Resolution:* Added non-root `appuser` (`uid/gid 10001`), `--chown=appuser:appuser`, owned `/app` and `/uploads` directories, and `USER appuser` in `backend/Dockerfile`, plus `chown -R 10001:10001` on `dbbackups` in `docker/init-env.sh`.
 
 ---
 

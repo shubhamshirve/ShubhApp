@@ -259,11 +259,13 @@ async def impersonate_operator(operator_id: str, response: Response, current_use
         raise HTTPException(status_code=404, detail="Operator user not found")
         
     settings = await _adm.db.global_settings.find_one({"type": "platform"}) or {}
-    timeout = float(settings.get("session_timeout_hours", 24.0))
+    # SEC-12: Cap impersonation sessions strictly to 30 minutes (0.5 hours)
+    impersonation_hours = min(float(settings.get("session_timeout_hours", 24.0)), 30.0 / 60.0)
+    impersonation_max_age = int(round(impersonation_hours * 3600))
     token = _adm.create_token({
         "id": user["id"], "email": user["email"], "role": "operator",
         "operator_id": operator_id, "impersonated_by": current_user["id"]
-    }, expiration_hours=timeout)
+    }, expiration_hours=impersonation_hours)
     
     # Set httpOnly cookie for impersonation
     response.set_cookie(
@@ -272,12 +274,13 @@ async def impersonate_operator(operator_id: str, response: Response, current_use
         httponly=True,
         secure=True,
         samesite="lax",
-        max_age=int(timeout * 3600),
+        max_age=impersonation_max_age,
         path="/"
     )
     
     return {
         "access_token": token, "token_type": "bearer",
+        "expires_in": impersonation_max_age,
         "operator": {"id": operator_id, "company_name": operator["company_name"], "owner_name": operator.get("owner_name", "")}
     }
 

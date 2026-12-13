@@ -1,6 +1,21 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.71
+# Current Version: V9.72
 # Latest Stable Update: V9.67
+
+## 2026-12-14
+
+### V9.72 — Daily WhatsApp Partial Payment Reporting + Security Hardening (SEC-12, SEC-13)
+
+- **Daily Operator WhatsApp Report Partial Payments (`backend/services/cron_service.py`)**:
+  - Added `_parse_iso_utc()` and `_calc_collected_since()` and updated `run_daily_operator_report()` to aggregate payments collected today across both `paid` and `partial` invoices (handling partial payments in `payments_received`, multi-installment invoices completed today, legacy `amount_paid` partial invoices, and partial-then-gateway-paid balances) so `collected_today` reflects all partial and full collections.
+- **30-Minute Impersonation Token TTL (`SEC-12`, `backend/utils.py`, `backend/dependencies.py`, `backend/routers/admin_modules/operators.py`)**:
+  - Added `IMPERSONATION_TOKEN_TTL_MINUTES = 30` and `iat` claim enforcement in `create_token()`; capped `impersonate_operator` JWT and `access_token` cookie `max_age` to `1800`s (`30` mins, returning `expires_in: 1800`); validated maximum impersonation lifetime and active impersonating admin status in `get_current_user()`.
+- **Non-Root Backend Docker Container (`SEC-13`, `backend/Dockerfile`, `docker/init-env.sh`)**:
+  - Created non-root `appuser` (`10001:10001`), set ownership of `/app`, `/app/uploads`, `/app/backups`, and `/uploads`, used `COPY --chown=appuser:appuser`, switched runtime execution to `USER appuser`, and added backup volume ownership setup in `docker/init-env.sh`.
+- **Tests (`backend/tests/test_daily_report_sec12_sec13.py`)**:
+  - Added offline tests covering partial/multi-installment collection aggregation in `run_daily_operator_report`, 30-minute impersonation token TTL & forged-token rejection (`SEC-12`), and non-root `Dockerfile` / `init-env.sh` assertions (`SEC-13`); **54/54** offline unit tests passing.
+
+---
 
 ## 2026-12-13
 

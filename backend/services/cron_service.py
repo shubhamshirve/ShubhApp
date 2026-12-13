@@ -1495,10 +1495,80 @@ async def run_daily_expiry_check(db):
     return results
 
 
+def _parse_iso_utc(raw_value: Any) -> datetime | None:
+    """Parse an ISO date or datetime string into an aware UTC datetime."""
+    if not raw_value:
+        return None
+    if isinstance(raw_value, datetime):
+        dt = raw_value
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    if not isinstance(raw_value, str):
+        return None
+    text = raw_value.strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _calc_collected_since(inv: dict, since_dt: datetime) -> float:
+    """Compute amount collected for a paid or partial invoice at or after since_dt."""
+    status = inv.get("status")
+    if status not in ("paid", "partial"):
+        return 0.0
+
+    pr = inv.get("payments_received") or []
+    if pr:
+        total_since = 0.0
+        recorded_sum = 0.0
+        for rec in pr:
+            amt = float(rec.get("amount") or 0)
+            if amt <= 0:
+                continue
+            recorded_sum += amt
+            rec_dt = _parse_iso_utc(
+                rec.get("date")
+                or inv.get("paid_at")
+                or inv.get("updated_at")
+                or inv.get("created_at")
+            )
+            if rec_dt is not None and rec_dt >= since_dt:
+                total_since += amt
+
+        # If a partially paid invoice was later finalized without appending to payments_received,
+        # attribute the remaining collected balance to paid_at / updated_at.
+        if status == "paid":
+            final_amt = float(inv.get("final_amount") or 0)
+            residual = round(max(0.0, final_amt - recorded_sum), 2)
+            if residual > 0:
+                paid_dt = _parse_iso_utc(
+                    inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at")
+                )
+                if paid_dt is not None and paid_dt >= since_dt:
+                    total_since += residual
+
+        return round(total_since, 2)
+
+    paid_dt = _parse_iso_utc(
+        inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at")
+    )
+    if paid_dt is None or paid_dt < since_dt:
+        return 0.0
+    if status == "paid":
+        return round(float(inv.get("final_amount") or 0), 2)
+    return round(float(inv.get("amount_paid") or 0), 2)
+
+
 async def run_daily_operator_report(db):
     """Daily cron: send billing summary WA report to each operator."""
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    lookback_start = (today_start - timedelta(days=1)).isoformat()
     today_str = today_start.date().strftime("%d %b %Y")
 
     results = {"checked": 0, "sent": 0, "skipped": 0, "errors": []}
@@ -1539,16 +1609,31 @@ async def run_daily_operator_report(db):
                 "created_at": {"$gte": today_start.isoformat()},
                 "deleted_at": None,
             })
-            # Amount collected today (paid invoices)
-            paid_cursor = db.invoices.find({
+            # Amount collected today across both fully paid and partial payments
+            collected_cursor = db.invoices.find({
                 "operator_id": op_id,
-                "status": "paid",
-                "paid_at": {"$gte": today_start.isoformat()},
+                "status": {"$in": ["paid", "partial"]},
                 "deleted_at": None,
-            }, {"final_amount": 1, "_id": 0})
+                "$or": [
+                    {"status": "partial"},
+                    {"paid_at": {"$gte": lookback_start}},
+                    {"updated_at": {"$gte": lookback_start}},
+                    {"payments_received.date": {"$gte": lookback_start}},
+                ],
+            }, {
+                "status": 1,
+                "final_amount": 1,
+                "amount_paid": 1,
+                "payments_received": 1,
+                "paid_at": 1,
+                "updated_at": 1,
+                "created_at": 1,
+                "_id": 0,
+            })
             collected_today = 0.0
-            async for inv in _stream_cursor(paid_cursor):
-                collected_today += inv.get("final_amount", 0) or 0
+            async for inv in _stream_cursor(collected_cursor):
+                collected_today += _calc_collected_since(inv, today_start)
+            collected_today = round(collected_today, 2)
 
             # Pending & overdue counts
             pending_count = await db.invoices.count_documents({

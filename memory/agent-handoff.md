@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-13
+**Last Updated:** 2026-12-14
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.71
+**Latest Version:** V9.72
 **Latest Stable Update:** V9.67
 
 ---
@@ -21,7 +21,7 @@
 - `POST /api/seed` automatically unregisters itself on startup, if an admin appears out-of-band, and right after initial seeding (`SEC-03` in `server.py`)
 - Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
 - Production config enforces `API_DOCS_ENABLED` (`False` disables `/docs`/`/redoc`/`/openapi.json`), request body size caps (`MAX_JSON_SIZE` / `MAX_UPLOAD_SIZE`), sliding-window rate limiting (`SEC-06` in `server.py`), and strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` resolution (`SEC-07` in `config.py` / `env_service.py`)
-- Admin impersonation flow with return capability
+- Admin impersonation flow with return capability (`IMPERSONATION_TOKEN_TTL_MINUTES = 30`, strictly capped to 30m TTL in `utils.py`, `operators.py`, and `dependencies.py`)
 - Frontend `AuthContext` (`frontend/src/App.js`) handles session expiry via single-flight `401` interceptor and caches `/operator/features` for 5 minutes (`PERF-01`); sidebars `await logout()` cleanly and keep Support accessible to read-only operators (`FLOW-06`)
 
 ### Subscribers

@@ -58,13 +58,21 @@ def verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
 
+IMPERSONATION_TOKEN_TTL_MINUTES = 30
+
+
 def create_token(user_data: dict, expiration_hours: float = JWT_EXPIRATION_HOURS) -> str:
+    now = datetime.now(timezone.utc)
+    effective_hours = float(expiration_hours)
+    if user_data.get("impersonated_by"):
+        effective_hours = min(effective_hours, IMPERSONATION_TOKEN_TTL_MINUTES / 60.0)
     payload = {
         "sub": user_data["id"],
         "email": user_data["email"],
         "role": user_data["role"],
         "operator_id": user_data.get("operator_id"),
-        "exp": datetime.now(timezone.utc) + timedelta(hours=expiration_hours)
+        "iat": now,
+        "exp": now + timedelta(hours=effective_hours),
     }
     if user_data.get("session_id"):
         payload["sid"] = user_data["session_id"]

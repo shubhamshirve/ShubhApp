@@ -1,6 +1,9 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.71)
+## Completed (as of V9.72)
+
+- [x] Daily operator WhatsApp report `collected_today` includes partial payments (`payments_received` + multi-installment + legacy `amount_paid`) alongside fully paid invoices (`cron_service.py`)
+- [x] Security hardening (`SEC-12`, `SEC-13`): capped admin impersonation JWT & cookie lifetime to 30 minutes (`utils.py`, `dependencies.py`, `operators.py`) and configured non-root `appuser` (`10001:10001`) in `backend/Dockerfile` & `docker/init-env.sh`
 
 - [x] Auto-remove `POST /api/seed` once any non-deleted admin exists (`SEC-03` in `server.py`), persist background thread run history to `db.background_jobs` (`ARCH-01`), and modularize `operator.py`, `admin.py`, `Settings.jsx`, and `Invoices.jsx` (`ARCH-02`)
 - [x] Tenant purge & reset cleanup (`FLOW-05`), route RBAC alignment with preserved read-only Support access & clean async logout (`FLOW-06`), `PERF-01`/`PERF-02`/`PERF-03` polling removal, batched `$in` lookups, and compound + 90-day TTL MongoDB indexes

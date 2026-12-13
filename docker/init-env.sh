@@ -27,4 +27,8 @@ if [ ! -f "$ENV_FILE" ]; then
   echo "BACKUP_PASSWORD=${BACKUP_PASSWORD:-}" >> "$ENV_FILE"
 fi
 
+# Ensure backend non-root user (uid/gid 10001) can write to backup volume
+mkdir -p "$ROOT_DIR/dbbackups"
+chown -R 10001:10001 "$ROOT_DIR/dbbackups" 2>/dev/null || true
+
 exit 0

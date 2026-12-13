@@ -3,7 +3,7 @@ from fastapi import Depends, HTTPException, Request, Cookie
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional
 from database import db
-from utils import decode_token
+from utils import decode_token, IMPERSONATION_TOKEN_TTL_MINUTES
 
 security = HTTPBearer(auto_error=False)  # Make it optional to support cookies
 
@@ -38,8 +38,19 @@ async def get_current_user(
             detail="Session expired. You have been logged out because your account was used on another device.",
         )
     
-    # Carry impersonated_by from JWT payload if present
+    # Carry impersonated_by from JWT payload if present and validate short TTL & active admin
     if payload.get("impersonated_by"):
+        max_imp_ttl_seconds = IMPERSONATION_TOKEN_TTL_MINUTES * 60
+        iat = payload.get("iat")
+        exp = payload.get("exp")
+        if iat is not None and exp is not None and (float(exp) - float(iat)) > max_imp_ttl_seconds + 5:
+            raise HTTPException(status_code=401, detail="Impersonation token lifetime exceeds allowed limit")
+        imp_admin = await db.users.find_one(
+            {"id": payload["impersonated_by"], "role": "admin", "deleted_at": None},
+            {"_id": 0, "id": 1},
+        )
+        if not imp_admin:
+            raise HTTPException(status_code=401, detail="Impersonation session is no longer valid")
         user["impersonated_by"] = payload["impersonated_by"]
     # Extract client IP address for audit logging
     forwarded_for = request.headers.get("X-Forwarded-For")

@@ -1,7 +1,8 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54–V9.70)
+## Recently Verified (V9.54–V9.72)
 
+- [x] `test_daily_report_sec12_sec13.py` & all 8 prior offline suites — **54 offline unit tests passed** (including partial & multi-installment payments in `run_daily_operator_report()`, `SEC-12` 30-minute impersonation JWT/cookie TTL enforcement + active admin validation, and `SEC-13` non-root `appuser` backend Dockerfile & `init-env.sh` backup volume ownership)
 - [x] `test_sec03_arch01_arch02.py`, `test_perf_01_02_03.py`, `test_flows_05_06.py`, `test_sec06_sec07_and_subscriber_features.py`, `test_flows_02_03_04.py`, `test_security_sec04_sec08_sec10.py`, `test_overdue_pagination_sorting.py`, `test_invoice_totals_and_cancel.py` — 51 offline unit tests passed (including `SEC-03` automatic `/api/seed` route removal on startup / out-of-band admin / post-seed, `ARCH-01` `db.background_jobs` persistence across restarts while preserving sync callers & avoiding `"pending"`, and `ARCH-02` modularized routers & components with verified `@babel/parser` JSX syntax across all 15 split/edited `.jsx` files and `py_compile` across all modified/split `.py` modules)
 
 - [x] `test_perf_01_02_03.py`, `test_flows_05_06.py`, `test_sec06_sec07_and_subscriber_features.py`, `test_flows_02_03_04.py`, `test_security_sec04_sec08_sec10.py`, `test_overdue_pagination_sorting.py`, `test_invoice_totals_and_cancel.py` — 44 offline unit tests passed (including `PERF-01` removal of focus/60s polling + cached features + 401 handler, `PERF-02` single batch `$in` operator lookup in `admin_list_tickets`, and `PERF-03` compound & 90-day TTL indexes + datetime backup/restore roundtrip)

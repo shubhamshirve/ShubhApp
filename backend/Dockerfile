@@ -52,8 +52,18 @@ RUN --mount=type=cache,target=/root/.cache/pip,sharing=locked \
     fi && \
     rm -rf /wheels
 
+# Create non-root runtime user and writable storage directories (SEC-13)
+RUN groupadd -r -g 10001 appuser && \
+    useradd -r -u 10001 -g appuser -d /app -s /sbin/nologin appuser && \
+    mkdir -p /app /app/uploads /app/backups /uploads && \
+    chown -R appuser:appuser /app /uploads
+
 # Application code
-COPY . .
+COPY --chown=appuser:appuser . .
+
+RUN chown -R appuser:appuser /app /uploads
+
+USER appuser
 
 EXPOSE 8000
 
