@@ -47,6 +47,7 @@ import { DangerZoneTab } from "../../components/admin/settings/DangerZoneTab";
 
 const DEFAULT_SETTINGS = {
   active_payment_gateway: "razorpay",
+  enabled_payment_gateways: ["razorpay", "cashfree", "phonepe"],
   auto_invoice_days_before: 3,
   gst_rate: 18,
   gst_enabled_on_saas_plans: true,
@@ -554,6 +555,16 @@ const AdminSettings = () => {
     }
   };
 
+  const handleToggleGateway = async (id) => {
+    try {
+      await authAxios.patch(`/admin/payment-gateways/${id}/toggle`);
+      toast.success("Gateway status updated");
+      fetchGateways();
+    } catch {
+      toast.error("Failed to toggle gateway");
+    }
+  };
+
   // Backup handlers
   const handleCreateBackup = async () => {
     setCreating(true);
@@ -794,6 +805,7 @@ const AdminSettings = () => {
             setGatewayForm={setGatewayForm}
             handleAddGateway={handleAddGateway}
             handleDeleteGateway={handleDeleteGateway}
+            handleToggleGateway={handleToggleGateway}
           />
 
           <WhatsappSettingsTab

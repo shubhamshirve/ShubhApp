@@ -565,7 +565,8 @@ class AuditLogResponse(SanitizedModel):
 # ============== ADMIN / SETTINGS MODELS ==============
 
 class GlobalSettingsUpdate(SanitizedModel):
-    active_payment_gateway: Optional[str] = None  # razorpay, cashfree, phonepe
+    active_payment_gateway: Optional[str] = None  # Default fallback: razorpay, cashfree, phonepe
+    enabled_payment_gateways: Optional[List[str]] = None  # Multiple gateways enabled together
     notification_enabled: bool = True
     auto_invoice_days_before: int = 3
     late_fee_percentage: float = 0
@@ -684,6 +685,7 @@ class InvoiceCustomization(SanitizedModel):
     invoice_footer: Optional[str] = None
     show_gst: bool = True
     accept_payment_gateway: bool = True
+    preferred_payment_gateway: Optional[str] = None  # razorpay, cashfree, phonepe (or None for auto)
     accept_upi: bool = False
     allow_partial_payments: bool = True
     terms_conditions: Optional[str] = None

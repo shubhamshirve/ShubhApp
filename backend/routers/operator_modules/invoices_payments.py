@@ -704,7 +704,11 @@ async def update_invoice_status(
 
 
 @router.post("/invoices/{invoice_id}/payment-link", response_model=PaymentLinkResponse)
-async def create_payment_link(invoice_id: str, current_user: dict = Depends(_op.require_operator)):
+async def create_payment_link(
+    invoice_id: str,
+    gateway_type: Optional[str] = None,
+    current_user: dict = Depends(_op.require_operator),
+):
     from services.payment_gateway_service import get_operator_payment_gateway
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
@@ -716,7 +720,7 @@ async def create_payment_link(invoice_id: str, current_user: dict = Depends(_op.
 
     # Determine which payment gateway to use:
     # - payment_gateway addon with operator's own configured keys → operator's own keys
-    # - payment_gateway addon without own keys → platform keys
+    # - payment_gateway addon without own keys → enabled platform keys
     if not await _op._has_addon(current_user["operator_id"], "payment_gateway"):
         raise HTTPException(status_code=403, detail="Payment gateway add-on is not enabled. Please activate the 'Payment Gateway' add-on.")
 
@@ -724,9 +728,16 @@ async def create_payment_link(invoice_id: str, current_user: dict = Depends(_op.
         _op.db,
         current_user["operator_id"],
         allow_platform_fallback=True,
+        preferred_type=gateway_type,
+        strict_preferred=bool(gateway_type),
     )
     if not gateway:
-        raise HTTPException(status_code=400, detail="Platform payment gateway not configured. Please contact admin.")
+        detail_msg = (
+            f"Requested payment gateway '{gateway_type}' is not configured or enabled."
+            if gateway_type
+            else "Platform payment gateway not configured. Please contact admin."
+        )
+        raise HTTPException(status_code=400, detail=detail_msg)
 
     subscriber = await _op.db.subscribers.find_one({"id": invoice["subscriber_id"], "deleted_at": None}, {"_id": 0})
     gw_type = gateway["gateway_type"]

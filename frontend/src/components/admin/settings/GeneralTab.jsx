@@ -36,11 +36,81 @@ export function GeneralTab({
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2 md:col-span-2 p-3.5 rounded-lg border border-slate-200 bg-slate-50/70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Label>Enabled Platform Payment Gateways</Label>
+                    <p className="text-xs text-slate-500">
+                      Enable one or multiple gateways simultaneously. Operators using platform gateways can choose among enabled gateways.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="enable-all-gateways-btn"
+                    onClick={() =>
+                      setSettings((s) => ({
+                        ...s,
+                        enabled_payment_gateways: ["razorpay", "cashfree", "phonepe"],
+                        active_payment_gateway: s?.active_payment_gateway || "razorpay",
+                      }))
+                    }
+                  >
+                    Enable All Gateways
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {[
+                    { id: "razorpay", label: "Razorpay" },
+                    { id: "cashfree", label: "Cashfree" },
+                    { id: "phonepe", label: "PhonePe" },
+                  ].map((gw) => {
+                    const currentEnabled = Array.isArray(settings?.enabled_payment_gateways) && settings.enabled_payment_gateways.length > 0
+                      ? settings.enabled_payment_gateways
+                      : [settings?.active_payment_gateway || "razorpay"];
+                    const isChecked = currentEnabled.includes(gw.id);
+                    const toggleGw = () => {
+                      let next = isChecked
+                        ? currentEnabled.filter((x) => x !== gw.id)
+                        : [...currentEnabled, gw.id];
+                      if (next.length === 0) next = [gw.id];
+                      const nextActive = next.includes(settings?.active_payment_gateway)
+                        ? settings.active_payment_gateway
+                        : next[0];
+                      setSettings((s) => ({
+                        ...s,
+                        enabled_payment_gateways: next,
+                        active_payment_gateway: nextActive,
+                      }));
+                    };
+                    return (
+                      <button
+                        key={gw.id}
+                        type="button"
+                        data-testid={`toggle-gateway-${gw.id}`}
+                        onClick={toggleGw}
+                        className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                          isChecked
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                        }`}
+                      >
+                        {isChecked ? "✓ " : ""}{gw.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="space-y-2">
-                <Label>Active Payment Gateway</Label>
+                <Label>Default Fallback Payment Gateway</Label>
                 <Select
                   value={settings?.active_payment_gateway || "razorpay"}
-                  onValueChange={(v) => setSettings(s => ({ ...s, active_payment_gateway: v }))}
+                  onValueChange={(v) => setSettings((s) => {
+                    const currentEnabled = Array.isArray(s?.enabled_payment_gateways) ? s.enabled_payment_gateways : [];
+                    const nextEnabled = currentEnabled.includes(v) ? currentEnabled : [...currentEnabled, v];
+                    return { ...s, active_payment_gateway: v, enabled_payment_gateways: nextEnabled };
+                  })}
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>

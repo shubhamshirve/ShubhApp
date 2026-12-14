@@ -155,16 +155,82 @@ async def configure_payment_gateway(data: PaymentGatewayConfig, current_user: di
 
 @router.get("/payment-gateway")
 async def get_payment_gateway(current_user: dict = Depends(_op.require_operator)):
+    from services.payment_gateway_service import list_operator_payment_gateways, normalize_gateway_type
+
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator payment gateway")
-    gateway = await _op.db.payment_gateways.find_one(
-        {"operator_id": current_user["operator_id"]}, {"_id": 0, "api_secret": 0}
+
+    op_id = current_user["operator_id"]
+    gateways = await list_operator_payment_gateways(_op.db, op_id, allow_platform_fallback=True)
+    inv_settings = None
+    if hasattr(_op.db, "invoice_settings"):
+        inv_settings = await _op.db.invoice_settings.find_one(
+            {"operator_id": op_id},
+            {"_id": 0, "preferred_payment_gateway": 1},
+        )
+    preferred = (
+        normalize_gateway_type(inv_settings["preferred_payment_gateway"])
+        if inv_settings and inv_settings.get("preferred_payment_gateway")
+        else None
     )
-    if not gateway:
-        return {"configured": False}
+
+    masked_gateways = [
+        {
+            "id": g.get("id"),
+            "gateway_type": g["gateway_type"],
+            "api_key": (g["api_key"][:8] + "****") if g.get("api_key") else "****",
+            "is_active": bool(g.get("is_active", True)),
+            "source": g.get("source", "operator"),
+        }
+        for g in gateways
+    ]
+    if not masked_gateways:
+        return {"configured": False, "gateways": [], "preferred_payment_gateway": preferred}
+
+    primary = masked_gateways[0]
     return {
-        "configured": True, "gateway_type": gateway["gateway_type"],
-        "api_key": gateway["api_key"][:8] + "****", "is_active": gateway.get("is_active", False)
+        "configured": True,
+        "gateway_type": primary["gateway_type"],
+        "api_key": primary["api_key"],
+        "is_active": primary["is_active"],
+        "preferred_payment_gateway": preferred,
+        "gateways": masked_gateways,
     }
+
+
+class _GatewayPreferencePayload(BaseModel):
+    preferred_payment_gateway: Optional[str] = None
+
+
+@router.put("/payment-gateway/preference")
+async def update_payment_gateway_preference(
+    data: _GatewayPreferencePayload,
+    current_user: dict = Depends(_op.require_operator),
+):
+    from services.payment_gateway_service import list_operator_payment_gateways, normalize_gateway_type
+
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot update operator payment gateway preference")
+    op_id = current_user["operator_id"]
+    if await _op.check_operator_read_only(op_id):
+        raise HTTPException(status_code=403, detail="Account is in read-only mode")
+
+    pref = normalize_gateway_type(data.preferred_payment_gateway) if data.preferred_payment_gateway else None
+    if pref:
+        available = await list_operator_payment_gateways(_op.db, op_id, allow_platform_fallback=True)
+        available_types = {g["gateway_type"] for g in available}
+        if pref not in available_types:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Payment gateway '{pref}' is not enabled or configured for your account",
+            )
+
+    now = datetime.now(timezone.utc)
+    await _op.db.invoice_settings.update_one(
+        {"operator_id": op_id},
+        {"$set": {"preferred_payment_gateway": pref, "updated_at": now.isoformat()}},
+        upsert=True,
+    )
+    return {"preferred_payment_gateway": pref}
 
 

@@ -72,6 +72,9 @@ const OperatorInvoices = () => {
   const [sendingWebJS, setSendingWebJS] = useState(null); // invoice id being sent via WebJS
   const [invoiceSettings, setInvoiceSettings] = useState(null);
   const [gatewayConfigured, setGatewayConfigured] = useState(false);
+  const [gatewayOptions, setGatewayOptions] = useState([]);
+  const [linkGatewayInvoiceId, setLinkGatewayInvoiceId] = useState(null);
+  const [selectedLinkGateway, setSelectedLinkGateway] = useState("");
   const [waWebTemplates, setWaWebTemplates] = useState(null);
   const [formData, setFormData] = useState({
     subscriber_id: "",
@@ -105,8 +108,10 @@ const OperatorInvoices = () => {
         authAxios.get("/operator/whatsapp-web-templates").catch(() => ({ data: {} })),
       ]);
       setInvoiceSettings(settingsRes.data);
+      const gwList = Array.isArray(gatewayRes.data?.gateways) ? gatewayRes.data.gateways : [];
+      setGatewayOptions(gwList);
       setGatewayConfigured(
-        gatewayRes.data?.configured === true || gatewayRes.data?.is_active === true
+        gatewayRes.data?.configured === true || gatewayRes.data?.is_active === true || gwList.length > 0
       );
       setWaWebTemplates(waWebTplRes.data || {});
     } catch (err) {
@@ -513,10 +518,21 @@ const OperatorInvoices = () => {
     setPaymentTargetInvoice(null);
   };
 
-  const handleGeneratePaymentLink = async (invoiceId) => {
+  const handleGeneratePaymentLink = async (invoiceId, explicitGatewayType = null) => {
+    if (!explicitGatewayType && gatewayOptions.length > 1) {
+      const defaultGw =
+        invoiceSettings?.preferred_payment_gateway ||
+        gatewayOptions[0]?.gateway_type ||
+        "";
+      setSelectedLinkGateway(defaultGw);
+      setLinkGatewayInvoiceId(invoiceId);
+      return;
+    }
     setGeneratingLink(true);
     try {
-      const response = await authAxios.post(`/operator/invoices/${invoiceId}/payment-link`);
+      const qs = explicitGatewayType ? `?gateway_type=${encodeURIComponent(explicitGatewayType)}` : "";
+      const response = await authAxios.post(`/operator/invoices/${invoiceId}/payment-link${qs}`);
+      setLinkGatewayInvoiceId(null);
       setPaymentLinkData(response.data);
       setShowPaymentLinkDialog(true);
       fetchInvoices();
@@ -790,6 +806,13 @@ const OperatorInvoices = () => {
           showPaymentLinkDialog={showPaymentLinkDialog}
           setShowPaymentLinkDialog={setShowPaymentLinkDialog}
           paymentLinkData={paymentLinkData}
+          gatewayOptions={gatewayOptions}
+          linkGatewayInvoiceId={linkGatewayInvoiceId}
+          setLinkGatewayInvoiceId={setLinkGatewayInvoiceId}
+          selectedLinkGateway={selectedLinkGateway}
+          setSelectedLinkGateway={setSelectedLinkGateway}
+          generatingLink={generatingLink}
+          handleGeneratePaymentLink={handleGeneratePaymentLink}
           cancelTargetInvoice={cancelTargetInvoice}
           setCancelTargetInvoice={setCancelTargetInvoice}
           cancellingInvoice={cancellingInvoice}

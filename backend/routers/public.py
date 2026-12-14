@@ -48,8 +48,9 @@ async def get_public_invoice(invoice_ref: str):
     inv_settings = context["invoice_settings"]
     operator_id = invoice["operator_id"]
 
-    # Check if payment gateway is available
-    from services.payment_gateway_service import get_operator_payment_gateway
+    # Check if payment gateway is available (ordered by operator's preferred gateway)
+    from services.payment_gateway_service import get_operator_payment_gateway, list_operator_payment_gateways
+    available_gateways = await list_operator_payment_gateways(db, operator_id, allow_platform_fallback=False)
     gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
     has_payment = gateway is not None
     gw_type = gateway["gateway_type"] if gateway else None
@@ -58,6 +59,15 @@ async def get_public_invoice(invoice_ref: str):
     if gateway and gw_type == "cashfree":
         from services.cashfree_service import CashfreeService
         cf_env = CashfreeService._resolve_environment(gateway.get("environment"), gateway.get("api_secret", ""))
+    public_gateways = []
+    for ag in available_gateways:
+        entry = {"gateway_type": ag["gateway_type"]}
+        if ag["gateway_type"] == "razorpay":
+            entry["razorpay_key"] = ag["api_key"]
+        elif ag["gateway_type"] == "cashfree":
+            from services.cashfree_service import CashfreeService
+            entry["cashfree_environment"] = CashfreeService._resolve_environment(ag.get("environment"), ag.get("api_secret", ""))
+        public_gateways.append(entry)
 
     return {
         "invoice": {
@@ -117,13 +127,14 @@ async def get_public_invoice(invoice_ref: str):
             "gateway_type": gw_type,
             "razorpay_key": razorpay_key,
             "cashfree_environment": cf_env,
+            "available_gateways": public_gateways,
         },
     }
 
 
 # ── POST /public/invoice/{invoice_ref}/create-payment-order ───────────────────
 @router.post("/invoice/{invoice_ref}/create-payment-order")
-async def create_public_payment_order(invoice_ref: str):
+async def create_public_payment_order(invoice_ref: str, gateway_type: str | None = None):
     """Create a payment gateway order (Razorpay or Cashfree) for a public invoice payment (no auth)."""
     from services.payment_gateway_service import get_operator_payment_gateway
 
@@ -139,7 +150,13 @@ async def create_public_payment_order(invoice_ref: str):
     operator_id = invoice["operator_id"]
     if not await _has_addon(operator_id, "payment_gateway"):
         raise HTTPException(status_code=400, detail="Payment gateway not available for this invoice")
-    gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
+    gateway = await get_operator_payment_gateway(
+        db,
+        operator_id,
+        allow_platform_fallback=False,
+        preferred_type=gateway_type,
+        strict_preferred=bool(gateway_type),
+    )
     if not gateway:
         raise HTTPException(status_code=400, detail="Payment gateway not available for this invoice")
 
@@ -237,7 +254,12 @@ async def verify_public_payment(
     operator_id = invoice["operator_id"]
     if not await _has_addon(operator_id, "payment_gateway"):
         raise HTTPException(status_code=400, detail="Payment gateway not available")
-    gateway = await get_operator_payment_gateway(db, operator_id, allow_platform_fallback=False)
+    gateway = await get_operator_payment_gateway(
+        db,
+        operator_id,
+        allow_platform_fallback=False,
+        preferred_type=gateway_type or invoice.get("payment_gateway"),
+    )
     if not gateway:
         raise HTTPException(status_code=400, detail="Payment gateway not available")
 

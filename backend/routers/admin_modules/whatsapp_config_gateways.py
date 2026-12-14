@@ -379,12 +379,25 @@ async def create_admin_payment_gateway(
         "created_by": current_user["id"],
         "created_at": now.isoformat(), "updated_at": now.isoformat()
     }
-    query = {"operator_id": operator_id} if operator_id else {"operator_id": None, "gateway_type": gw_type}
+    query = {"operator_id": operator_id, "gateway_type": gw_type} if operator_id else {"operator_id": None, "gateway_type": gw_type}
     await _adm.db.payment_gateways.update_one(
         query,
         {"$set": gateway}, upsert=True
     )
     return {"message": "Payment gateway configured successfully", "id": gateway["id"]}
+
+
+@router.patch("/payment-gateways/{gateway_id}/toggle")
+async def toggle_admin_payment_gateway(gateway_id: str, current_user: dict = Depends(_adm.require_admin)):
+    gw = await _adm.db.payment_gateways.find_one({"id": gateway_id}, {"_id": 0})
+    if not gw:
+        raise HTTPException(status_code=404, detail="Gateway not found")
+    new_active = not bool(gw.get("is_active", False))
+    await _adm.db.payment_gateways.update_one(
+        {"id": gateway_id},
+        {"$set": {"is_active": new_active, "updated_at": datetime.now(timezone.utc).isoformat()}},
+    )
+    return {"id": gateway_id, "is_active": new_active}
 
 
 @router.get("/payment-gateways")

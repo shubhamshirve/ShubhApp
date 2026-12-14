@@ -33,7 +33,9 @@ async def get_global_settings(current_user: dict = Depends(_adm.require_admin)):
     settings = await _adm.get_global_settings_doc({"type": "platform"}, {"_id": 0})
     if not settings:
         return {
-            "active_payment_gateway": "razorpay", "notification_enabled": True,
+            "active_payment_gateway": "razorpay",
+            "enabled_payment_gateways": ["razorpay", "cashfree", "phonepe"],
+            "notification_enabled": True,
             "auto_invoice_days_before": 3, "late_fee_percentage": 0, "gst_rate": 18,
             "gst_enabled_on_saas_plans": True,
             "gst_enabled_on_wallet_topup": True,
@@ -52,9 +54,14 @@ async def get_global_settings(current_user: dict = Depends(_adm.require_admin)):
             "cron_daily_report_time": "09:30",
             **DEFAULT_CRON_SCHEDULES,
         }
+    default_enabled = settings.get("enabled_payment_gateways")
+    if not isinstance(default_enabled, list) or len(default_enabled) == 0:
+        fallback_gw = settings.get("active_payment_gateway") or "razorpay"
+        default_enabled = ["razorpay", "cashfree", "phonepe"] if fallback_gw == "all" else [fallback_gw]
     return {
         "gst_enabled_on_saas_plans": True,
         "gst_enabled_on_wallet_topup": True,
+        "enabled_payment_gateways": default_enabled,
         **settings,
         **merge_cron_schedule_settings(settings),
     }
@@ -79,12 +86,23 @@ async def update_global_settings(
     request: Request,
     current_user: dict = Depends(_adm.require_admin)
 ):
+    from services.payment_gateway_service import normalize_enabled_gateways, normalize_gateway_type
     now = datetime.now(timezone.utc)
     old_settings = await _adm.get_global_settings_doc({"type": "platform"}, {"_id": 0}) or {}
-    normalized_schedule = merge_cron_schedule_settings(data.model_dump())
+    payload_dict = data.model_dump()
+    enabled_gws = normalize_enabled_gateways(
+        payload_dict.get("enabled_payment_gateways"),
+        payload_dict.get("active_payment_gateway") or old_settings.get("active_payment_gateway") or "razorpay",
+    )
+    active_gw = normalize_gateway_type(payload_dict.get("active_payment_gateway") or (enabled_gws[0] if enabled_gws else "razorpay"))
+    if enabled_gws and active_gw not in enabled_gws:
+        active_gw = enabled_gws[0]
+    payload_dict["enabled_payment_gateways"] = enabled_gws
+    payload_dict["active_payment_gateway"] = active_gw
+    normalized_schedule = merge_cron_schedule_settings(payload_dict)
     settings = {
         "type": "platform",
-        **data.model_dump(),
+        **payload_dict,
         **normalized_schedule,
         "updated_at": now.isoformat(),
         "updated_by": current_user["id"],

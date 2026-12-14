@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.72)
+## Completed (as of V9.73)
+
+- [x] Admin WhatsApp stats simplified (removed 7-day activity & By Category cards in `admin/WhatsAppStats.jsx`), multi-gateway enablement (`enabled_payment_gateways`, per-operator multi-gateway keys & toggle), and operator payment gateway selector for invoice payments (`operator/Settings.jsx`, `Invoices.jsx`, `public.py`)
 
 - [x] Daily operator WhatsApp report `collected_today` includes partial payments (`payments_received` + multi-installment + legacy `amount_paid`) alongside fully paid invoices (`cron_service.py`)
 - [x] Security hardening (`SEC-12`, `SEC-13`): capped admin impersonation JWT & cookie lifetime to 30 minutes (`utils.py`, `dependencies.py`, `operators.py`) and configured non-root `appuser` (`10001:10001`) in `backend/Dockerfile` & `docker/init-env.sh`

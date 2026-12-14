@@ -40,6 +40,7 @@ const OperatorSettings = () => {
   const [logoUploading, setLogoUploading] = useState(false);
   const [cacheClearing, setCacheClearing] = useState(false);
   const [dashboardStats, setDashboardStats] = useState(null);
+  const [gatewayInfo, setGatewayInfo] = useState({ configured: false, gateways: [] });
 
   // Theme state
   const [currentTheme, setCurrentTheme] = useState("modern");
@@ -68,6 +69,7 @@ const OperatorSettings = () => {
     invoice_footer: "",
     show_gst: true,
     accept_payment_gateway: true,
+    preferred_payment_gateway: "",
     accept_upi: false,
     allow_partial_payments: true,
     terms_conditions: "",
@@ -97,11 +99,13 @@ const OperatorSettings = () => {
         authAxios.get("/operator/profile"),
         authAxios.get("/operator/invoice-settings").catch(() => ({ data: {} })),
         authAxios.get("/operator/theme-settings").catch(() => ({ data: { theme: "modern" } })),
+        authAxios.get("/operator/payment-gateway").catch(() => ({ data: { configured: false, gateways: [] } })),
       ];
-      const [dashboardRes, profileRes, invoiceRes, themeRes] = await Promise.all(promises);
+      const [dashboardRes, profileRes, invoiceRes, themeRes, gatewayRes] = await Promise.all(promises);
 
       setDashboardStats(dashboardRes.data);
       setCurrentTheme(themeRes.data.theme || "modern");
+      setGatewayInfo(gatewayRes.data || { configured: false, gateways: [] });
 
       setProfileForm({
         company_name: profileRes.data.company_name || "",
@@ -126,6 +130,7 @@ const OperatorSettings = () => {
         invoice_footer: invoiceRes.data.invoice_footer || "",
         show_gst: invoiceRes.data.show_gst !== false,
         accept_payment_gateway: invoiceRes.data.accept_payment_gateway !== false,
+        preferred_payment_gateway: invoiceRes.data.preferred_payment_gateway || "",
         accept_upi: invoiceRes.data.accept_upi === true,
         allow_partial_payments: invoiceRes.data.allow_partial_payments !== false,
         terms_conditions: invoiceRes.data.terms_conditions || "",
@@ -712,6 +717,50 @@ const OperatorSettings = () => {
                           Configure which "Pay Now" options are visible to subscribers on their invoice.
                         </p>
                       </div>
+
+                      {invoiceForm.accept_payment_gateway && (
+                        <div className="space-y-2 p-3 bg-slate-50 rounded-lg border">
+                          <Label>Payment Gateway for Invoice Payments</Label>
+                          <Select
+                            value={invoiceForm.preferred_payment_gateway || "auto"}
+                            onValueChange={(val) =>
+                              setInvoiceForm((prev) => ({
+                                ...prev,
+                                preferred_payment_gateway: val === "auto" ? "" : val,
+                              }))
+                            }
+                          >
+                            <SelectTrigger data-testid="preferred-payment-gateway-select">
+                              <SelectValue placeholder="Auto (Primary Enabled Gateway)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="auto">Auto (Default Enabled Gateway)</SelectItem>
+                              {(gatewayInfo?.gateways?.length > 0
+                                ? gatewayInfo.gateways
+                                : [
+                                    { gateway_type: "razorpay", source: "default" },
+                                    { gateway_type: "cashfree", source: "default" },
+                                    { gateway_type: "phonepe", source: "default" },
+                                  ]
+                              ).map((gw) => (
+                                <SelectItem key={gw.gateway_type} value={gw.gateway_type}>
+                                  {gw.gateway_type.charAt(0).toUpperCase() + gw.gateway_type.slice(1)}
+                                  {gw.source === "operator"
+                                    ? " (Your Keys)"
+                                    : gw.source === "platform" || gw.source === "platform_env"
+                                    ? " (Platform)"
+                                    : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-slate-500">
+                            {gatewayInfo?.gateways?.length > 0
+                              ? `Available gateways: ${gatewayInfo.gateways.map((g) => g.gateway_type.toUpperCase()).join(", ")}. Used for public invoice payments and default payment links.`
+                              : "Select which enabled payment gateway to use when receiving invoice payments."}
+                          </p>
+                        </div>
+                      )}
 
                       {/* Allow partial payments toggle */}
                       <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border">

@@ -1,6 +1,24 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.72
+# Current Version: V9.73
 # Latest Stable Update: V9.67
+
+## 2026-12-15
+
+### V9.73 — Multi-Gateway Enablement, Operator Invoice Gateway Selection & Admin WhatsApp Stats Simplification
+
+- **Admin WhatsApp Stats Card Removal (`frontend/src/pages/admin/WhatsAppStats.jsx`)**:
+  - Removed the **Last 7 Days Activity** card section (`ActivityDayCards`) and the **By Category** breakdown listing card while keeping summary metrics, Automated vs Manual Breakdown, Message Logs table + category filters, and Webhook Events intact.
+- **Enable All / Multiple Payment Gateways Together (`backend/models.py`, `backend/services/payment_gateway_service.py`, `backend/routers/admin_modules/settings_comms.py`, `backend/routers/admin_modules/whatsapp_config_gateways.py`, `frontend/src/pages/admin/Settings.jsx`, `frontend/src/components/admin/settings/GeneralTab.jsx`, `frontend/src/components/admin/settings/GatewaysTab.jsx`)**:
+  - Added `enabled_payment_gateways` in `GlobalSettingsUpdate` / `/admin/settings` along with `normalize_enabled_gateways()` and `list_platform_payment_gateways()` so Admin can enable multiple or all gateways together (**Enable All Gateways** button + multi-select toggle pills) alongside a default fallback gateway.
+  - Updated `POST /admin/payment-gateways` to key operator-specific gateway records by `{"operator_id": operator_id, "gateway_type": gw_type}` (allowing Razorpay, Cashfree, and PhonePe simultaneously per operator) and added `PATCH /admin/payment-gateways/{gateway_id}/toggle` + clickable active/inactive toggle in `GatewaysTab.jsx`.
+- **Operator Payment Gateway Selection for Invoice Payments (`backend/services/invoice_view_service.py`, `backend/routers/operator_modules/staff_gateway.py`, `backend/routers/operator_modules/invoices_payments.py`, `backend/routers/public.py`, `frontend/src/pages/operator/Settings.jsx`, `frontend/src/pages/operator/Invoices.jsx`, `frontend/src/components/operator/invoices/InvoiceActionDialogs.jsx`)**:
+  - Added `preferred_payment_gateway` on `InvoiceCustomization` / `invoice_settings`, `list_operator_payment_gateways()`, `GET /operator/payment-gateway` (`gateways[]` + `preferred_payment_gateway`), and `PUT /operator/payment-gateway/preference`.
+  - Updated `POST /operator/invoices/{invoice_id}/payment-link` and `/public/invoice/{invoice_ref}*` endpoints (`create-payment-order`, `verify-payment`, and `available_gateways`) to honor the operator's preferred gateway or per-link selected gateway.
+  - Added the **Payment Gateway for Invoice Payments** selector in Operator `Settings.jsx` and a **Select Payment Gateway** modal on `Invoices.jsx` when generating payment links with multiple active gateways.
+- **Tests (`backend/tests/test_multi_gateway_and_admin_stats.py`)**:
+  - Added offline tests covering Admin WA stats card removal, enabling all gateways together, assigning multiple gateways to one operator + toggle, and operator preferred/per-link invoice gateway selection; **56/56** offline unit tests passing and **7/7** modified `.jsx` files verified with `@babel/parser`.
+
+---
 
 ## 2026-12-14
 

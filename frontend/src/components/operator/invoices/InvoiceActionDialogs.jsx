@@ -32,6 +32,13 @@ export function InvoiceActionDialogs({
   showPaymentLinkDialog,
   setShowPaymentLinkDialog,
   paymentLinkData,
+  gatewayOptions = [],
+  linkGatewayInvoiceId,
+  setLinkGatewayInvoiceId,
+  selectedLinkGateway,
+  setSelectedLinkGateway,
+  generatingLink,
+  handleGeneratePaymentLink,
   cancelTargetInvoice,
   setCancelTargetInvoice,
   cancellingInvoice,
@@ -204,6 +211,58 @@ export function InvoiceActionDialogs({
               onClick={() => setShowPaymentLinkDialog(false)}
             >
               Close
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog
+      open={Boolean(linkGatewayInvoiceId)}
+      onOpenChange={(open) => {
+        if (!open && !generatingLink) setLinkGatewayInvoiceId(null);
+      }}
+    >
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Select Payment Gateway</DialogTitle>
+          <DialogDescription>
+            Choose which enabled payment gateway to generate this invoice payment link with.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="space-y-2">
+            <Label>Payment Gateway</Label>
+            <Select value={selectedLinkGateway} onValueChange={setSelectedLinkGateway}>
+              <SelectTrigger data-testid="select-link-gateway">
+                <SelectValue placeholder="Choose gateway" />
+              </SelectTrigger>
+              <SelectContent>
+                {gatewayOptions.map((gw) => (
+                  <SelectItem key={gw.gateway_type} value={gw.gateway_type}>
+                    {gw.gateway_type.charAt(0).toUpperCase() + gw.gateway_type.slice(1)}
+                    {gw.source === "operator" ? " (Your Keys)" : " (Platform)"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={generatingLink}
+              onClick={() => setLinkGatewayInvoiceId(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={generatingLink || !selectedLinkGateway}
+              data-testid="confirm-link-gateway-btn"
+              onClick={() => handleGeneratePaymentLink(linkGatewayInvoiceId, selectedLinkGateway)}
+            >
+              {generatingLink ? "Generating..." : "Generate Link"}
             </Button>
           </div>
         </div>

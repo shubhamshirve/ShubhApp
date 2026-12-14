@@ -38,7 +38,8 @@ export function GatewaysTab({
   gatewayForm,
   setGatewayForm,
   handleAddGateway,
-  handleDeleteGateway
+  handleDeleteGateway,
+  handleToggleGateway,
 }) {
   return (
     <>
@@ -91,9 +92,16 @@ export function GatewaysTab({
                       </span>
                     </TableCell>
                     <TableCell>
-                      {gw.is_active
-                        ? <span className="badge-active">Active</span>
-                        : <span className="text-xs bg-red-50 text-red-700 px-2 py-1 rounded">Inactive</span>}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleGateway(gw.id)}
+                        title="Click to enable or disable this gateway"
+                        className="cursor-pointer"
+                      >
+                        {gw.is_active
+                          ? <span className="badge-active">Active</span>
+                          : <span className="text-xs bg-red-50 text-red-700 px-2 py-1 rounded">Inactive</span>}
+                      </button>
                     </TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" onClick={() => handleDeleteGateway(gw.id)}>

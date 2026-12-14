@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../../App";
 import { AdminLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -164,75 +164,6 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue", trend = 
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function ActivityDayCards({ data }) {
-  if (!data || data.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-24 text-slate-400 text-sm">
-        <div className="text-center">
-          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-          <p>No message data for last 7 days</p>
-        </div>
-      </div>
-    );
-  }
-
-  const formatDayLabel = (iso) => {
-    if (!iso) return { ddmmyyyy: "—", weekday: "" };
-    const parts = String(iso).slice(0, 10).split("-");
-    if (parts.length !== 3) return { ddmmyyyy: iso, weekday: "" };
-    const [y, m, d] = parts;
-    const dt = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-    const weekday = dt.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-    return { ddmmyyyy: `${d}/${m}`, weekday };
-  };
-
-  const totalSent = data.reduce((s, d) => s + (d.sent || 0), 0);
-  const totalFailed = data.reduce((s, d) => s + (d.failed || 0), 0);
-  const totalAll = totalSent + totalFailed;
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
-        {data.map((d, i) => {
-          const sent = d.sent || 0;
-          const failed = d.failed || 0;
-          const total = sent + failed;
-          const { ddmmyyyy, weekday } = formatDayLabel(d.date);
-          return (
-            <div
-              key={d.date || `day-${i}`}
-              className={`rounded-lg border p-3 transition-colors ${
-                total > 0 ? "bg-white border-slate-200" : "bg-slate-50/70 border-slate-100"
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-medium text-slate-700">{ddmmyyyy}</span>
-                <span>{weekday}</span>
-              </div>
-              <p className="text-xl font-bold text-slate-800 mt-1.5">{total}</p>
-              <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs">
-                <div className="flex items-center justify-between text-emerald-700">
-                  <span>Sent</span>
-                  <span className="font-semibold">{sent}</span>
-                </div>
-                <div className={`flex items-center justify-between ${failed > 0 ? "text-red-600" : "text-slate-400"}`}>
-                  <span>Failed</span>
-                  <span className="font-semibold">{failed}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-500">
-        <span>7-Day Total: <strong className="text-slate-700">{totalAll.toLocaleString()}</strong></span>
-        <span className="text-emerald-700">Sent: <strong>{totalSent.toLocaleString()}</strong></span>
-        <span className={totalFailed > 0 ? "text-red-600" : "text-slate-400"}>Failed: <strong>{totalFailed.toLocaleString()}</strong></span>
-      </div>
-    </div>
   );
 }
 
@@ -468,13 +399,6 @@ export default function WhatsAppStats() {
     }
   }, [authAxios, selectedLog]);
 
-  const sortedCategories = useMemo(() =>
-    stats?.by_category
-      ? Object.entries(stats.by_category).sort((a, b) => b[1] - a[1])
-      : [],
-    [stats]
-  );
-
   const formatDate = (isoStr) => {
     if (!isoStr) return "—";
     try {
@@ -625,63 +549,6 @@ export default function WhatsAppStats() {
           })()}
           </>
         ) : null}
-
-        {/* 7-Day Activity Cards + Breakdown */}
-        {stats && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* 7-day activity cards */}
-            <Card className="lg:col-span-2">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-slate-400" />
-                  Last 7 Days Activity
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ActivityDayCards data={stats.recent_7_days} />
-              </CardContent>
-            </Card>
-
-            {/* Breakdown */}
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-slate-700">By Category</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {stats.by_category && Object.keys(stats.by_category).length > 0 ? (
-                  <div className="space-y-2">
-                    {sortedCategories.map(([cat, count]) => (
-                      <div key={cat} className="flex items-center justify-between">
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${CATEGORY_COLORS[cat] || "bg-slate-100 text-slate-700"}`}>
-                          {CATEGORY_LABELS[cat] || cat}
-                        </span>
-                        <span className="text-sm font-semibold text-slate-700">{count.toLocaleString()}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-slate-400 text-center py-4">No data</p>
-                )}
-
-                {stats.by_trigger && Object.keys(stats.by_trigger).length > 0 && (
-                  <div className="mt-4 pt-3 border-t border-slate-100">
-                    <p className="text-xs text-slate-500 font-medium mb-2">By Trigger Source</p>
-                    <div className="space-y-1.5">
-                      {Object.entries(stats.by_trigger).sort((a, b) => b[1] - a[1]).map(([trigger, count]) => (
-                        <div key={trigger} className="flex items-center justify-between text-xs">
-                          <span className={`px-2 py-0.5 rounded-full font-medium ${TRIGGER_COLORS[trigger] || "bg-slate-100 text-slate-600"}`}>
-                            {TRIGGER_LABELS[trigger] || trigger}
-                          </span>
-                          <span className="font-semibold text-slate-700">{count.toLocaleString()}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
 
         {/* ── Tab Navigation ─────────────────────────────────────────────── */}
         <div className="border-b border-slate-200">

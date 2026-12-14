@@ -37,6 +37,7 @@ def normalize_invoice_settings(settings: Optional[Dict[str, Any]], operator: Opt
         "invoice_prefix": settings.get("invoice_prefix", "INV"),
         "show_gst": settings.get("show_gst", True),
         "accept_payment_gateway": settings.get("accept_payment_gateway", True),
+        "preferred_payment_gateway": settings.get("preferred_payment_gateway") or None,
         "accept_upi": settings.get("accept_upi", False),
         "allow_partial_payments": settings.get("allow_partial_payments", True),
         "invoice_footer": settings.get("invoice_footer"),
