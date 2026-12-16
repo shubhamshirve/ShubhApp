@@ -1,8 +1,19 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.77
+# Current Version: V9.78
 # Latest Stable Update: V9.67
 
 ## 2026-12-17
+
+### V9.78 — Operator Payments UI Consistency Alignment & Weekly Pending-Tasks Reminder Workflow
+
+- **Operator Payments Page Layout & Style Alignment (`frontend/src/pages/operator/Payments.jsx`)**:
+  - Passed `title="Payments"` to `<OperatorLayout>` so the page title renders in the shared sticky top header bar instead of a duplicate in-body `<h1>`, and replaced `<div className="p-6 space-y-6">` (double padding) with `<div className="space-y-6 animate-fade-in">` to match sibling operator pages (`Dashboard`, `Subscribers`, `Plans`, `Invoices`).
+  - Standardized the search + action toolbar (`Refresh`, `Print`, `Export` dropdown), switched the 4 KPI summary cards from borderless gradient cards to `<Card className="kpi-card card-hover">`, aligned the table container (`<Card><CardContent className="p-0"><div className="overflow-x-auto">`), removed the duplicate pagination count footer, and added `own_upi`, `cashfree`, and `phonepe` labels to `MODE_LABELS`.
+  - Verified JSX syntax and 7 layout parity checks via `@babel/parser` (`JSX_AND_LAYOUT_CHECKS_OK: 7`, logged in `memory/passed_tests.md`).
+- **Pre-Push Workflow Update (`AGENTS.md`, `.cursorrules`, `.windsurfrules`, `memory/PENDING_TASKS.md`, `memory/agent-handoff.md`)**:
+  - Switched pre-push `PENDING_TASKS.md` prompting to a non-blocking **weekly reminder** (every `>= 7` days via `**Last Weekly Reminder:**`) instead of asking on every push.
+
+---
 
 ### V9.77 — Daily Cached Operator Monthly Estimates, Modernized Test Suite & Passed-Test Archival
 

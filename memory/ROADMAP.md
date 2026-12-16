@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.77)
+## Completed (as of V9.78)
+
+- [x] Operator Payments UI consistency alignment (`Payments.jsx` matching sibling header bar, `kpi-card`, spacing, and table styles) and weekly-only `PENDING_TASKS.md` reminder workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`, `memory/PENDING_TASKS.md`, `memory/agent-handoff.md`)
 
 - [x] Daily `00:15 IST` cached Operator Monthly Estimates (`monthly_estimates_service.py`, `cron_service.py`, `operator_monthly_estimates_cache`, `"based on active users till yesterday night"` notice in `Dashboard.jsx`), modernized offline pytest suites (**90/90** passing), and automated `memory/passed_tests.md` cleanup workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 

@@ -44,6 +44,7 @@ const MODE_LABELS = {
   cash: "Cash",
   online: "Online",
   upi: "UPI",
+  own_upi: "Own UPI",
   bank_transfer: "Bank Transfer",
   cheque: "Cheque",
   card: "Card",
@@ -51,6 +52,8 @@ const MODE_LABELS = {
   rtgs: "RTGS",
   imps: "IMPS",
   razorpay: "Razorpay",
+  cashfree: "Cashfree",
+  phonepe: "PhonePe",
   stripe: "Stripe",
   other: "Other",
 };
@@ -246,20 +249,22 @@ export default function OperatorPayments() {
   };
 
   return (
-    <OperatorLayout>
-      <div className="p-6 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Payments</h1>
-            <p className="text-slate-500 text-sm mt-0.5">
-              All payments received from subscribers
-            </p>
+    <OperatorLayout title="Payments">
+      <div className="space-y-6 animate-fade-in">
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="relative flex-1 w-full max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Input
+              placeholder="Search by name, invoice no., mode..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10"
+            />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              size="sm"
               onClick={fetchPayments}
               disabled={loading}
               className="gap-1.5"
@@ -269,7 +274,6 @@ export default function OperatorPayments() {
             </Button>
             <Button
               variant="outline"
-              size="sm"
               onClick={handlePrint}
               className="gap-1.5"
             >
@@ -278,10 +282,10 @@ export default function OperatorPayments() {
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" className="gap-1.5 bg-[#0066B2] hover:bg-[#0052A3]">
+                <Button className="gap-1.5">
                   <Download className="w-4 h-4" />
                   Export
-                  <ChevronDown className="w-3 h-3" />
+                  <ChevronDown className="w-3.5 h-3.5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -297,181 +301,151 @@ export default function OperatorPayments() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-0 shadow-sm bg-gradient-to-br from-emerald-50 to-white">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
-                  <BadgeDollarSign className="w-5 h-5 text-emerald-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Total Collected</p>
-                  <p className="text-lg font-bold text-slate-900">
-                    {formatCurrency(totalAmount)}
-                  </p>
-                </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="kpi-card card-hover">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-lg flex items-center justify-center shrink-0">
+                <BadgeDollarSign className="w-6 h-6" />
               </div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm bg-gradient-to-br from-blue-50 to-white">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <TrendingUp className="w-5 h-5 text-blue-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Total Payments</p>
-                  <p className="text-lg font-bold text-slate-900">{total}</p>
-                </div>
+              <div className="min-w-0">
+                <p className="kpi-value truncate">{formatCurrency(totalAmount)}</p>
+                <p className="kpi-label">Total Collected</p>
               </div>
-            </CardContent>
+            </div>
           </Card>
-          <Card className="border-0 shadow-sm bg-gradient-to-br from-violet-50 to-white">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-violet-100 rounded-lg flex items-center justify-center">
-                  <Users className="w-5 h-5 text-violet-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Unique Subscribers</p>
-                  <p className="text-lg font-bold text-slate-900">{uniqueSubscribers}</p>
-                </div>
+          <Card className="kpi-card card-hover">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center shrink-0">
+                <TrendingUp className="w-6 h-6" />
               </div>
-            </CardContent>
-          </Card>
-          <Card className="border-0 shadow-sm bg-gradient-to-br from-amber-50 to-white">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
-                  <CreditCard className="w-5 h-5 text-amber-600" />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Top Mode</p>
-                  <p className="text-lg font-bold text-slate-900 capitalize">
-                    {MODE_LABELS[topMode] || topMode}
-                  </p>
-                </div>
+              <div className="min-w-0">
+                <p className="kpi-value">{total}</p>
+                <p className="kpi-label">Total Payments</p>
               </div>
-            </CardContent>
+            </div>
           </Card>
-        </div>
-
-        {/* Search */}
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <Input
-            placeholder="Search by name, invoice no., mode..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+          <Card className="kpi-card card-hover">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-lg flex items-center justify-center shrink-0">
+                <Users className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="kpi-value">{uniqueSubscribers}</p>
+                <p className="kpi-label">Unique Subscribers</p>
+              </div>
+            </div>
+          </Card>
+          <Card className="kpi-card card-hover">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-lg flex items-center justify-center shrink-0">
+                <CreditCard className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="kpi-value capitalize truncate">
+                  {MODE_LABELS[topMode] || topMode}
+                </p>
+                <p className="kpi-label">Top Mode</p>
+              </div>
+            </div>
+          </Card>
         </div>
 
         {/* Table */}
-        <Card className="border-0 shadow-sm overflow-hidden">
-          <div ref={printRef}>
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-50">
-                  <TableHead className="w-8 text-center">#</TableHead>
-                  <TableHead>Invoice No.</TableHead>
-                  <TableHead>Subscriber</TableHead>
-                  <SortableAmountHead
-                    align="right"
-                    label="Invoice Amt"
-                    field="amount"
-                    sortConfig={sortConfig}
-                    onSort={handleSortAmount}
-                  />
-                  <SortableAmountHead
-                    align="right"
-                    label="Paid Amt"
-                    field="amount_paid"
-                    sortConfig={sortConfig}
-                    onSort={handleSortAmount}
-                  />
-                  <TableHead>Mode</TableHead>
-                  <TableHead>Payment ID</TableHead>
-                  <TableHead>Paid On</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
+        <Card>
+          <CardContent className="p-0">
+            <div ref={printRef} className="overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-12 text-slate-400">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2" />
-                      Loading payments...
-                    </TableCell>
+                    <TableHead className="w-10 text-center">#</TableHead>
+                    <TableHead>Invoice No.</TableHead>
+                    <TableHead>Subscriber</TableHead>
+                    <SortableAmountHead
+                      align="right"
+                      label="Invoice Amt"
+                      field="amount"
+                      sortConfig={sortConfig}
+                      onSort={handleSortAmount}
+                    />
+                    <SortableAmountHead
+                      align="right"
+                      label="Paid Amt"
+                      field="amount_paid"
+                      sortConfig={sortConfig}
+                      onSort={handleSortAmount}
+                    />
+                    <TableHead>Mode</TableHead>
+                    <TableHead>Payment ID</TableHead>
+                    <TableHead>Paid On</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ) : payments.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={9} className="text-center py-16 text-slate-400">
-                      <BadgeDollarSign className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                      <p className="font-medium">No payments found</p>
-                      <p className="text-sm mt-1">
-                        {search
-                          ? "Try a different search term"
-                          : "Payments will appear here once invoices are marked as paid"}
-                      </p>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  payments.map((p, i) => (
-                    <TableRow key={p.id} className="hover:bg-slate-50/50">
-                      <TableCell className="text-center text-slate-400 text-xs">
-                        {(page - 1) * DEFAULT_PAGE_SIZE + i + 1}
-                      </TableCell>
-                      <TableCell className="font-medium text-[#0066B2] text-sm">
-                        {p.invoice_number || `#${p.id?.slice(-6)}`}
-                      </TableCell>
-                      <TableCell className="text-sm font-medium text-slate-800">
-                        {p.subscriber_name || "—"}
-                      </TableCell>
-                      <TableCell className="text-right text-sm">
-                        {formatCurrency(p.amount)}
-                      </TableCell>
-                      <TableCell className="text-right text-sm font-semibold text-emerald-700">
-                        {formatCurrency(p.amount_paid)}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 text-xs font-medium">
-                          {MODE_LABELS[p.payment_mode] || p.payment_mode || "—"}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500 font-mono">
-                        {p.payment_id || "—"}
-                      </TableCell>
-                      <TableCell className="text-sm text-slate-600">
-                        {p.paid_at ? formatDate(p.paid_at) : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={p.status} />
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center py-12 text-slate-400">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2" />
+                        Loading payments...
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {!loading && payments.length > 0 && (
-            <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Showing {(page - 1) * DEFAULT_PAGE_SIZE + 1}–{Math.min(page * DEFAULT_PAGE_SIZE, total)} of {total} payments
-              </span>
-              <span className="font-semibold text-slate-700">
-                Total: {formatCurrency(totalAmount)}
-              </span>
+                  ) : payments.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center py-16 text-slate-400">
+                        <BadgeDollarSign className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                        <p className="font-medium text-slate-600">No payments found</p>
+                        <p className="text-sm mt-1">
+                          {search
+                            ? "Try a different search term"
+                            : "Payments will appear here once invoices are marked as paid"}
+                        </p>
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    payments.map((p, i) => (
+                      <TableRow key={p.id}>
+                        <TableCell className="text-center text-slate-400 text-xs">
+                          {(page - 1) * DEFAULT_PAGE_SIZE + i + 1}
+                        </TableCell>
+                        <TableCell className="font-medium text-slate-900">
+                          {p.invoice_number || `#${p.id?.slice(-6)}`}
+                        </TableCell>
+                        <TableCell className="font-medium text-slate-800">
+                          {p.subscriber_name || "—"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(p.amount)}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-emerald-700">
+                          {formatCurrency(p.amount_paid)}
+                        </TableCell>
+                        <TableCell>
+                          <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 text-xs font-medium whitespace-nowrap">
+                            {MODE_LABELS[p.payment_mode] || p.payment_mode || "—"}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500 font-mono">
+                          {p.payment_id || "—"}
+                        </TableCell>
+                        <TableCell className="text-slate-600 whitespace-nowrap">
+                          {p.paid_at ? formatDate(p.paid_at) : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={p.status} />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
-          )}
-          <PaginationControls
-            currentPage={page}
-            totalItems={total}
-            pageSize={DEFAULT_PAGE_SIZE}
-            onPageChange={setPage}
-            itemLabel="payments"
-          />
+            <PaginationControls
+              currentPage={page}
+              totalItems={total}
+              pageSize={DEFAULT_PAGE_SIZE}
+              onPageChange={setPage}
+              itemLabel="payments"
+            />
+          </CardContent>
         </Card>
       </div>
     </OperatorLayout>

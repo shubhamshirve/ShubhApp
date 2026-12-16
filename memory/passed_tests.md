@@ -24,5 +24,6 @@
 | 2026-12-17 | `test_whatsapp_headers.py` | 1 | Verified modernized offline `company_logo` header variable resolution, `_ensure_absolute_url`, and empty-logo fallback handling. |
 | 2026-12-17 | `test_whatsapp_variable_resolver.py` | 17 | Verified modernized offline `resolve_template_variables(db, ...)` for customer, invoice, amount/zero-amount, due date, days overdue, single/multi plan names & tenures, payment link, and passthrough variables. |
 | 2026-12-17 | `py_compile` & `@babel/parser` checks | — | Verified `82 / 82` backend `.py` files compile cleanly and `84 / 84` frontend `.js`/`.jsx` files parse without syntax errors. |
+| 2026-12-17 | `Payments.jsx` JSX & layout parity check | 1 | Verified `Payments.jsx` parses cleanly via `@babel/parser` and matches shared Operator UI layout (`OperatorLayout title="Payments"`, `space-y-6 animate-fade-in`, `kpi-card card-hover`, `overflow-x-auto`, `PaginationControls`). |
 
 **Total Offline Unit Tests Passed & Archived on 2026-12-17:** **90 / 90** (`6` deprecation/key-length warnings, `0` failures).

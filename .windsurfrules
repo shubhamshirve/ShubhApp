@@ -7,6 +7,5 @@
 - Run offline `pytest` suites directly and verify JSX with `@babel/parser`; once a test passes, remove the passed test from code (`backend/tests/`) and log it in `memory/passed_tests.md` with date and short description.
 
 ## Pre-Push & Version Control Checklist (MANDATORY)
-1. Before **any** `git push`, read `memory/PENDING_TASKS.md`.
-2. Surface open tasks (Critical/High security & flow items first) and **explicitly ask whether the user wants to fix any before pushing**.
-3. Wait for confirmation, then update `memory/PENDING_TASKS.md`, `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md`.
+1. Update `memory/PENDING_TASKS.md`, `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` before any `git push`.
+2. **Do NOT ask about pending tasks on every push.** Check `**Last Weekly Reminder:**` in `memory/PENDING_TASKS.md`; only surface a brief weekly reminder of open Critical/High tasks if `>= 7` days have elapsed since that date (then update the date).

@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-17
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.77
+**Latest Version:** V9.78
 **Latest Stable Update:** V9.67
 
 ---
@@ -162,5 +162,5 @@
 
 ## Pre-Push Checklist (Mandatory)
 
-- Before pushing to any Git branch (`main`, `live`, etc.), **always inspect `memory/PENDING_TASKS.md`**, review open security/flow/optimization items with the user, and **explicitly ask if they want to fix any task from `memory/PENDING_TASKS.md` before pushing**.
+- **Weekly Pending-Tasks Reminder Only:** Do not stop or ask about `memory/PENDING_TASKS.md` on every push. Check `**Last Weekly Reminder:**` in `memory/PENDING_TASKS.md` and show a brief reminder only once every `>= 7` days (updating the date).
 - Update `memory/PENDING_TASKS.md` (marking any fixed items `[x]`), `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` before committing and pushing.

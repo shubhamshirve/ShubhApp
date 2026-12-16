@@ -1,9 +1,10 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.77 (Latest Stable: V9.67)  
+**Baseline Version:** V9.78 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-17  
+**Last Weekly Reminder:** 2026-12-17  
 
-> **MANDATORY PRE-PUSH WORKFLOW:** Before pushing any commit to Git (`origin`, `live`, or any branch), **ALWAYS review this file (`memory/PENDING_TASKS.md`), summarize open/high-priority items, and explicitly ask the user whether they want to fix any task from this list before pushing.** Do not push until the user confirms.
+> **WEEKLY REMINDER WORKFLOW:** Do **not** ask about `memory/PENDING_TASKS.md` before every `git push`. Surface a brief weekly reminder of open Critical/High items only when `>= 7` days have elapsed since `**Last Weekly Reminder:**` (and update that date when reminding). Always update `memory/PENDING_TASKS.md`, `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` before pushing.
 
 ---
 
