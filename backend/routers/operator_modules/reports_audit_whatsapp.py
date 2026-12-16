@@ -361,7 +361,7 @@ async def send_whatsapp_notification(data: SendNotificationRequest, request: Req
     if current_balance < _op.WHATSAPP_SEND_COST:
         raise HTTPException(
             status_code=402,  # Payment Required
-            detail=f"Insufficient wallet balance. Required: ₹{WHATSAPP_SEND_COST}, Available: ₹{current_balance:.2f}. Please top up your wallet."
+            detail=f"Insufficient wallet balance. Required: ₹{_op.WHATSAPP_SEND_COST}, Available: ₹{current_balance:.2f}. Please top up your wallet."
         )
     
     wa_config = await _op._get_platform_whatsapp_config()
@@ -531,7 +531,7 @@ async def send_whatsapp_notification(data: SendNotificationRequest, request: Req
             f"WhatsApp message sent to {subscriber['name']} (Invoice: {invoice['invoice_number']})",
             reference_id=invoice["id"]
         )
-        logger.info(f"Wallet deducted ₹{WHATSAPP_SEND_COST} for WhatsApp send. New balance: ₹{new_balance}")
+        logger.info(f"Wallet deducted ₹{_op.WHATSAPP_SEND_COST} for WhatsApp send. New balance: ₹{new_balance}")
         
         return {
             "success": True,

@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.74)
+## Completed (as of V9.75)
+
+- [x] Fixed `WHATSAPP_SEND_COST` f-string reference in `/api/operator/send-notification` (`reports_audit_whatsapp.py`) and added full AST undefined-global validation across all 15 split router sub-modules (`test_sec03_arch01_arch02.py`)
 
 - [x] Full-app responsive overflow fixes (`Layout.jsx`, `tabs.jsx`, `dialog.jsx`, `card.jsx`, toolbars & tables), optional plan start/end date restart when marking overdue invoices paid (`Invoices.jsx`, `invoices_payments.py`), and AI token/context optimization (`.claudeignore`, `.cursorignore`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 

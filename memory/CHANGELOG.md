@@ -1,8 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.74
+# Current Version: V9.75
 # Latest Stable Update: V9.67
 
 ## 2026-12-16
+
+### V9.75 — Hotfix for `WHATSAPP_SEND_COST` in Operator WhatsApp Notification (`backend/routers/operator_modules/reports_audit_whatsapp.py`)
+
+- **Fix `NameError: name 'WHATSAPP_SEND_COST' is not defined` (`POST /api/operator/send-notification`)**:
+  - Updated f-string interpolations in `send_whatsapp_notification()` (`reports_audit_whatsapp.py`) to reference `_op.WHATSAPP_SEND_COST` on both insufficient wallet balance (`HTTP 402`) detail messages and post-deduction log lines.
+  - Added an automated AST undefined-global audit across all 15 split router modules (`backend/routers/operator_modules/*.py`, `backend/routers/admin_modules/*.py`) and `send_whatsapp_notification()` unit test in `backend/tests/test_sec03_arch01_arch02.py`; **60/60** offline unit tests passing.
+
+---
 
 ### V9.74 — Full-App Responsiveness, Overdue Plan-Date Restart Option & AI Token Optimization
 

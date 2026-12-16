@@ -1,6 +1,8 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54–V9.74)
+## Recently Verified (V9.54–V9.75)
+
+- [x] `test_sec03_arch01_arch02.py` & all 10 other offline suites — **60 offline unit tests passed** (covering `reports_audit_whatsapp.py` `_op.WHATSAPP_SEND_COST` fix in `/api/operator/send-notification`, full AST undefined-global check across all 15 split backend sub-modules, plus `py_compile`)
 
 - [x] `test_overdue_plan_restart_and_responsive.py` & all 10 prior offline suites — **59 offline unit tests passed** (covering overdue mark-paid optional plan start/end date restart with subscriber sync, app-wide responsive shell/tabs/dialog/toolbar overflow guards, AI token/context optimization rules & ignore exclusions, `py_compile`, and `@babel/parser` JSX syntax verification across all 12 modified `.jsx` files)
 - [x] `test_multi_gateway_and_admin_stats.py` & all 9 prior offline suites — **56 offline unit tests passed** (covering Admin `WhatsAppStats.jsx` 7-day & By Category card removal, multi-gateway enablement & `Enable All Gateways` settings, per-operator multi-gateway storage + toggle endpoint, operator `preferred_payment_gateway` selection + per-link override across `Invoices.jsx` / `Settings.jsx` / `public.py`, plus `@babel/parser` JSX syntax verification across all 7 modified `.jsx` files)

@@ -316,3 +316,155 @@ def test_arch02_frontend_monoliths_extracted_to_components():
     invoice_comps = sorted(p.name for p in (FRONTEND_DIR / "components" / "operator" / "invoices").glob("*.jsx"))
     assert len(settings_comps) == 8
     assert len(invoice_comps) == 5
+
+
+def test_arch02_split_submodules_have_no_undefined_globals_and_send_notification_works(monkeypatch):
+    import ast
+    import builtins
+    import routers.operator as op_router
+    from models import SendNotificationRequest
+    from starlette.requests import Request
+
+    # 1. Verify no split router sub-module has undefined free variables (including inside f-strings)
+    bi = set(dir(builtins)) | {"__name__", "__file__", "__doc__"}
+    for folder in ("operator_modules", "admin_modules"):
+        for mod_path in sorted((BACKEND_DIR / "routers" / folder).glob("*.py")):
+            tree = ast.parse(mod_path.read_text(encoding="utf-8"))
+            mod_binds = set(bi)
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    mod_binds.add(node.name)
+                elif isinstance(node, ast.Import):
+                    for a in node.names:
+                        mod_binds.add(a.asname or a.name.split(".")[0])
+                elif isinstance(node, ast.ImportFrom):
+                    for a in node.names:
+                        mod_binds.add(a.asname or a.name)
+                elif isinstance(node, ast.Assign):
+                    for t in node.targets:
+                        if isinstance(t, ast.Name):
+                            mod_binds.add(t.id)
+
+            def _check_fn(fn_node, outer):
+                local = set(outer)
+                for a in fn_node.args.posonlyargs + fn_node.args.args + fn_node.args.kwonlyargs:
+                    local.add(a.arg)
+                if fn_node.args.vararg:
+                    local.add(fn_node.args.vararg.arg)
+                if fn_node.args.kwarg:
+                    local.add(fn_node.args.kwarg.arg)
+
+                def _decls(n):
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n is not fn_node:
+                        local.add(n.name)
+                        return
+                    if isinstance(n, ast.ClassDef):
+                        local.add(n.name)
+                        return
+                    if isinstance(n, ast.Import):
+                        for a in n.names:
+                            local.add(a.asname or a.name.split(".")[0])
+                    elif isinstance(n, ast.ImportFrom):
+                        for a in n.names:
+                            local.add(a.asname or a.name)
+                    elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                        local.add(n.id)
+                    elif isinstance(n, ast.ExceptHandler) and n.name:
+                        local.add(n.name)
+                    elif isinstance(n, ast.comprehension):
+                        for t in ast.walk(n.target):
+                            if isinstance(t, ast.Name):
+                                local.add(t.id)
+                    for c in ast.iter_child_nodes(n):
+                        _decls(c)
+
+                def _loads(n, cur_local):
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n is not fn_node:
+                        _check_fn(n, cur_local)
+                        return
+                    if isinstance(n, ast.Lambda):
+                        lam_local = set(cur_local)
+                        for a in n.args.posonlyargs + n.args.args + n.args.kwonlyargs:
+                            lam_local.add(a.arg)
+                        _loads(n.body, lam_local)
+                        return
+                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                        assert n.id in cur_local, f"Undefined name {n.id!r} in {mod_path.name}:{n.lineno}"
+                    for c in ast.iter_child_nodes(n):
+                        _loads(c, cur_local)
+
+                _decls(fn_node)
+                _loads(fn_node, local)
+
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    _check_fn(node, mod_binds)
+
+    # 2. Verify send_whatsapp_notification formats WHATSAPP_SEND_COST cleanly on both insufficient & success paths
+    import services.whatsapp_service as wa_mod
+
+    wallet_state = {"balance": 0.25}
+
+    async def fake_get_wallet(_op_id):
+        return {"operator_id": _op_id, "balance": wallet_state["balance"]}
+
+    async def fake_deduct(_op_id, amount, _desc, reference_id=None):
+        wallet_state["balance"] = round(wallet_state["balance"] - amount, 2)
+        return wallet_state["balance"], False
+
+    async def fake_wa_cfg():
+        return {"phone_number_id": "123", "access_token": "tok"}
+
+    async def fake_wa_tpl():
+        return {}
+
+    async def fake_send_inv(self, **_k):
+        return {"messages": [{"id": "wamid.1"}], "contacts": [{"wa_id": "919999999999"}]}
+
+    async def fake_log_wa(*_a, **_k):
+        return None
+
+    fake_db = SimpleNamespace(
+        invoices=_FakeCollection([
+            {
+                "id": "inv-wa1",
+                "invoice_number": "EBILL-WA1",
+                "operator_id": "op1",
+                "subscriber_id": "sub1",
+                "final_amount": 500.0,
+                "status": "pending",
+                "due_date": "2026-12-20T00:00:00+00:00",
+                "deleted_at": None,
+            }
+        ]),
+        subscribers=_FakeCollection([
+            {"id": "sub1", "name": "Alice", "whatsapp_number": "919999999999", "operator_id": "op1", "deleted_at": None}
+        ]),
+        global_settings=_FakeCollection([]),
+        whatsapp_templates=_FakeCollection([]),
+    )
+
+    monkeypatch.setattr(op_router, "db", fake_db)
+    monkeypatch.setattr(op_router, "get_or_create_wallet", fake_get_wallet)
+    monkeypatch.setattr(op_router, "deduct_wallet", fake_deduct)
+    monkeypatch.setattr(op_router, "_get_platform_whatsapp_config", fake_wa_cfg)
+    monkeypatch.setattr(op_router, "_get_whatsapp_template_settings", fake_wa_tpl)
+    monkeypatch.setattr(wa_mod.WhatsAppService, "send_invoice_notification", fake_send_inv)
+    monkeypatch.setattr(wa_mod, "log_whatsapp_message", fake_log_wa)
+
+    req = Request({"type": "http", "headers": []})
+    op_user = {"id": "u1", "role": "operator", "operator_id": "op1"}
+    payload = SendNotificationRequest(invoice_id="inv-wa1", notification_type="invoice")
+
+    async def _run():
+        with pytest.raises(HTTPException) as exc:
+            await op_router.send_whatsapp_notification(payload, req, current_user=op_user)
+        assert exc.value.status_code == 402
+        assert "0.5" in exc.value.detail
+
+        wallet_state["balance"] = 10.0
+        res = await op_router.send_whatsapp_notification(payload, req, current_user=op_user)
+        assert res["success"] is True
+        assert res["wallet_balance"] == 9.5
+
+    asyncio.run(_run())
