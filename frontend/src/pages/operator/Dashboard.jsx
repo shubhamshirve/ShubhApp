@@ -216,10 +216,18 @@ const OperatorDashboard = () => {
 
         {/* Monthly Estimates Section (Next 3 Months) */}
         <section data-testid="monthly-estimates-section">
-          <div className="mb-4">
-            <h2 className="text-lg font-heading font-semibold text-slate-900">Monthly Estimates</h2>
-            <p className="text-xs text-slate-500">
-              Total invoice value projected to be generated over the next 3 months from active subscriber plans
+          <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-heading font-semibold text-slate-900">Monthly Estimates</h2>
+              <p className="text-xs text-slate-500">
+                Total invoice value projected to be generated over the next 3 months from active subscriber plans
+              </p>
+            </div>
+            <p
+              data-testid="monthly-estimates-notice"
+              className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1 self-start sm:self-auto"
+            >
+              Computed once daily — based on active users till yesterday night.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

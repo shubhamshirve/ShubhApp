@@ -4,7 +4,7 @@
 - Prefer `code-review-graph` MCP tools (`semantic_search_nodes`, `query_graph`, `get_impact_radius`, `get_review_context`) before Grep/Read when loaded; otherwise use targeted `rg`/`Select-String` + ranged reads (`<=120` lines).
 - Never index or scan `backend/venv/`, `node_modules/`, `backups/`, or `uploads/`.
 - Jump directly to modular files (`backend/routers/operator_modules/*`, `backend/routers/admin_modules/*`, `frontend/src/components/admin/settings/*`, `frontend/src/components/operator/invoices/*`) using `memory/PENDING_TASKS.md` Section 5 Code Map.
-- Run offline `pytest` suites directly and verify JSX with `@babel/parser`.
+- Run offline `pytest` suites directly and verify JSX with `@babel/parser`; once a test passes, remove the passed test from code (`backend/tests/`) and log it in `memory/passed_tests.md` with date and short description.
 
 ## Pre-Push & Version Control Checklist (MANDATORY)
 1. Before **any** `git push`, read `memory/PENDING_TASKS.md`.

@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.76)
+## Completed (as of V9.77)
+
+- [x] Daily `00:15 IST` cached Operator Monthly Estimates (`monthly_estimates_service.py`, `cron_service.py`, `operator_monthly_estimates_cache`, `"based on active users till yesterday night"` notice in `Dashboard.jsx`), modernized offline pytest suites (**90/90** passing), and automated `memory/passed_tests.md` cleanup workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 
 - [x] Operator Dashboard **Monthly Estimates** section projecting next 3 calendar months of upcoming auto-generated invoice value (`_compute_monthly_estimates` in `announcements_dashboard.py`) and default-hidden **Invoice Revenue (Collected)** with right-side **Show Value** toggle (`Dashboard.jsx`)
 

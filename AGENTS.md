@@ -9,7 +9,7 @@
    - Admin backend: `backend/routers/admin_modules/*`
    - Split frontend: `frontend/src/components/admin/settings/*`, `frontend/src/components/operator/invoices/*`
    - Code Map & open backlog: `memory/PENDING_TASKS.md`
-   - Verification: run `backend/venv/Scripts/pytest.exe` on `backend/tests/test_*` offline suites + `@babel/parser` for JSX.
+   - Verification & Test Cleanup: run tests via `backend/venv/Scripts/pytest.exe` + `@babel/parser` for JSX; once a test passes, **remove the passed test file/code from `backend/tests/` and log it in `memory/passed_tests.md` with date (`YYYY-MM-DD`) and short description**.
 
 ## Pre-Push & Version Control Checklist (MANDATORY)
 1. Before **any** `git push`, read `memory/PENDING_TASKS.md`.

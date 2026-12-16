@@ -1767,3 +1767,17 @@ async def run_daily_audit_log_cleanup(db):
     )
     await log_cron_execution(db, "daily_audit_log_cleanup", "success", results)
     return results
+
+
+async def run_daily_monthly_estimates(db):
+    """Daily cron job (00:15 IST) to recompute and cache next 3-month operator invoice estimates."""
+    from services.monthly_estimates_service import refresh_all_operator_monthly_estimates
+
+    results = await refresh_all_operator_monthly_estimates(db)
+    logger.info(
+        "Daily monthly estimates cache refreshed (date=%s, operators=%d)",
+        results["computed_for_date"],
+        results["operators_processed"],
+    )
+    await log_cron_execution(db, "daily_monthly_estimates", "success", results)
+    return results

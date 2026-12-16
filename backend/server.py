@@ -489,6 +489,7 @@ async def startup_event():
         run_daily_overdue_check,
         run_daily_whatsapp_log_cleanup,
         run_daily_audit_log_cleanup,
+        run_daily_monthly_estimates,
     )
 
     try:
@@ -694,6 +695,17 @@ async def startup_event():
         hour=3,
         minute=25,
         id="daily_audit_log_cleanup",
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+
+    # Daily operator monthly estimates cache refresh at 00:15 IST
+    scheduler.add_job(
+        _run_scheduled_in_background("daily_monthly_estimates", run_daily_monthly_estimates),
+        "cron",
+        hour=0,
+        minute=15,
+        id="daily_monthly_estimates",
         coalesce=True,
         misfire_grace_time=3600,
     )

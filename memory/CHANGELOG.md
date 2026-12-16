@@ -1,6 +1,21 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.76
+# Current Version: V9.77
 # Latest Stable Update: V9.67
+
+## 2026-12-17
+
+### V9.77 — Daily Cached Operator Monthly Estimates, Modernized Test Suite & Passed-Test Archival
+
+- **Daily Cached Monthly Estimates (`backend/services/monthly_estimates_service.py`, `backend/services/cron_service.py`, `backend/server.py`, `backend/database.py`, `backend/routers/operator_modules/announcements_dashboard.py`, `frontend/src/pages/operator/Dashboard.jsx`)**:
+  - Moved next 3-month projection logic into `monthly_estimates_service.py` (`compute_monthly_estimates_for_operator`, `refresh_all_operator_monthly_estimates`, `get_cached_monthly_estimates`) backed by `db.operator_monthly_estimates_cache` (with unique `operator_id` index in `ensure_indexes()`).
+  - Scheduled `run_daily_monthly_estimates` (`daily_monthly_estimates`) in `server.py` at **00:15 IST** inside a background daemon thread so Operator Dashboard reads (`GET /api/operator/dashboard`) serve cached estimates without scanning `subscribers` or `operator_plans` on every load (computing on initial cache miss only).
+  - Added the UI notice (`data-testid="monthly-estimates-notice"`) on `Dashboard.jsx`: *"Computed once daily — based on active users till yesterday night."*
+- **Test Suite Modernization, Cleanup & `memory/passed_tests.md` Workflow (`memory/passed_tests.md`, `memory/PENDING_TESTS.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`)**:
+  - Modernized the 5 legacy offline test suites (`test_announcement_template.py`, `test_invoice_plan_sync.py`, `test_wallet_deduction.py`, `test_whatsapp_headers.py`, `test_whatsapp_variable_resolver.py`) to run cleanly under `pytest` with in-memory DB mocks.
+  - Verified **90 / 90** offline unit tests passing across all 17 offline suites, **84 / 84** JS/JSX files passing `@babel/parser`, and all backend `.py` files compiling cleanly via `py_compile`.
+  - Created `memory/passed_tests.md` logging all 17 passed offline test suites (`2026-12-17`), removed those 17 passed test files from `backend/tests/` (leaving the 12 unrun live-server E2E scripts), and updated agent rules (`AGENTS.md`, `.cursorrules`, `.windsurfrules`) so future passed tests are removed from code and logged in `memory/passed_tests.md`.
+
+---
 
 ## 2026-12-16
 

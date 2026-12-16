@@ -100,6 +100,7 @@ async def ensure_indexes(target_db=None):
         ("whatsapp_message_logs", [("operator_id", ASCENDING), ("created_at", DESCENDING)], {}),
         ("whatsapp_message_logs", [("ttl_indexed_at", ASCENDING)], {"expireAfterSeconds": RETENTION_TTL_SECONDS}),
         ("webhook_events", [("received_at", ASCENDING)], {}),
+        ("operator_monthly_estimates_cache", [("operator_id", ASCENDING)], {"unique": True}),
     ]
     created_ok = 0
     for coll_name, keys, opts in index_specs:
