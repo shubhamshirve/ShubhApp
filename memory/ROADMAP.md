@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.78)
+## Completed (as of V9.79)
+
+- [x] Fixed GitHub Actions Docker Hub `429 Too Many Requests` during `setup-buildx-action` by authenticating before Buildx setup + 3-attempt BuildKit pre-pull retry (`.github/workflows/docker-build-push.yml`)
 
 - [x] Operator Payments UI consistency alignment (`Payments.jsx` matching sibling header bar, `kpi-card`, spacing, and table styles) and weekly-only `PENDING_TASKS.md` reminder workflow (`AGENTS.md`, `.cursorrules`, `.windsurfrules`, `memory/PENDING_TASKS.md`, `memory/agent-handoff.md`)
 

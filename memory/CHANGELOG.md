@@ -1,8 +1,16 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.78
+# Current Version: V9.79
 # Latest Stable Update: V9.67
 
 ## 2026-12-17
+
+### V9.79 — GitHub Actions Docker BuildKit Rate-Limit Fix (`.github/workflows/docker-build-push.yml`)
+
+- **Authenticated BuildKit Setup & Retry (`.github/workflows/docker-build-push.yml`)**:
+  - Moved `docker/login-action@v3` **before** `docker/setup-buildx-action@v3` in both `build-backend` and `build-frontend` so `moby/buildkit:buildx-stable-1` pulls use authenticated Docker Hub credentials instead of GitHub Actions shared anonymous IPs (`auth.docker.io` `429 Too Many Requests`).
+  - Added an authenticated `Pre-pull BuildKit image` step with a 3-attempt 15s backoff retry before Buildx initialization and verified workflow YAML via `yaml.safe_load` (`YAML_VALID`).
+
+---
 
 ### V9.78 — Operator Payments UI Consistency Alignment & Weekly Pending-Tasks Reminder Workflow
 
