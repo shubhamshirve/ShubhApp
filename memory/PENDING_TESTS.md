@@ -1,7 +1,8 @@
 # Pending Tests & Validation
 
-## Recently Verified (V9.54–V9.75)
+## Recently Verified (V9.54–V9.75+)
 
+- [x] `test_dashboard_monthly_estimates.py` & all 11 prior offline suites — **62 offline unit tests passed** (covering operator dashboard next 3-month `monthly_estimates` projection, GST/discount/expiry auto-invoice rules, suspended-subscriber exclusion, UI `showRevenue` default-hidden masking & `Show Value` toggle, `monthly-estimates-section` cards, and `SEC-01`/`SEC-02` remaining unchecked in `memory/PENDING_TASKS.md`; plus `py_compile` & `@babel/parser` JSX verification)
 - [x] `test_sec03_arch01_arch02.py` & all 10 other offline suites — **60 offline unit tests passed** (covering `reports_audit_whatsapp.py` `_op.WHATSAPP_SEND_COST` fix in `/api/operator/send-notification`, full AST undefined-global check across all 15 split backend sub-modules, plus `py_compile`)
 
 - [x] `test_overdue_plan_restart_and_responsive.py` & all 10 prior offline suites — **59 offline unit tests passed** (covering overdue mark-paid optional plan start/end date restart with subscriber sync, app-wide responsive shell/tabs/dialog/toolbar overflow guards, AI token/context optimization rules & ignore exclusions, `py_compile`, and `@babel/parser` JSX syntax verification across all 12 modified `.jsx` files)

@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.75)
+## Completed (as of V9.76)
+
+- [x] Operator Dashboard **Monthly Estimates** section projecting next 3 calendar months of upcoming auto-generated invoice value (`_compute_monthly_estimates` in `announcements_dashboard.py`) and default-hidden **Invoice Revenue (Collected)** with right-side **Show Value** toggle (`Dashboard.jsx`)
 
 - [x] Fixed `WHATSAPP_SEND_COST` f-string reference in `/api/operator/send-notification` (`reports_audit_whatsapp.py`) and added full AST undefined-global validation across all 15 split router sub-modules (`test_sec03_arch01_arch02.py`)
 

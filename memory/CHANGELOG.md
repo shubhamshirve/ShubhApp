@@ -1,8 +1,23 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.75
+# Current Version: V9.76
 # Latest Stable Update: V9.67
 
 ## 2026-12-16
+
+### V9.76 — Operator Dashboard Next 3-Month Invoice Estimates & Hidden Collected Revenue Toggle
+
+- **Operator Dashboard Monthly Estimates (`backend/routers/operator_modules/announcements_dashboard.py`, `frontend/src/pages/operator/Dashboard.jsx`)**:
+  - Added `_build_next_three_month_buckets()` and `_compute_monthly_estimates()` to `GET /api/operator/dashboard` (`get_operator_dashboard`), returning `monthly_estimates` for the next 3 calendar months (`month`, `label`, `short_label`, `estimated_value`, `invoice_count`, `plan_count`).
+  - Projects recurring auto-generated invoices from active subscribers (`status="active"`, `deleted_at=None`) and active plans (`status="active"`) using `auto_invoice_days_before` (default `3`), tenure-scaled pricing (`_op._price_for_tenure`), tenure-scoped discounts (`get_applicable_plan_discount` matching `discount_validity`), operator GST (`charge_gst` + `gst_number` `exclusive`/`inclusive`), and expiry-date / legacy `billing_date` stepping.
+  - Added the **Monthly Estimates** card grid (`data-testid="monthly-estimates-section"`) below **Monthly Value Snapshot** displaying each upcoming month's projected total invoice value and invoice count.
+- **Hidden Invoice Revenue (Collected) with Show Value Toggle (`frontend/src/pages/operator/Dashboard.jsx`)**:
+  - Masked **Invoice Revenue (Collected)** by default (`showRevenue = false`, showing `"₹ ••••••"` via `data-testid="revenue-value-masked"`) and added a right-side **Show Value** / **Hide Value** toggle button (`data-testid="toggle-revenue-btn"`) to reveal or hide the collected revenue figure (`data-testid="revenue-value-amount"`).
+- **Pending Security Tasks Preserved (`memory/PENDING_TASKS.md`)**:
+  - Kept `SEC-01` (Razorpay webhook signature verification) and `SEC-02` (Cashfree webhook verification bypass) open (`[ ]`) in `memory/PENDING_TASKS.md` per user instruction.
+- **Tests (`backend/tests/test_dashboard_monthly_estimates.py`)**:
+  - Added offline tests covering next 3-month projections (GST, tenure-scoped discounts, suspended subscriber exclusion), masked revenue + toggle UI controls, and `SEC-01`/`SEC-02` remaining open; **62/62** offline unit tests passing across all 12 suites, `py_compile`, and `@babel/parser` JSX verification.
+
+---
 
 ### V9.75 — Hotfix for `WHATSAPP_SEND_COST` in Operator WhatsApp Notification (`backend/routers/operator_modules/reports_audit_whatsapp.py`)
 

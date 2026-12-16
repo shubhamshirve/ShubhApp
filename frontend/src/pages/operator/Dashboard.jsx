@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
+import { Button } from "../../components/ui/button";
 import { toast } from "sonner";
 import WelcomeModal from "../../components/WelcomeModal";
 import { formatDate } from "../../utils/dateFormat";
@@ -13,7 +14,10 @@ import {
   AlertTriangle,
   CheckCircle,
   XCircle,
-  TrendingUp
+  TrendingUp,
+  Eye,
+  EyeOff,
+  Calendar,
 } from "lucide-react";
 
 const formatCurrency = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -22,6 +26,7 @@ const OperatorDashboard = () => {
   const { authAxios } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showRevenue, setShowRevenue] = useState(false);
 
   useEffect(() => {
     fetchDashboard();
@@ -149,16 +154,43 @@ const OperatorDashboard = () => {
         {/* Revenue Card */}
         <Card className="bg-gradient-to-br from-slate-900 to-slate-800 text-white">
           <CardContent className="p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-slate-300 text-sm mb-1">Invoice Revenue (Collected)</p>
-                <p className="text-4xl font-bold font-heading">
-                  ₹{Number(stats?.total_revenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <p
+                  className="text-3xl sm:text-4xl font-bold font-heading tracking-tight"
+                  data-testid={showRevenue ? "revenue-value-amount" : "revenue-value-masked"}
+                >
+                  {showRevenue
+                    ? `₹${Number(stats?.total_revenue || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : "₹ ••••••"}
                 </p>
                 <p className="text-slate-400 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
               </div>
-              <div className="w-14 h-14 bg-white/10 rounded-xl flex items-center justify-center">
-                <IndianRupee className="w-7 h-7" />
+              <div className="flex items-center gap-3 ml-auto">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid="toggle-revenue-btn"
+                  onClick={() => setShowRevenue((v) => !v)}
+                  className="bg-white/15 hover:bg-white/25 text-white border border-white/20"
+                >
+                  {showRevenue ? (
+                    <>
+                      <EyeOff className="w-4 h-4 mr-1.5" />
+                      Hide Value
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-4 h-4 mr-1.5" />
+                      Show Value
+                    </>
+                  )}
+                </Button>
+                <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
+                  <IndianRupee className="w-6 h-6 sm:w-7 sm:h-7" />
+                </div>
               </div>
             </div>
           </CardContent>
@@ -179,6 +211,34 @@ const OperatorDashboard = () => {
                 </Card>
               );
             })}
+          </div>
+        </section>
+
+        {/* Monthly Estimates Section (Next 3 Months) */}
+        <section data-testid="monthly-estimates-section">
+          <div className="mb-4">
+            <h2 className="text-lg font-heading font-semibold text-slate-900">Monthly Estimates</h2>
+            <p className="text-xs text-slate-500">
+              Total invoice value projected to be generated over the next 3 months from active subscriber plans
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {(stats?.monthly_estimates || []).map((est) => (
+              <Card key={est.month} className="kpi-card card-hover" data-testid={`monthly-estimate-${est.month}`}>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
+                    {est.label}
+                  </span>
+                  <div className="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                </div>
+                <p className="kpi-value text-2xl">{formatCurrency(est.estimated_value)}</p>
+                <p className="kpi-label">
+                  Total Monthly Invoice Value ({est.invoice_count} {est.invoice_count === 1 ? "invoice" : "invoices"})
+                </p>
+              </Card>
+            ))}
           </div>
         </section>
 
