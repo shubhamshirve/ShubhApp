@@ -489,10 +489,68 @@ async def update_invoice_status(
         updates["payments_received"] = list(invoice.get("payments_received") or []) + [payment_record]
         updates["payment_mode"] = payment_mode
 
+        restarted_plan_dates_summary = None
         if updates["status"] == "paid":
             updates["paid_at"] = payment_date.isoformat()
             updates["cancelled_at"] = None
             updates["cancelled_by_role"] = None
+
+            if data.update_plan_dates:
+                new_start_dt = payment_date if isinstance(payment_date, datetime) else now
+                if new_start_dt.tzinfo is None:
+                    new_start_dt = new_start_dt.replace(tzinfo=timezone.utc)
+                new_start_d = new_start_dt.date()
+                new_start_iso = datetime(
+                    new_start_d.year, new_start_d.month, new_start_d.day, tzinfo=timezone.utc
+                ).isoformat()
+
+                restarted_items = []
+                first_plan_start = None
+                first_plan_end = None
+                for li in (invoice.get("line_items") or []):
+                    item_copy = dict(li)
+                    if not (item_copy.get("is_custom") and not item_copy.get("plan_id")):
+                        tenure = item_copy.get("selected_validity")
+                        if not tenure and item_copy.get("plan_id"):
+                            op_plan_doc = await _op.db.operator_plans.find_one(
+                                {"id": item_copy["plan_id"], "deleted_at": None},
+                                {"_id": 0, "validity": 1},
+                            )
+                            tenure = (op_plan_doc or {}).get("validity")
+                        if tenure in _op._VALIDITY_MONTHS:
+                            new_end_d = _op._calc_plan_expiry(new_start_d, tenure)
+                        else:
+                            old_s = _op._to_ymd(item_copy.get("service_start_date"))
+                            old_e = _op._to_ymd(item_copy.get("service_end_date"))
+                            if old_s and old_e:
+                                span_days = max(
+                                    0,
+                                    (date_type.fromisoformat(old_e) - date_type.fromisoformat(old_s)).days,
+                                )
+                                new_end_d = new_start_d + timedelta(days=span_days)
+                            else:
+                                new_end_d = _op._calc_plan_expiry(new_start_d, tenure or "monthly")
+
+                        new_end_iso = datetime(
+                            new_end_d.year, new_end_d.month, new_end_d.day, tzinfo=timezone.utc
+                        ).isoformat()
+                        item_copy["service_start_date"] = new_start_iso
+                        item_copy["service_end_date"] = new_end_iso
+                        if first_plan_start is None:
+                            first_plan_start = new_start_iso
+                            first_plan_end = new_end_iso
+                    restarted_items.append(item_copy)
+
+                updates["line_items"] = restarted_items
+                if first_plan_start and first_plan_end:
+                    if invoice.get("service_start_date") is not None:
+                        updates["service_start_date"] = first_plan_start
+                    if invoice.get("service_end_date") is not None:
+                        updates["service_end_date"] = first_plan_end
+                    restarted_plan_dates_summary = {
+                        "start_date": new_start_d.isoformat(),
+                        "end_date": _op._to_ymd(first_plan_end),
+                    }
 
     elif status == "cancelled":
         updates["cancelled_at"] = now.isoformat()
@@ -523,6 +581,14 @@ async def update_invoice_status(
 
     await _op.db.invoices.update_one({"id": invoice_id}, {"$set": updates})
 
+    if status == "paid" and data.update_plan_dates and updates.get("line_items") is not None:
+        await _op._sync_subscriber_plans_from_invoice(
+            invoice.get("subscriber_id"),
+            updates["line_items"],
+            force=True,
+            invoice_id=invoice_id,
+        )
+
     revert_result = None
     if status == "cancelled":
         try:
@@ -542,7 +608,7 @@ async def update_invoice_status(
             new_value={"invoice_number": invoice["invoice_number"],
                        "subscriber_name": invoice.get("subscriber_name"),
                        "status": status,
-                       **({"paid_at": updates["paid_at"], "payment_mode": updates.get("payment_mode")} if status == "paid" else {}),
+                       **({"paid_at": updates["paid_at"], "payment_mode": updates.get("payment_mode"), **({"updated_plan_dates": restarted_plan_dates_summary} if data.update_plan_dates and restarted_plan_dates_summary else {})} if status == "paid" else {}),
                        **({"cancelled_at": updates["cancelled_at"], "reverted": revert_result} if status == "cancelled" else {})},
             operator_id=current_user.get("operator_id"),
             ip_address=current_user.get("_ip_address"),
@@ -552,6 +618,8 @@ async def update_invoice_status(
 
     if status == "paid":
         invoice_bg = dict(invoice)
+        if updates.get("line_items") is not None:
+            invoice_bg["line_items"] = updates["line_items"]
         paid_at_bg = updates.get("paid_at", now.isoformat())
         now_str_bg = now.strftime("%Y-%m-%d")
 

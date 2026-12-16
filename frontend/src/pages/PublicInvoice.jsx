@@ -469,7 +469,7 @@ export default function PublicInvoice() {
           </div>
 
           {/* Line Items Table */}
-          <div className="px-6 sm:px-8 py-6">
+          <div className="px-4 sm:px-8 py-6 overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-200">

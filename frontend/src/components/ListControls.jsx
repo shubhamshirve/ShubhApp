@@ -123,7 +123,7 @@ export function PaginationControls({
         Showing <span className="font-medium text-slate-700">{start}–{end}</span> of{" "}
         <span className="font-medium text-slate-700">{totalItems.toLocaleString()}</span> {itemLabel}
       </p>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-1">
         <Button
           type="button"
           variant="outline"

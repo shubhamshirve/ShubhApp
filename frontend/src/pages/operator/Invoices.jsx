@@ -58,6 +58,7 @@ const OperatorInvoices = () => {
     payment_mode: "cash",
     payment_date: new Date(),
     amount_paid: "",
+    update_plan_dates: false,
   });
   const [showRemindAllDialog, setShowRemindAllDialog] = useState(false);
   const [remindAllPreview, setRemindAllPreview] = useState(null);
@@ -498,6 +499,7 @@ const OperatorInvoices = () => {
       payment_mode: "cash",
       payment_date: new Date(),
       amount_paid: remaining.toFixed(2),
+      update_plan_dates: false,
     });
     setShowPaymentConfirmDialog(true);
   };
@@ -509,10 +511,15 @@ const OperatorInvoices = () => {
     const partialAllowed = invoiceSettings?.allow_partial_payments !== false;
     const isPartial = partialAllowed && enteredAmount < fullAmount - 0.001;
     const statusToSet = isPartial ? "partial" : "paid";
+    const payDate = paymentForm.payment_date || new Date();
     await handleStatusUpdate(paymentTargetInvoice.id, statusToSet, {
       payment_mode: paymentForm.payment_mode,
-      payment_date: paymentForm.payment_date.toISOString(),
+      payment_date: payDate.toISOString(),
       amount_paid: enteredAmount,
+      update_plan_dates:
+        statusToSet === "paid" && paymentTargetInvoice.status === "overdue"
+          ? Boolean(paymentForm.update_plan_dates)
+          : false,
     });
     setShowPaymentConfirmDialog(false);
     setPaymentTargetInvoice(null);
@@ -686,8 +693,8 @@ const OperatorInvoices = () => {
       <div className="space-y-8 animate-fade-in">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between gap-4">
-          <div className="flex gap-4 flex-1">
-            <div className="relative flex-1 max-w-md">
+          <div className="flex flex-wrap gap-3 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <Input
                 placeholder="Search invoices..."
@@ -698,7 +705,7 @@ const OperatorInvoices = () => {
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[150px]">
+              <SelectTrigger className="w-full sm:w-[150px]">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>

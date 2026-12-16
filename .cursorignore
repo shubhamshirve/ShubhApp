@@ -1,0 +1,23 @@
+# Dependency, build, and runtime artifact exclusions for Cursor indexing
+node_modules/
+backend/venv/
+frontend/build/
+dist/
+build/
+.next/
+coverage/
+.pytest_cache/
+__pycache__/
+.git/
+backups/
+uploads/
+memory/screenshots/
+*.lock
+*.min.js
+*.min.css
+*.json.gz
+*.png
+*.jpg
+*.jpeg
+*.pdf
+*.ico

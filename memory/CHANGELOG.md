@@ -1,6 +1,24 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.73
+# Current Version: V9.74
 # Latest Stable Update: V9.67
+
+## 2026-12-16
+
+### V9.74 — Full-App Responsiveness, Overdue Plan-Date Restart Option & AI Token Optimization
+
+- **Complete App Responsiveness & Overflow Fixes (`frontend/src/index.css`, `frontend/src/components/Layout.jsx`, `frontend/src/components/ui/*`, `frontend/src/components/ListControls.jsx`, `frontend/src/pages/*`)**:
+  - Added root horizontal overflow containment (`overflow-x: hidden` / `min-w-0`) across `index.css`, `AdminLayout` / `OperatorLayout` (`Layout.jsx`), and `Card` (`card.jsx`) so wide grid/table containers cannot push pages outside the viewport window.
+  - Updated `TabsList` (`tabs.jsx`) to wrap multi-tab headers cleanly across breakpoints (`flex-wrap h-auto max-w-full`), bounded `DialogContent` (`dialog.jsx`) to viewport width and height (`w-[calc(100vw-1.5rem)] max-h-[90vh] overflow-y-auto`), wrapped `PaginationControls` (`ListControls.jsx`), and fixed narrow-viewport toolbars/tables/JSON `<pre>` blocks in `SearchableSubscriberSelect.jsx`, `Invoices.jsx`, `Subscribers.jsx`, `PublicInvoice.jsx`, and Admin/Operator `AuditLogs.jsx`.
+- **Optional Plan Start & End Date Update on Overdue Invoice Payment (`backend/models.py`, `backend/routers/operator_modules/invoices_payments.py`, `frontend/src/pages/operator/Invoices.jsx`, `frontend/src/components/operator/invoices/InvoiceActionDialogs.jsx`)**:
+  - Added `update_plan_dates: bool = False` to `InvoiceStatusUpdate` and `update_invoice_status()`: when an overdue invoice is marked paid with `update_plan_dates=True`, invoice line-item `service_start_date`/`service_end_date` recalculate from `payment_date` (preserving tenure validity/duration) and force-sync the subscriber's `plans[]` start & expiry dates (`force=True`) with full cancel-revert snapshot preservation.
+  - Added an interactive **Update Plan Start & End Dates?** prompt inside the Confirm Payment dialog (`InvoiceActionDialogs.jsx`) whenever marking an overdue invoice fully paid, allowing operators to choose between keeping existing dates or restarting from the selected payment date.
+- **AI Token & Context Efficiency Optimization (`.claudeignore`, `.cursorignore`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`)**:
+  - Expanded `.claudeignore` and added `.cursorignore` to exclude `backend/venv/`, `node_modules/`, `frontend/build/`, `backups/`, `uploads/`, `memory/screenshots/`, `.pytest_cache/`, and large binary/archive files.
+  - Streamlined `AGENTS.md`, `.cursorrules`, and `.windsurfrules` into compact, modular-shortcut references (<1.4 KB each) while keeping mandatory pre-push workflow rules intact.
+- **Tests (`backend/tests/test_overdue_plan_restart_and_responsive.py`)**:
+  - Added offline tests verifying overdue paid plan-date restart vs keep-existing behavior + cancel-snapshot preservation, responsive CSS/UI guards, and AI token optimization rules; **59/59** offline unit tests passing across all 11 suites and **12/12** modified `.jsx` files verified with `@babel/parser`.
+
+---
 
 ## 2026-12-15
 

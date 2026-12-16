@@ -1,10 +1,25 @@
+# Dependency, build, and runtime artifact exclusions for AI context efficiency
 node_modules/
+backend/venv/
+frontend/build/
 dist/
 build/
+.next/
+coverage/
+.pytest_cache/
+__pycache__/
+.git/
+
+# Large binary, backup, and media assets
+backups/
+uploads/
+memory/screenshots/
 *.lock
 *.min.js
 *.min.css
-__pycache__/
-.next/
-coverage/
-.git/
+*.json.gz
+*.png
+*.jpg
+*.jpeg
+*.pdf
+*.ico

@@ -619,7 +619,7 @@ const OperatorSubscribers = () => {
               data-testid="search-subscribers"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
@@ -648,7 +648,7 @@ const OperatorSubscribers = () => {
         </div>
 
         {showDeletedUsers && (
-          <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-slate-100 border border-slate-200 text-sm text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg bg-slate-100 border border-slate-200 text-sm text-slate-700">
             <div className="flex items-center gap-2">
               <Trash2 className="w-4 h-4 text-slate-500" />
               <span>

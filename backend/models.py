@@ -451,6 +451,7 @@ class InvoiceStatusUpdate(SanitizedModel):
     payment_mode: Optional[str] = None
     payment_date: Optional[datetime] = None
     amount_paid: Optional[float] = None  # For partial payments
+    update_plan_dates: bool = False  # Restart plan start/end dates from payment_date (overdue -> paid)
 
 
 class InvoiceResponse(SanitizedModel):

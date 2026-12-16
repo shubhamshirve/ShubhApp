@@ -152,7 +152,7 @@ const OperatorAuditLogs = () => {
   return (
     <OperatorLayout title="Audit Logs">
       <div className="space-y-4 animate-fade-in">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-slate-500 text-sm">Track all changes made in your operator account</p>
           <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
             {logs.length} {logs.length === 1 ? "record" : "records"}
@@ -359,7 +359,7 @@ const OperatorAuditLogs = () => {
                 {selectedLog.old_value && (
                   <div>
                     <p className="text-xs font-semibold text-slate-500 mb-1">Before</p>
-                    <pre className="bg-red-50 border border-red-100 rounded p-3 text-xs overflow-auto max-h-40">
+                    <pre className="bg-red-50 border border-red-100 rounded p-3 text-xs overflow-auto whitespace-pre-wrap break-all max-h-40">
                       {JSON.stringify(selectedLog.old_value, null, 2)}
                     </pre>
                   </div>
@@ -367,7 +367,7 @@ const OperatorAuditLogs = () => {
                 {selectedLog.new_value && (
                   <div>
                     <p className="text-xs font-semibold text-slate-500 mb-1">After</p>
-                    <pre className="bg-emerald-50 border border-emerald-100 rounded p-3 text-xs overflow-auto max-h-40">
+                    <pre className="bg-emerald-50 border border-emerald-100 rounded p-3 text-xs overflow-auto whitespace-pre-wrap break-all max-h-40">
                       {JSON.stringify(selectedLog.new_value, null, 2)}
                     </pre>
                   </div>

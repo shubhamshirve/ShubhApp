@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.73)
+## Completed (as of V9.74)
+
+- [x] Full-app responsive overflow fixes (`Layout.jsx`, `tabs.jsx`, `dialog.jsx`, `card.jsx`, toolbars & tables), optional plan start/end date restart when marking overdue invoices paid (`Invoices.jsx`, `invoices_payments.py`), and AI token/context optimization (`.claudeignore`, `.cursorignore`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`)
 
 - [x] Admin WhatsApp stats simplified (removed 7-day activity & By Category cards in `admin/WhatsAppStats.jsx`), multi-gateway enablement (`enabled_payment_gateways`, per-operator multi-gateway keys & toggle), and operator payment gateway selector for invoice payments (`operator/Settings.jsx`, `Invoices.jsx`, `public.py`)
 

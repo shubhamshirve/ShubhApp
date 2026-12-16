@@ -171,7 +171,7 @@ const AdminAuditLogs = () => {
   return (
     <AdminLayout title="Audit Logs">
       <div className="space-y-4 animate-fade-in">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-slate-500 text-sm">View all system activity and changes</p>
           <span className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-full">
             {total.toLocaleString()} total records

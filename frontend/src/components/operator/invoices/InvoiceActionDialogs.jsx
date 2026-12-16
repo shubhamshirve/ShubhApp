@@ -123,6 +123,51 @@ export function InvoiceActionDialogs({
             />
           </div>
 
+          {paymentTargetInvoice?.status === "overdue" && (() => {
+            const remaining = paymentTargetInvoice.final_amount - (paymentTargetInvoice.amount_paid || 0);
+            const entered = parseFloat(paymentForm.amount_paid);
+            const partialAllowed = invoiceSettings?.allow_partial_payments !== false;
+            const willMarkPaid = !partialAllowed || isNaN(entered) || entered >= remaining - 0.001;
+            if (!willMarkPaid) return null;
+            const payDateLabel = paymentForm.payment_date ? format(paymentForm.payment_date, "dd/MM/yyyy") : "today";
+            return (
+              <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2.5" data-testid="overdue-plan-dates-prompt">
+                <div>
+                  <p className="text-sm font-semibold text-amber-900">Update Plan Start &amp; End Dates?</p>
+                  <p className="text-xs text-amber-800 mt-0.5">
+                    This overdue invoice is being marked paid. Do you want to restart its plan dates from the payment date ({payDateLabel})?
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="keep-plan-dates-btn"
+                    onClick={() => setPaymentForm(prev => ({ ...prev, update_plan_dates: false }))}
+                    className={`px-3 py-2 rounded-md text-xs font-medium border text-left transition-colors ${
+                      !paymentForm.update_plan_dates
+                        ? "bg-white border-amber-600 text-amber-950 ring-1 ring-amber-600"
+                        : "bg-white/60 border-amber-200 text-amber-800 hover:bg-white"
+                    }`}
+                  >
+                    Keep Existing Dates
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="update-plan-dates-btn"
+                    onClick={() => setPaymentForm(prev => ({ ...prev, update_plan_dates: true }))}
+                    className={`px-3 py-2 rounded-md text-xs font-medium border text-left transition-colors ${
+                      paymentForm.update_plan_dates
+                        ? "bg-amber-900 text-white border-amber-900"
+                        : "bg-white/60 border-amber-200 text-amber-900 hover:bg-white"
+                    }`}
+                  >
+                    Update from {payDateLabel}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setShowPaymentConfirmDialog(false)}>
               Cancel
