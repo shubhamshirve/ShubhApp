@@ -150,6 +150,7 @@ from routers.operator_modules import invoices_remind_all as _mod_invoices_remind
 from routers.operator_modules import invoices_payments as _mod_invoices_payments
 from routers.operator_modules import staff_gateway as _mod_staff_gateway
 from routers.operator_modules import reports_audit_whatsapp as _mod_reports_audit_whatsapp
+from routers.operator_modules import expenses as _mod_expenses
 
 router.include_router(_mod_settings_profile.router)
 router.include_router(_mod_announcements_dashboard.router)
@@ -160,6 +161,7 @@ router.include_router(_mod_invoices_remind_all.router)
 router.include_router(_mod_invoices_payments.router)
 router.include_router(_mod_staff_gateway.router)
 router.include_router(_mod_reports_audit_whatsapp.router)
+router.include_router(_mod_expenses.router)
 
 # Re-export sub-module handlers/helpers so facade imports & test monkeypatches resolve identically
 from routers.operator_modules.settings_profile import (get_operator_features, get_operator_profile, update_operator_profile, get_invoice_settings, update_invoice_settings, get_whatsapp_web_templates, update_whatsapp_web_templates, upload_invoice_logo, get_theme_settings, update_theme_settings)
@@ -170,4 +172,5 @@ from routers.operator_modules.subscribers import (create_subscriber, get_subscri
 from routers.operator_modules.invoices_remind_all import (REMIND_ALL_ELIGIBLE_STATUSES, RemindAllRequest, get_invoices_sample_csv, bulk_upload_invoices, _normalize_remind_all_statuses, _collect_remind_all_candidates, _run_remind_all_worker, preview_remind_all_invoices, remind_all_invoices)
 from routers.operator_modules.invoices_payments import (PAYMENT_MODES, _parse_invoice_document, create_invoice, get_invoices, get_received_payments, update_invoice, update_invoice_status, create_payment_link, get_invoice_pdf)
 from routers.operator_modules.staff_gateway import (create_staff, update_staff, get_staff, delete_staff, configure_payment_gateway, get_payment_gateway, update_payment_gateway_preference)
-from routers.operator_modules.reports_audit_whatsapp import (get_revenue_report, get_gst_summary, get_pending_overdue_report, get_report_invoices, _coerce_audit_dict, _coerce_audit_dt, get_operator_audit_logs, get_operator_whatsapp_stats, get_operator_whatsapp_message_logs, send_whatsapp_notification, send_bulk_notification, get_job_status)
+from routers.operator_modules.reports_audit_whatsapp import (get_revenue_report, get_gst_summary, get_pending_overdue_report, get_report_invoices, get_profit_loss_report, _coerce_audit_dict, _coerce_audit_dt, get_operator_audit_logs, get_operator_whatsapp_stats, get_operator_whatsapp_message_logs, send_whatsapp_notification, send_bulk_notification, get_job_status)
+from routers.operator_modules.expenses import (get_expenses, create_expense, update_expense, delete_expense)

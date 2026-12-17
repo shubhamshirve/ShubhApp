@@ -447,7 +447,8 @@ async def login(data: UserLogin, request: Request, response: Response):
         user=UserResponse(
             id=user["id"], email=user["email"], name=user["name"],
             phone=user.get("phone"), role=user["role"],
-            operator_id=user.get("operator_id"), status=user.get("status", "active"),
+            operator_id=user.get("operator_id"), permissions=user.get("permissions", []),
+            status=user.get("status", "active"),
             created_at=datetime.fromisoformat(user["created_at"])
         )
     )
@@ -460,6 +461,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         id=current_user["id"], email=current_user["email"],
         name=current_user["name"], phone=current_user.get("phone"),
         role=current_user["role"], operator_id=current_user.get("operator_id"),
+        permissions=current_user.get("permissions", []),
         status=current_user.get("status", "active"),
         impersonated_by=current_user.get("impersonated_by"),
         created_at=datetime.fromisoformat(current_user["created_at"])
@@ -513,6 +515,7 @@ async def update_profile(
         id=updated_user["id"], email=updated_user["email"],
         name=updated_user["name"], phone=updated_user.get("phone"),
         role=updated_user["role"], operator_id=updated_user.get("operator_id"),
+        permissions=updated_user.get("permissions", []),
         status=updated_user.get("status", "active"),
         impersonated_by=updated_user.get("impersonated_by"),
         created_at=datetime.fromisoformat(updated_user["created_at"])

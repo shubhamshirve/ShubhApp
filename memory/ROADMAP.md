@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.80)
+## Completed (as of V9.81)
+
+- [x] **FEAT-08**: Operator & Staff Expenses (`daily_expense`, `material_cost`, `salary` behind `manage_expenses` permission with staff blocked from salaries/deletes/P&L), Staff Salary auto monthly accrual (`expense_service.py` + `00:20 IST` cron), Plan optional `buying_cost` with line-item snapshots, Dashboard `$group` expense cards, and Profit & Loss Reports showing both Collected & Billed revenue excl. GST (`Expenses.jsx`, `Reports.jsx`)
 
 - [x] Documented and finalized **FEAT-08** Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports specification in `memory/PENDING_TASKS.md`
 

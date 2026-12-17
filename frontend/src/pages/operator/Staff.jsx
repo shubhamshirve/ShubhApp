@@ -32,6 +32,7 @@ const PERMISSIONS = [
   { id: "manage_invoices", label: "Manage Invoices" },
   { id: "view_plans", label: "View Plans" },
   { id: "manage_plans", label: "Manage Plans" },
+  { id: "manage_expenses", label: "Manage Expenses" },
   { id: "view_reports", label: "View Reports" }
 ];
 
@@ -48,6 +49,7 @@ const OperatorStaff = () => {
     email: "",
     password: "",
     phone: "",
+    salary: "",
     permissions: [],
     status: "active"
   });
@@ -96,13 +98,17 @@ const OperatorStaff = () => {
       toast.error("Password must be at least 6 characters"); return;
     }
     try {
+      const payload = {
+        ...formData,
+        salary: formData.salary === "" || formData.salary === null ? 0 : parseFloat(formData.salary) || 0,
+      };
       if (editingStaff) {
         // Update existing staff
-        await authAxios.put(`/operator/staff/${editingStaff.id}`, formData);
+        await authAxios.put(`/operator/staff/${editingStaff.id}`, payload);
         toast.success("Staff member updated successfully");
       } else {
         // Create new staff
-        await authAxios.post("/operator/staff", formData);
+        await authAxios.post("/operator/staff", payload);
         toast.success("Staff member added successfully");
       }
       setShowDialog(false);
@@ -131,6 +137,7 @@ const OperatorStaff = () => {
       email: member.email,
       password: "",
       phone: member.phone || "",
+      salary: member.salary ? String(member.salary) : "",
       permissions: member.permissions || [],
       status: member.status || "active"
     });
@@ -144,6 +151,7 @@ const OperatorStaff = () => {
       email: "",
       password: "",
       phone: "",
+      salary: "",
       permissions: [],
       status: "active"
     });
@@ -195,6 +203,7 @@ const OperatorStaff = () => {
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Phone</TableHead>
+                  <TableHead>Salary (₹/mo)</TableHead>
                   <TableHead>Permissions</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="w-[50px]"></TableHead>
@@ -203,7 +212,7 @@ const OperatorStaff = () => {
               <TableBody>
                 {staff.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-slate-500">
+                    <TableCell colSpan={7} className="text-center py-8 text-slate-500">
                       <UserCog className="w-8 h-8 mx-auto mb-2 text-slate-300" />
                       No staff members yet
                     </TableCell>
@@ -223,6 +232,9 @@ const OperatorStaff = () => {
                       </TableCell>
                       <TableCell className="font-mono text-sm">{member.email}</TableCell>
                       <TableCell>{member.phone || "-"}</TableCell>
+                      <TableCell className="font-medium text-slate-700">
+                        {Number(member.salary || 0) > 0 ? `₹${Number(member.salary).toLocaleString("en-IN")}` : "—"}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {member.permissions?.length > 0 ? (
@@ -314,16 +326,31 @@ const OperatorStaff = () => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label>Email *</Label>
-                <Input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                  placeholder="staff@company.com"
-                  required
-                  data-testid="staff-email-input"
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Email *</Label>
+                  <Input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="staff@company.com"
+                    required
+                    data-testid="staff-email-input"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Monthly Salary (₹)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.salary}
+                    onChange={(e) => setFormData(prev => ({ ...prev, salary: e.target.value }))}
+                    placeholder="0"
+                    data-testid="staff-salary-input"
+                  />
+                  <p className="text-[11px] text-slate-500">Auto-added to monthly salary expenses</p>
+                </div>
               </div>
 
               <div className="space-y-2">

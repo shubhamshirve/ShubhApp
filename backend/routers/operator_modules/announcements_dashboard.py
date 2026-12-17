@@ -397,6 +397,30 @@ async def get_operator_dashboard(current_user: dict = Depends(_op.require_operat
         2,
     )
     from services.monthly_estimates_service import get_cached_monthly_estimates
+    from services.expense_service import (
+        aggregate_expenses_by_category,
+        ensure_operator_monthly_salaries,
+        ist_today,
+    )
+
+    is_staff_user = current_user.get("role") == "staff"
+    today_ist = ist_today(now)
+    exp_month_start = today_ist.replace(day=1)
+    exp_month_end = (exp_month_start + relativedelta(months=1)) - timedelta(days=1)
+    if not is_staff_user:
+        await ensure_operator_monthly_salaries(
+            _op.db,
+            operator_id,
+            target_month=today_ist.strftime("%Y-%m"),
+            now_utc=now,
+        )
+    expenses_this_month = await aggregate_expenses_by_category(
+        _op.db,
+        operator_id,
+        start_date=exp_month_start.isoformat(),
+        end_date=exp_month_end.isoformat(),
+        include_salary=(not is_staff_user),
+    )
 
     monthly_estimates, monthly_estimates_updated_at = await get_cached_monthly_estimates(
         _op.db,
@@ -414,6 +438,7 @@ async def get_operator_dashboard(current_user: dict = Depends(_op.require_operat
         "total_value_received_this_month": total_value_received_this_month,
         "total_value_pending_this_month": total_value_pending_this_month,
         "total_pending_value": total_pending_value,
+        "expenses_this_month": expenses_this_month,
         "monthly_estimates": monthly_estimates,
         "monthly_estimates_updated_at": monthly_estimates_updated_at,
         "is_read_only": access_state["is_read_only"],

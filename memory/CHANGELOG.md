@@ -1,8 +1,28 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.80
+# Current Version: V9.81
 # Latest Stable Update: V9.67
 
 ## 2026-12-17
+
+### V9.81 — Operator & Staff Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports (`FEAT-08`)
+
+- **Expenses Module & Strict Staff RBAC (`backend/routers/operator_modules/expenses.py`, `backend/services/expense_service.py`, `backend/models.py`, `backend/routers/auth.py`, `frontend/src/pages/operator/Expenses.jsx`, `frontend/src/components/Layout.jsx`, `frontend/src/App.js`)**:
+  - Added `operator_expenses` collection (`daily_expense`, `material_cost`, `salary`) with paginated/sortable/filterable `GET/POST/PUT/DELETE /api/operator/expenses` endpoints, audit logging, and `/operator/expenses` UI.
+  - Added `permissions` to `UserResponse` (`/auth/me`, `/login`) and gated Staff access behind **`manage_expenses`** checkbox; staff with `manage_expenses` can add/view Daily Expenses & Material Costs only (**blocked from viewing/adding/editing `salary` records, viewing other staff salaries, deleting expenses, and viewing Profit & Loss reports**).
+- **Staff Salary Field & Automatic Monthly Accrual (`backend/routers/operator_modules/staff_gateway.py`, `backend/services/cron_service.py`, `backend/server.py`, `frontend/src/pages/operator/Staff.jsx`)**:
+  - Added `salary` on `StaffCreate`/`StaffUpdate`/`StaffResponse` and **Monthly Salary (₹)** input + table column + **Manage Expenses** permission checkbox in `Staff.jsx`.
+  - Automatically upserts monthly `"salary"` expenses (`expense_date` defaulting to 1st of month or hire date in the initial month) keyed by a unique partial index `(operator_id, staff_id, salary_month)` (`is_auto_salary=True, deleted_at=None`), running on staff create/update, `daily_staff_salary_sync` cron (`00:20 IST`), and idempotent read ensure while preserving manual edits (`is_manual_override=True`).
+- **Plan Buying Cost & Invoice Line-Item Snapshots (`backend/routers/operator_modules/plans.py`, `backend/services/job_queue_service.py`, `backend/services/invoice_helpers.py`, `backend/services/cron_service.py`, `frontend/src/pages/operator/Plans.jsx`)**:
+  - Added optional `buying_cost` to plans, bulk CSV sample/upload, and `Plans.jsx` modal with helper tip: *"Adding this cost will help in calculating profits in your reports."*
+  - Tenure-scaled `buying_cost` (`_price_for_tenure`) snapshots onto invoice `line_items[]` at invoice creation (`build_invoice_payload` & `_create_auto_invoice`), falling back to current plan cost only for legacy invoices.
+- **Dashboard & Profit/Loss Reports (`backend/routers/operator_modules/announcements_dashboard.py`, `backend/routers/operator_modules/reports_audit_whatsapp.py`, `frontend/src/pages/operator/Dashboard.jsx`, `frontend/src/pages/operator/Reports.jsx`)**:
+  - Added MongoDB `$group` aggregated `expenses_this_month` KPI cards on Operator Dashboard (Staff Salaries card hidden from staff logins).
+  - Added `GET /api/operator/reports/profit-loss` & **Profit & Loss** tab in `Reports.jsx` (Operator-only) showing **both Collected Revenue and Billed Revenue** with GST separated, Net Revenue excl. GST, Plan Buying Cost (COGS), Gross Profit, Operating Expenses breakdown, Net Profit & Margin %, itemized expense list, and CSV exports.
+- **Indexes, Backup & Purge (`backend/database.py`, `backend/routers/backup.py`, `backend/routers/admin_modules/operators.py`, `backend/routers/admin_modules/dashboard_audit_cron_reset.py`)**:
+  - Added compound & unique auto-salary indexes and included `operator_expenses` in backups, tenant delete purge, and system reset.
+  - Verified **3 / 3** offline FEAT-08 tests, AST undefined-global check (`12` modules), `py_compile` (`67` `.py` files), and `@babel/parser` (`85 / 85` `.js`/`.jsx` files) cleanly; logged in `memory/passed_tests.md`.
+
+---
 
 ### V9.80 — Expenses, Staff Salaries & Profit/Loss Specification (`memory/PENDING_TASKS.md`)
 

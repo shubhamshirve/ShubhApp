@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-17
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.80
+**Latest Version:** V9.81
 **Latest Stable Update:** V9.67
 
 ---
@@ -108,8 +108,9 @@
 | File | Purpose |
 |------|---------|
 | `backend/routers/admin.py` | Admin router facade mounting 6 domain modules in `admin_modules/` (`saas_plans_addons`, `operators`, `settings_comms`, `whatsapp_config_gateways`, `whatsapp_templates_logs`, `dashboard_audit_cron_reset`) |
-| `backend/routers/operator.py` | Operator router facade mounting 9 domain modules in `operator_modules/` (`settings_profile`, `announcements_dashboard`, `addons_checkout`, `plans`, `subscribers`, `invoices_remind_all`, `invoices_payments`, `staff_gateway`, `reports_audit_whatsapp`) |
-| `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check, daily monthly estimates refresh |
+| `backend/routers/operator.py` | Operator router facade mounting 10 domain modules in `operator_modules/` (`settings_profile`, `announcements_dashboard`, `addons_checkout`, `plans`, `subscribers`, `invoices_remind_all`, `invoices_payments`, `staff_gateway`, `reports_audit_whatsapp`, `expenses`) |
+| `backend/services/cron_service.py` | Auto invoice gen, reminder cron, wallet check, daily monthly estimates refresh, daily staff salary sync |
+| `backend/services/expense_service.py` | Monthly staff salary idempotent sync (`operator_expenses`) & MongoDB `$group` category aggregations |
 | `backend/services/monthly_estimates_service.py` | Daily cached next 3-month operator invoice estimates (`operator_monthly_estimates_cache`) |
 | `backend/services/background_runner.py` | Thread-isolated daemon runner persisting history to `db.background_jobs` (`runner="thread"`) with async post-restart lookups |
 | `backend/database.py` | Motor connection, `_ScopedDBProxy`, and `ensure_indexes()` compound + 90-day TTL indexes |
@@ -125,6 +126,7 @@
 | `frontend/src/components/SubscriberLedger.jsx` | Slide-over subscriber ledger with paginated/sortable invoice history |
 | `frontend/src/pages/operator/Invoices.jsx` | Invoice page container + 5 UI modules in `components/operator/invoices/` |
 | `frontend/src/pages/operator/Payments.jsx` | Received payments list + XLSX/CSV/print export |
+| `frontend/src/pages/operator/Expenses.jsx` | Operator & staff daily expenses, material costs & auto monthly staff salaries |
 | `frontend/src/pages/operator/Announcements.jsx` | Announcements + `SubscriberPicker` multi-select |
 | `frontend/src/utils/dateFormat.js` | Shared `dd/mm/yyyy` date formatting helpers |
 | `frontend/src/pages/admin/WhatsAppTemplates.jsx` | Template CRUD + test dialog |

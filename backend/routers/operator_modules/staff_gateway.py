@@ -59,15 +59,18 @@ async def create_staff(data: StaffCreate, current_user: dict = Depends(_op.requi
     user_id = _op.generate_id()
     user = {
         "id": user_id, "email": data.email, "name": data.name, "phone": data.phone,
+        "salary": round(float(data.salary or 0.0), 2),
         "password": _op.hash_password(data.password), "role": "staff",
         "permissions": data.permissions, "operator_id": current_user["operator_id"],
         "status": "active", "created_at": now.isoformat(),
         "updated_at": now.isoformat(), "deleted_at": None
     }
     await _op.db.users.insert_one(user)
+    from services.expense_service import sync_staff_monthly_salary_for_member
+    await sync_staff_monthly_salary_for_member(_op.db, current_user["operator_id"], user, now_utc=now)
     return StaffResponse(
         id=user_id, name=data.name, email=data.email, phone=data.phone,
-        role="staff", permissions=data.permissions,
+        salary=user["salary"], role="staff", permissions=data.permissions,
         operator_id=current_user["operator_id"], status="active", created_at=now
     )
 
@@ -100,17 +103,22 @@ async def update_staff(staff_id: str, data: StaffUpdate, current_user: dict = De
         if key == "password":
             if value:
                 update_doc[key] = _op.hash_password(value)
+        elif key == "salary" and value is not None:
+            update_doc[key] = round(float(value), 2)
         else:
             update_doc[key] = value
 
     await _op.db.users.update_one({"id": staff_id}, {"$set": update_doc})
-    
+
     updated = await _op.db.users.find_one({"id": staff_id})
+    from services.expense_service import sync_staff_monthly_salary_for_member
+    await sync_staff_monthly_salary_for_member(_op.db, current_user["operator_id"], updated)
     return StaffResponse(
         id=updated["id"],
         name=updated["name"],
         email=updated["email"],
         phone=updated.get("phone"),
+        salary=round(float(updated.get("salary") or 0.0), 2),
         role=updated["role"],
         permissions=updated.get("permissions", []),
         operator_id=updated["operator_id"],
@@ -127,20 +135,34 @@ async def get_staff(current_user: dict = Depends(_op.require_operator)):
         {"operator_id": current_user["operator_id"], "role": "staff", "deleted_at": None},
         {"_id": 0, "password": 0}
     ).to_list(100)
-    return [StaffResponse(**{**s, "permissions": s.get("permissions", []),
-                             "created_at": datetime.fromisoformat(s["created_at"])}) for s in staff]
+    return [StaffResponse(**{
+        **s,
+        "salary": round(float(s.get("salary") or 0.0), 2),
+        "permissions": s.get("permissions", []),
+        "created_at": datetime.fromisoformat(s["created_at"]),
+    }) for s in staff]
 
 
 @router.delete("/staff/{staff_id}")
 async def delete_staff(staff_id: str, current_user: dict = Depends(_op.require_operator_no_staff)):
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
-    result = await _op.db.users.update_one(
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    existing = await _op.db.users.find_one(
         {"id": staff_id, "operator_id": current_user["operator_id"], "role": "staff", "deleted_at": None},
-        {"$set": {"deleted_at": datetime.now(timezone.utc).isoformat()}}
+        {"_id": 0, "password": 0},
     )
-    if result.modified_count == 0:
+    if not existing:
         raise HTTPException(status_code=404, detail="Staff not found")
+    await _op.db.users.update_one(
+        {"id": staff_id, "operator_id": current_user["operator_id"], "role": "staff", "deleted_at": None},
+        {"$set": {"deleted_at": now_iso, "updated_at": now_iso}}
+    )
+    from services.expense_service import sync_staff_monthly_salary_for_member
+    await sync_staff_monthly_salary_for_member(
+        _op.db, current_user["operator_id"], {**existing, "status": "inactive"}, now_utc=now
+    )
     return {"message": "Staff deleted"}
 
 

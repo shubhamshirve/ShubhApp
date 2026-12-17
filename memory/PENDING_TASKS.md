@@ -1,6 +1,6 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.80 (Latest Stable: V9.67)  
+**Baseline Version:** V9.81 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-17  
 **Last Weekly Reminder:** 2026-12-17  
 
@@ -106,7 +106,7 @@
 - [ ] **FEAT-05: WhatsApp Delivery Funnel & One-Click Retry** — Surface `Sent -> Delivered -> Read -> Failed (Reason)` counts with retry action.
 - [ ] **FEAT-06: GSTR-1 Export & Tax Reconciliation** — B2B (with subscriber GSTIN) + B2C summary Excel/JSON exports.
 - [ ] **FEAT-07: Global Command Palette (`Ctrl+K`)** — Instant search across subscriber name, phone, `EB` ID, cable/internet hardware IDs, and invoice numbers.
-- [ ] **FEAT-08: Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports (`P1`)** — Approved specification & all 5 accepted suggestions:
+- [x] **FEAT-08: Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports (`P1`)** — Approved specification & all 5 accepted suggestions (implemented & verified):
   - *Scope, Audit & Strict RBAC:* Add `operator_expenses` collection (`daily_expense`, `material_cost`, `salary`) + `backend/routers/operator_modules/expenses.py` + `frontend/src/pages/operator/Expenses.jsx`. Gate Staff access behind a **`manage_expenses`** checkbox in `Staff.jsx` (`StaffCreate`/`StaffUpdate`). Staff with `manage_expenses` can add/view `daily_expense` and `material_cost` entries, **cannot view `salary` entries, other staff salaries, or Profit & Loss margins**, and cannot delete (`require_operator_no_staff` for `DELETE`); log `expense_created` / `expense_updated` / `expense_deleted` to `audit_logs`.
   - *Staff Salary Auto-Monthly Consideration & Visibility Date:* Add `salary` field on `StaffCreate`/`StaffUpdate`/`StaffResponse` and `Staff.jsx` form. On staff create/update (when active and `salary > 0`), immediately upsert current-month (`YYYY-MM`) `"salary"` expense defaulting `expense_date` to the **1st of the month** (or staff creation date on the initial month) so monthly P&L filters always catch active salaries. Enforce uniqueness via `(operator_id, staff_id, salary_month)` unique partial index (`is_auto_salary=True, deleted_at=None`), schedule daily/monthly background sync (`cron_service.py` + `server.py`) + idempotent read ensure, and respect `is_manual_override=True` so bonus/leave adjustments are never overwritten.
   - *Plan Buying Cost & Historical Snapshots:* Add optional `buying_cost` field on `OperatorPlanCreate`/`OperatorPlanResponse` (`Plans.jsx` form with tip: *"Adding this cost will help in calculating profits in your reports."*), `plans/sample-csv`, and bulk upload. Scale `buying_cost` by tenure (`_price_for_tenure`) and snapshot onto invoice `line_items[]` in `build_invoice_payload` (`invoice_helpers.py`) & `_create_auto_invoice` (`cron_service.py`), falling back to current plan `buying_cost` only for legacy invoices.

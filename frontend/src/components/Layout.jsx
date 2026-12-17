@@ -21,7 +21,8 @@ import {
   MessageSquare,
   Wallet,
   Activity,
-  BadgeDollarSign
+  BadgeDollarSign,
+  Receipt
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
@@ -142,6 +143,7 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
     { href: "/operator/plans",        label: "Plans",        icon: Package,         always: true },
     { href: "/operator/invoices",     label: "Invoices",     icon: FileText,        always: true },
     { href: "/operator/payments",     label: "Payments",     icon: BadgeDollarSign, always: true },
+    { href: "/operator/expenses",     label: "Expenses",     icon: Receipt,         permission: "manage_expenses" },
     { href: "/operator/wallet",       label: "Wallet",       icon: Wallet,          always: true, operatorOnly: true },
     { href: "/operator/announcements",label: "Announcements",icon: Bell,            feature: "announcement" },
     { href: "/operator/audit-logs",   label: "Audit Logs",   icon: ClipboardList,   feature: "audit_log" },
@@ -156,6 +158,7 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
   const links = allLinks.filter(link => {
     if (link.feature && !features[link.feature]) return false;
     if (link.operatorOnly && user?.role === "staff") return false;
+    if (link.permission && user?.role === "staff" && !(user?.permissions || []).includes(link.permission)) return false;
     return true;
   });
 

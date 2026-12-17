@@ -620,6 +620,7 @@ async def execute_system_reset(data: SystemResetOTPRequest, current_user: dict =
         ("subscribers", {}, "subscribers"),
         ("operator_plans", {}, "plans"),
         ("invoices", {}, "invoices"),
+        ("operator_expenses", {}, "operator_expenses"),
     ]:
         r = await _adm.db[col].update_many(filt, {"$set": {"deleted_at": deleted_at}})
         reset_summary[key] = r.modified_count

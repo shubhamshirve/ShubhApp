@@ -163,6 +163,198 @@ async def get_report_invoices(
     }
 
 
+def _calc_invoice_buying_cost(inv: dict, plan_map: dict[str, dict]) -> float:
+    """Compute buying cost (COGS) from line-item snapshots, falling back to plan buying_cost."""
+    total_cost = 0.0
+    for item in (inv.get("line_items") or []):
+        if item.get("is_custom"):
+            continue
+        snap = item.get("buying_cost")
+        if snap is not None:
+            total_cost += float(snap or 0.0)
+            continue
+        plan_id = item.get("plan_id")
+        plan = plan_map.get(plan_id) if plan_id else None
+        if plan and plan.get("buying_cost") is not None:
+            base_cost = float(plan.get("buying_cost") or 0.0)
+            base_val = plan.get("validity", "monthly")
+            sel_val = item.get("selected_validity") or base_val
+            total_cost += _op._price_for_tenure(base_cost, base_val, sel_val)
+    return round(total_cost, 2)
+
+
+@router.get("/reports/profit-loss")
+async def get_profit_loss_report(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    current_user: dict = Depends(_op.require_operator),
+):
+    """Comprehensive Profit & Loss report (Collected & Billed excl. GST, COGS, and Operating Expenses)."""
+    if current_user["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Admin cannot access operator reports")
+    if current_user["role"] == "staff":
+        raise HTTPException(status_code=403, detail="Staff users cannot view salary and profit/loss reports")
+
+    operator_id = current_user["operator_id"]
+    from services.expense_service import (
+        aggregate_expenses_by_category,
+        ensure_operator_monthly_salaries,
+        ist_today,
+    )
+
+    today_ist = ist_today()
+    start_clean = sanitize_text(start_date).strip()[:10] if start_date else today_ist.replace(day=1).isoformat()
+    end_clean = sanitize_text(end_date).strip()[:10] if end_date else today_ist.isoformat()
+    end_ts_bound = f"{end_clean}T23:59:59.999999"
+
+    # Ensure active monthly staff salaries exist if current month overlaps requested window
+    cur_month = today_ist.strftime("%Y-%m")
+    if start_clean[:7] <= cur_month <= end_clean[:7]:
+        await ensure_operator_monthly_salaries(_op.db, operator_id, target_month=cur_month)
+
+    plan_docs = await _op.db.operator_plans.find(
+        {"operator_id": operator_id, "deleted_at": None},
+        {"_id": 0, "id": 1, "buying_cost": 1, "validity": 1},
+    ).to_list(None)
+    plan_map = {p["id"]: p for p in plan_docs if p.get("id")}
+
+    all_invoices = await _op.db.invoices.find(
+        {
+            "operator_id": operator_id,
+            "deleted_at": None,
+            "status": {"$nin": ["cancelled", "consolidated"]},
+        },
+        {
+            "_id": 0,
+            "id": 1,
+            "status": 1,
+            "created_at": 1,
+            "paid_at": 1,
+            "updated_at": 1,
+            "final_amount": 1,
+            "tax_amount": 1,
+            "amount_paid": 1,
+            "payments_received": 1,
+            "line_items": 1,
+        },
+    ).to_list(None)
+
+    billed_gross = 0.0
+    billed_tax = 0.0
+    billed_buying_cost = 0.0
+    billed_count = 0
+
+    collected_gross = 0.0
+    collected_tax = 0.0
+    collected_buying_cost = 0.0
+    collected_count = 0
+
+    for inv in all_invoices:
+        inv_final = float(inv.get("final_amount") or 0.0)
+        inv_tax = float(inv.get("tax_amount") or 0.0)
+        inv_buying = _calc_invoice_buying_cost(inv, plan_map)
+
+        created_ts = str(inv.get("created_at") or "")
+        if start_clean <= created_ts[:10] <= end_clean:
+            billed_gross += inv_final
+            billed_tax += inv_tax
+            billed_buying_cost += inv_buying
+            billed_count += 1
+
+        # Collected basis (actual receipts inside window from paid / partial invoices)
+        status = inv.get("status")
+        if status in ("paid", "partial"):
+            collected_in_window = 0.0
+            pr = inv.get("payments_received") or []
+            if status == "partial" and pr:
+                for rec in pr:
+                    rec_ts = str(rec.get("date") or "")[:10]
+                    if start_clean <= rec_ts <= end_clean:
+                        collected_in_window += float(rec.get("amount") or 0.0)
+            else:
+                paid_ts = str(inv.get("paid_at") or inv.get("updated_at") or inv.get("created_at") or "")[:10]
+                if start_clean <= paid_ts <= end_clean:
+                    collected_in_window = inv_final if status == "paid" else float(inv.get("amount_paid") or 0.0)
+
+            if collected_in_window > 0 and inv_final > 0:
+                ratio = min(1.0, collected_in_window / inv_final)
+                collected_gross += collected_in_window
+                collected_tax += inv_tax * ratio
+                collected_buying_cost += inv_buying * ratio
+                collected_count += 1
+
+    billed_gross = round(billed_gross, 2)
+    billed_tax = round(billed_tax, 2)
+    billed_net_revenue = round(max(0.0, billed_gross - billed_tax), 2)
+    billed_buying_cost = round(billed_buying_cost, 2)
+
+    collected_gross = round(collected_gross, 2)
+    collected_tax = round(collected_tax, 2)
+    collected_net_revenue = round(max(0.0, collected_gross - collected_tax), 2)
+    collected_buying_cost = round(collected_buying_cost, 2)
+
+    expense_summary = await aggregate_expenses_by_category(
+        _op.db,
+        operator_id,
+        start_date=start_clean,
+        end_date=end_clean,
+        include_salary=True,
+    )
+    total_operating_expenses = expense_summary["total"]
+
+    collected_gross_profit = round(collected_net_revenue - collected_buying_cost, 2)
+    collected_net_profit = round(collected_gross_profit - total_operating_expenses, 2)
+    collected_margin_pct = round((collected_net_profit / collected_net_revenue * 100), 2) if collected_net_revenue > 0 else 0.0
+
+    billed_gross_profit = round(billed_net_revenue - billed_buying_cost, 2)
+    billed_net_profit = round(billed_gross_profit - total_operating_expenses, 2)
+    billed_margin_pct = round((billed_net_profit / billed_net_revenue * 100), 2) if billed_net_revenue > 0 else 0.0
+
+    expense_cursor = _op.db.operator_expenses.find(
+        {
+            "operator_id": operator_id,
+            "deleted_at": None,
+            "expense_date": {"$gte": start_clean, "$lte": end_clean},
+        },
+        {"_id": 0},
+    )
+    if hasattr(expense_cursor, "sort"):
+        expense_cursor = expense_cursor.sort([("expense_date", -1), ("created_at", -1)])
+    expense_items = await expense_cursor.to_list(1000)
+
+    return {
+        "start_date": start_clean,
+        "end_date": end_clean,
+        "collected": {
+            "invoice_count": collected_count,
+            "gross_revenue": collected_gross,
+            "tax_collected": collected_tax,
+            "net_revenue_excl_gst": collected_net_revenue,
+            "plan_buying_cost": collected_buying_cost,
+            "gross_profit": collected_gross_profit,
+            "net_profit": collected_net_profit,
+            "net_margin_pct": collected_margin_pct,
+        },
+        "billed": {
+            "invoice_count": billed_count,
+            "gross_revenue": billed_gross,
+            "tax_billed": billed_tax,
+            "net_revenue_excl_gst": billed_net_revenue,
+            "plan_buying_cost": billed_buying_cost,
+            "gross_profit": billed_gross_profit,
+            "net_profit": billed_net_profit,
+            "net_margin_pct": billed_margin_pct,
+        },
+        "expenses": {
+            "daily_expense": expense_summary["daily_expense"],
+            "material_cost": expense_summary["material_cost"],
+            "salary": expense_summary["salary"],
+            "total_operating_expenses": total_operating_expenses,
+            "items": expense_items,
+        },
+    }
+
+
 # ─── Audit Logs ────────────────────────────────────────────────────────────
 
 def _coerce_audit_dict(value):

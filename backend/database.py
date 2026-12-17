@@ -101,6 +101,12 @@ async def ensure_indexes(target_db=None):
         ("whatsapp_message_logs", [("ttl_indexed_at", ASCENDING)], {"expireAfterSeconds": RETENTION_TTL_SECONDS}),
         ("webhook_events", [("received_at", ASCENDING)], {}),
         ("operator_monthly_estimates_cache", [("operator_id", ASCENDING)], {"unique": True}),
+        ("operator_expenses", [("operator_id", ASCENDING), ("deleted_at", ASCENDING), ("expense_date", DESCENDING), ("category", ASCENDING)], {}),
+        (
+            "operator_expenses",
+            [("operator_id", ASCENDING), ("staff_id", ASCENDING), ("salary_month", ASCENDING)],
+            {"unique": True, "partialFilterExpression": {"is_auto_salary": True, "deleted_at": None}},
+        ),
     ]
     created_ok = 0
     for coll_name, keys, opts in index_specs:

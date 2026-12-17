@@ -178,8 +178,18 @@ async def build_invoice_payload(operator_id: str, data: InvoiceCreate | InvoiceU
             tax_amount if plan.get("tax_type") == "exclusive" else 0
         )
 
+        plan_buying = plan.get("buying_cost")
+        snap_buying = None
+        if plan_buying is not None:
+            snap_buying = _price_for_tenure(
+                float(plan_buying),
+                plan.get("validity", "monthly"),
+                effective_validity,
+            )
+
         enriched_item = item.model_dump()
         enriched_item["base_amount"] = round(computed_price, 2)
+        enriched_item["buying_cost"] = round(snap_buying, 2) if snap_buying is not None else None
         enriched_item["plan_name"] = plan["name"]
         enriched_item["plan_description"] = plan.get("description")
         enriched_item["selected_validity"] = effective_validity

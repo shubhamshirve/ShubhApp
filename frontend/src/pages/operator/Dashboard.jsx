@@ -18,12 +18,17 @@ import {
   Eye,
   EyeOff,
   Calendar,
+  Receipt,
+  Package,
+  Wallet,
 } from "lucide-react";
 
 const formatCurrency = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 const OperatorDashboard = () => {
-  const { authAxios } = useAuth();
+  const { authAxios, user } = useAuth();
+  const isStaff = user?.role === "staff";
+  const canManageExpenses = !isStaff || (user?.permissions || []).includes("manage_expenses");
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showRevenue, setShowRevenue] = useState(false);
@@ -126,6 +131,34 @@ const OperatorDashboard = () => {
       icon: AlertTriangle,
       color: "bg-rose-100 text-rose-700"
     }
+  ];
+
+  const expSummary = stats?.expenses_this_month || {};
+  const expenseCards = [
+    {
+      title: "Total Expenses (This Month)",
+      value: formatCurrency(expSummary.total),
+      icon: Wallet,
+      color: "bg-slate-100 text-slate-700"
+    },
+    {
+      title: "Daily Expenses",
+      value: formatCurrency(expSummary.daily_expense),
+      icon: Receipt,
+      color: "bg-blue-100 text-blue-700"
+    },
+    {
+      title: "Material Costs",
+      value: formatCurrency(expSummary.material_cost),
+      icon: Package,
+      color: "bg-amber-100 text-amber-700"
+    },
+    ...(!isStaff ? [{
+      title: "Staff Salaries",
+      value: formatCurrency(expSummary.salary),
+      icon: Users,
+      color: "bg-purple-100 text-purple-700"
+    }] : [])
   ];
 
   return (
@@ -267,6 +300,43 @@ const OperatorDashboard = () => {
                       <p className="kpi-label">{card.title}</p>
                     </div>
                   </div>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Expenses This Month Section */}
+        <section data-testid="dashboard-expenses-section">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-heading font-semibold text-slate-900">Expenses (This Month)</h2>
+              <p className="text-xs text-slate-500">
+                Daily operating costs, materials purchased{!isStaff ? ", and monthly staff salaries" : ""}
+              </p>
+            </div>
+            {canManageExpenses && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.location.href = '/operator/expenses'}
+                data-testid="dashboard-manage-expenses-btn"
+              >
+                <Receipt className="w-4 h-4 mr-1.5" />
+                Manage Expenses
+              </Button>
+            )}
+          </div>
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${isStaff ? "lg:grid-cols-3" : "lg:grid-cols-4"} gap-4`}>
+            {expenseCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <Card key={card.title} className="kpi-card card-hover" data-testid={`expense-kpi-${card.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
+                  <div className={`w-10 h-10 rounded-lg ${card.color} flex items-center justify-center mb-3`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <p className="kpi-value text-2xl">{card.value}</p>
+                  <p className="kpi-label">{card.title}</p>
                 </Card>
               );
             })}

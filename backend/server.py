@@ -490,6 +490,7 @@ async def startup_event():
         run_daily_whatsapp_log_cleanup,
         run_daily_audit_log_cleanup,
         run_daily_monthly_estimates,
+        run_daily_staff_salary_sync,
     )
 
     try:
@@ -706,6 +707,17 @@ async def startup_event():
         hour=0,
         minute=15,
         id="daily_monthly_estimates",
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+
+    # Daily staff monthly salary sync at 00:20 IST
+    scheduler.add_job(
+        _run_scheduled_in_background("daily_staff_salary_sync", run_daily_staff_salary_sync),
+        "cron",
+        hour=0,
+        minute=20,
+        id="daily_staff_salary_sync",
         coalesce=True,
         misfire_grace_time=3600,
     )

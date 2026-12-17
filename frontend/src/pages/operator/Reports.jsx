@@ -21,16 +21,28 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
-  Receipt
+  Receipt,
+  Wallet
 } from "lucide-react";
 
+const formatINR = (v) =>
+  `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const EXPENSE_CAT_LABELS = {
+  daily_expense: "Daily Expense",
+  material_cost: "Material Cost",
+  salary: "Staff Salary",
+};
+
 const OperatorReports = () => {
-  const { authAxios } = useAuth();
+  const { authAxios, user } = useAuth();
+  const isStaff = user?.role === "staff";
   const [loading, setLoading] = useState(true);
   const [dashboardStats, setDashboardStats] = useState(null);
   const [revenueReport, setRevenueReport] = useState(null);
   const [gstReport, setGstReport] = useState(null);
   const [pendingReport, setPendingReport] = useState(null);
+  const [profitLossReport, setProfitLossReport] = useState(null);
   const [invoices, setInvoices] = useState([]);
   const [dateRange, setDateRange] = useState({
     start: new Date(new Date().setDate(1)),
@@ -69,17 +81,21 @@ const OperatorReports = () => {
       const startDate = format(dateRange.start, "yyyy-MM-dd");
       const endDate = format(dateRange.end, "yyyy-MM-dd");
 
-      const [revenue, gst, pending, invoiceRes] = await Promise.all([
+      const [revenue, gst, pending, invoiceRes, plRes] = await Promise.all([
         authAxios.get(`/operator/reports/revenue?start_date=${startDate}&end_date=${endDate}`),
         authAxios.get(`/operator/reports/gst-summary?start_date=${startDate}&end_date=${endDate}`),
         authAxios.get("/operator/reports/pending-overdue"),
-        authAxios.get("/operator/invoices").catch(() => ({ data: [] }))
+        authAxios.get("/operator/invoices").catch(() => ({ data: [] })),
+        !isStaff
+          ? authAxios.get(`/operator/reports/profit-loss?start_date=${startDate}&end_date=${endDate}`).catch(() => ({ data: null }))
+          : Promise.resolve({ data: null })
       ]);
 
       setRevenueReport(revenue.data);
       setGstReport(gst.data);
       setPendingReport(pending.data);
       setInvoices(Array.isArray(invoiceRes.data) ? invoiceRes.data : []);
+      setProfitLossReport(plRes.data);
     } catch (error) {
       toast.error("Failed to load reports");
     } finally {
@@ -181,6 +197,60 @@ const OperatorReports = () => {
     toast.success("GST report exported");
   };
 
+  const exportProfitLossCSV = () => {
+    if (!profitLossReport) { toast.error("No Profit & Loss data"); return; }
+    const col = profitLossReport.collected || {};
+    const bil = profitLossReport.billed || {};
+    const exp = profitLossReport.expenses || {};
+    const headers = ["Metric", "Collected Basis (INR)", "Billed Basis (INR)"];
+    const rows = [
+      ["Gross Revenue (incl. GST)", col.gross_revenue || 0, bil.gross_revenue || 0],
+      ["GST / Tax Separated", col.tax_collected || 0, bil.tax_billed || 0],
+      ["Net Revenue (excl. GST)", col.net_revenue_excl_gst || 0, bil.net_revenue_excl_gst || 0],
+      ["Plan Buying Cost (COGS)", col.plan_buying_cost || 0, bil.plan_buying_cost || 0],
+      ["Gross Profit", col.gross_profit || 0, bil.gross_profit || 0],
+      ["Daily Expenses", exp.daily_expense || 0, exp.daily_expense || 0],
+      ["Material Costs", exp.material_cost || 0, exp.material_cost || 0],
+      ["Staff Salaries", exp.salary || 0, exp.salary || 0],
+      ["Total Operating Expenses", exp.total_operating_expenses || 0, exp.total_operating_expenses || 0],
+      ["Net Profit / Loss", col.net_profit || 0, bil.net_profit || 0],
+      ["Net Margin (%)", col.net_margin_pct || 0, bil.net_margin_pct || 0],
+    ];
+    const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `profit_loss_${format(dateRange.start, "yyyyMMdd")}_${format(dateRange.end, "yyyyMMdd")}.csv`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success("Profit & Loss CSV exported");
+  };
+
+  const exportExpensesCSV = () => {
+    const items = profitLossReport?.expenses?.items || [];
+    if (!items.length) { toast.error("No expenses in selected range"); return; }
+    const headers = ["Date", "Category", "Title", "Payment Mode", "Amount (INR)", "Logged By", "Notes"];
+    const rows = items.map(e => [
+      e.expense_date || "",
+      EXPENSE_CAT_LABELS[e.category] || e.category || "",
+      e.title || "",
+      e.payment_mode || "",
+      e.amount || 0,
+      e.created_by_name || "",
+      (e.notes || "").replace(/"/g, "'"),
+    ]);
+    const csv = [headers, ...rows].map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `expenses_${format(dateRange.start, "yyyyMMdd")}_${format(dateRange.end, "yyyyMMdd")}.csv`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success("Expenses CSV exported");
+  };
+
   const statusBadge = (status) => {
     const styles = {
       paid: "bg-emerald-100 text-emerald-700 border-emerald-200",
@@ -247,6 +317,11 @@ const OperatorReports = () => {
           <Tabs defaultValue="revenue" className="space-y-6">
             <TabsList>
               <TabsTrigger value="revenue" data-testid="tab-revenue">Revenue</TabsTrigger>
+              {!isStaff && (
+                <TabsTrigger value="profit-loss" data-testid="tab-profit-loss">
+                  <Wallet className="w-4 h-4 mr-1" /> Profit &amp; Loss
+                </TabsTrigger>
+              )}
               <TabsTrigger value="gst" data-testid="tab-gst">GST Summary</TabsTrigger>
               <TabsTrigger value="pending" data-testid="tab-pending">Pending & Overdue</TabsTrigger>
               <TabsTrigger value="invoices" data-testid="tab-invoices" onClick={() => fetchRecentInvoices(1)}>
@@ -311,6 +386,144 @@ const OperatorReports = () => {
                 </Card>
               </div>
             </TabsContent>
+
+            {/* Profit & Loss + Expenses Tab (Operator only) */}
+            {!isStaff && (
+              <TabsContent value="profit-loss" className="space-y-6" data-testid="profit-loss-content">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={exportProfitLossCSV} data-testid="export-pl-csv">
+                    <Download className="w-4 h-4 mr-1" /> Export P&amp;L CSV
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={exportExpensesCSV} data-testid="export-expenses-csv">
+                    <Download className="w-4 h-4 mr-1" /> Export Expenses CSV
+                  </Button>
+                </div>
+
+                {/* Collected vs Billed Profit & Loss */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {[
+                    {
+                      key: "collected",
+                      title: "Collected Revenue Basis",
+                      subtitle: "Based on actual payments received in selected range",
+                      data: profitLossReport?.collected || {},
+                      taxLabel: "GST / Tax Collected",
+                    },
+                    {
+                      key: "billed",
+                      title: "Billed Revenue Basis",
+                      subtitle: "Based on non-cancelled invoices generated in selected range",
+                      data: profitLossReport?.billed || {},
+                      taxLabel: "GST / Tax Billed",
+                    },
+                  ].map((panel) => {
+                    const netProfit = Number(panel.data.net_profit || 0);
+                    const isProfit = netProfit >= 0;
+                    const opExp = Number(profitLossReport?.expenses?.total_operating_expenses || 0);
+                    return (
+                      <Card key={panel.key} data-testid={`pl-card-${panel.key}`}>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-base">{panel.title}</CardTitle>
+                          <p className="text-xs text-slate-500">{panel.subtitle}</p>
+                        </CardHeader>
+                        <CardContent className="space-y-2.5 text-sm">
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="text-slate-600">Gross Revenue ({panel.data.invoice_count || 0} invoices)</span>
+                            <span className="font-medium text-slate-900">{formatINR(panel.data.gross_revenue)}</span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="text-slate-500">Less: {panel.taxLabel}</span>
+                            <span className="text-slate-600">- {formatINR(panel.data.tax_collected ?? panel.data.tax_billed)}</span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="font-medium text-slate-700">Net Revenue (Excl. GST)</span>
+                            <span className="font-semibold text-slate-900">{formatINR(panel.data.net_revenue_excl_gst)}</span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="text-slate-600">Less: Plan Buying Cost (COGS)</span>
+                            <span className="text-amber-700 font-medium">- {formatINR(panel.data.plan_buying_cost)}</span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="font-medium text-slate-700">Gross Profit</span>
+                            <span className="font-semibold text-slate-900">{formatINR(panel.data.gross_profit)}</span>
+                          </div>
+                          <div className="flex justify-between py-1 border-b border-slate-100">
+                            <span className="text-slate-600">Less: Operating Expenses</span>
+                            <span className="text-rose-700 font-medium">- {formatINR(opExp)}</span>
+                          </div>
+                          <div className={`flex justify-between items-center p-2.5 rounded-lg ${isProfit ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-900"}`}>
+                            <div>
+                              <span className="font-semibold">Net {isProfit ? "Profit" : "Loss"}</span>
+                              <span className="text-xs ml-2 opacity-80">({panel.data.net_margin_pct || 0}% margin)</span>
+                            </div>
+                            <span className="text-lg font-bold">{formatINR(netProfit)}</span>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+
+                {/* Expense Category Breakdown */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <Card className="kpi-card">
+                    <p className="kpi-value">{formatINR(profitLossReport?.expenses?.total_operating_expenses)}</p>
+                    <p className="kpi-label">Total Operating Expenses</p>
+                  </Card>
+                  <Card className="kpi-card">
+                    <p className="kpi-value">{formatINR(profitLossReport?.expenses?.daily_expense)}</p>
+                    <p className="kpi-label">Daily Expenses</p>
+                  </Card>
+                  <Card className="kpi-card">
+                    <p className="kpi-value">{formatINR(profitLossReport?.expenses?.material_cost)}</p>
+                    <p className="kpi-label">Material Costs</p>
+                  </Card>
+                  <Card className="kpi-card">
+                    <p className="kpi-value">{formatINR(profitLossReport?.expenses?.salary)}</p>
+                    <p className="kpi-label">Staff Salaries</p>
+                  </Card>
+                </div>
+
+                {/* Itemized Expense Breakdown Table */}
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">Expenses in Selected Period ({(profitLossReport?.expenses?.items || []).length})</CardTitle>
+                  </CardHeader>
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-slate-50 border-b">
+                        <tr>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Date</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Category</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Title</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase">Mode</th>
+                          <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500 uppercase">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(profitLossReport?.expenses?.items || []).length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="text-center py-8 text-slate-500 text-sm">
+                              No expenses recorded for this date range
+                            </td>
+                          </tr>
+                        ) : (
+                          (profitLossReport?.expenses?.items || []).map((exp) => (
+                            <tr key={exp.id} className="hover:bg-slate-50/50">
+                              <td className="px-4 py-2.5 text-sm text-slate-600">{exp.expense_date ? formatDate(exp.expense_date) : "—"}</td>
+                              <td className="px-4 py-2.5 text-xs font-medium text-slate-700">{EXPENSE_CAT_LABELS[exp.category] || exp.category}</td>
+                              <td className="px-4 py-2.5 text-sm font-medium text-slate-900">{exp.title}</td>
+                              <td className="px-4 py-2.5 text-xs capitalize text-slate-500">{(exp.payment_mode || "cash").replace(/_/g, " ")}</td>
+                              <td className="px-4 py-2.5 text-sm text-right font-semibold text-slate-900">{formatINR(exp.amount)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </TabsContent>
+            )}
 
             {/* GST Tab */}
             <TabsContent value="gst" className="space-y-4">

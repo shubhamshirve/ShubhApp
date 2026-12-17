@@ -106,6 +106,7 @@ const OperatorPlans = () => {
   const [formData, setFormData] = useState({
     name: "",
     price: 0,
+    buying_cost: "",
     validity: "monthly",
     available_validities: ["monthly"],
     tax_percentage: 0,
@@ -188,11 +189,15 @@ const OperatorPlans = () => {
     if (!formData.validity) { toast.error("Please select a base validity period"); return; }
     if (!formData.available_validities?.length) { toast.error("Please enable at least one tenure"); return; }
     try {
+      const payload = {
+        ...formData,
+        buying_cost: formData.buying_cost === "" || formData.buying_cost === null ? null : parseFloat(formData.buying_cost),
+      };
       if (editingPlan) {
-        await authAxios.put(`/operator/plans/${editingPlan.id}`, formData);
+        await authAxios.put(`/operator/plans/${editingPlan.id}`, payload);
         toast.success("Plan updated successfully");
       } else {
-        await authAxios.post("/operator/plans", formData);
+        await authAxios.post("/operator/plans", payload);
         toast.success("Plan created successfully");
       }
       setShowDialog(false);
@@ -219,6 +224,7 @@ const OperatorPlans = () => {
     setFormData({
       name: plan.name,
       price: plan.price,
+      buying_cost: plan.buying_cost !== null && plan.buying_cost !== undefined ? String(plan.buying_cost) : "",
       validity: plan.validity,
       available_validities: plan.available_validities?.length ? plan.available_validities : [plan.validity],
       tax_percentage: plan.tax_percentage,
@@ -233,6 +239,7 @@ const OperatorPlans = () => {
     setFormData({
       name: "",
       price: 0,
+      buying_cost: "",
       validity: "monthly",
       available_validities: ["monthly"],
       tax_percentage: 0,
@@ -455,6 +462,11 @@ const OperatorPlans = () => {
                       <TableCell className="font-medium">
                         ₹{plan.price.toLocaleString('en-IN')}
                         <span className="text-xs text-slate-400 ml-1">/ {getValidityLabel(plan.validity)}</span>
+                        {plan.buying_cost !== null && plan.buying_cost !== undefined && (
+                          <p className="text-[11px] text-slate-500 font-normal">
+                            Buying: ₹{Number(plan.buying_cost).toLocaleString('en-IN')}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell>
                         <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">
@@ -570,6 +582,22 @@ const OperatorPlans = () => {
                   </Select>
                   <p className="text-[11px] text-slate-400">The price above is for this period.</p>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Buying Cost (₹) (Optional)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formData.buying_cost}
+                  onChange={(e) => setFormData(p => ({ ...p, buying_cost: e.target.value }))}
+                  placeholder="Optional cost per base validity period"
+                  data-testid="plan-buying-cost-input"
+                />
+                <p className="text-xs text-slate-500">
+                  Adding this cost will help in calculating profits in your reports.
+                </p>
               </div>
 
               {/* Available Tenures */}

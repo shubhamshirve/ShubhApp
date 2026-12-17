@@ -43,6 +43,7 @@ COLLECTIONS = [
     "subscribers",
     "deleted_subscribers",
     "invoices",
+    "operator_expenses",       # daily expenses, material costs & staff salaries
     "invoice_settings",        # per-operator invoice branding
     "operator_theme",          # per-operator colour theme / logo
 

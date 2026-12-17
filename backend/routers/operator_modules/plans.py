@@ -40,7 +40,9 @@ async def create_operator_plan(data: OperatorPlanCreate, current_user: dict = De
     # Ensure base validity is always in available_validities
     av = list(dict.fromkeys([data.validity] + (data.available_validities or [])))  # dedup, base first
     plan = {
-        "id": _op.generate_id(), "name": data.name, "price": data.price, "validity": data.validity,
+        "id": _op.generate_id(), "name": data.name, "price": data.price,
+        "buying_cost": round(float(data.buying_cost), 2) if data.buying_cost is not None else None,
+        "validity": data.validity,
         "available_validities": av,
         "tax_percentage": data.tax_percentage, "tax_type": data.tax_type,
         "description": data.description, "status": "active",
@@ -88,11 +90,11 @@ async def get_operator_plans(current_user: dict = Depends(_op.require_operator))
 async def get_plans_sample_csv(current_user: dict = Depends(_op.require_operator)):
     """Download a sample CSV template for bulk plan upload."""
     rows = [
-        ["name", "price", "validity", "available_validities", "tax_percentage", "tax_type", "description"],
-        ["Monthly Basic",      "500",  "monthly",     "monthly,quarterly,half_yearly,yearly", "18", "exclusive", "Basic broadband – price is per month; system scales for other tenures"],
-        ["Quarterly Standard", "1400", "quarterly",   "quarterly,yearly",                      "18", "exclusive", "Standard plan – price is per quarter"],
-        ["Half Yearly Gold",   "2700", "half_yearly",  "monthly,half_yearly",                  "0",  "none",      "Half-yearly plan, no tax"],
-        ["Annual Premium",     "5000", "yearly",      "yearly",                                "18", "inclusive", "Yearly-only plan, GST inclusive"],
+        ["name", "price", "buying_cost", "validity", "available_validities", "tax_percentage", "tax_type", "description"],
+        ["Monthly Basic",      "500",  "250",  "monthly",     "monthly,quarterly,half_yearly,yearly", "18", "exclusive", "Basic broadband – price is per month; system scales for other tenures"],
+        ["Quarterly Standard", "1400", "700",  "quarterly",   "quarterly,yearly",                      "18", "exclusive", "Standard plan – price is per quarter"],
+        ["Half Yearly Gold",   "2700", "1300", "half_yearly", "monthly,half_yearly",                   "0",  "none",      "Half-yearly plan, no tax"],
+        ["Annual Premium",     "5000", "2400", "yearly",      "yearly",                                "18", "inclusive", "Yearly-only plan, GST inclusive"],
     ]
     output = io.StringIO()
     writer = csv.writer(output)

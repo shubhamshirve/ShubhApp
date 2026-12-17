@@ -248,10 +248,21 @@ class JobQueueService:
                 skipped.append({"row": idx, "name": name, "reason": "Plan name already exists"})
                 continue
 
+            raw_buying_cost = str(row.get("buying_cost", "") or "").strip()
+            buying_cost = None
+            if raw_buying_cost:
+                try:
+                    parsed_bc = float(raw_buying_cost)
+                    if parsed_bc >= 0:
+                        buying_cost = round(parsed_bc, 2)
+                except ValueError:
+                    buying_cost = None
+
             plan = {
                 "id": generate_id(),
                 "name": name,
                 "price": price,
+                "buying_cost": buying_cost,
                 "validity": validity,
                 "available_validities": av_list,
                 "tax_percentage": tax_percentage,

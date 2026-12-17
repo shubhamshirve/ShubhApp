@@ -179,6 +179,7 @@ async def delete_operator(operator_id: str, current_user: dict = Depends(_adm.re
     await _adm.db.deleted_subscribers.delete_many({"operator_id": operator_id})
     await _adm.db.operator_plans.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
     await _adm.db.invoices.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
+    await _adm.db.operator_expenses.update_many({"operator_id": operator_id, "deleted_at": None}, {"$set": {"deleted_at": deleted_at, "updated_at": deleted_at}})
 
     # ── Hard-delete config & wallet data ───────────────────────────────────
     await _adm.db.operator_wallets.delete_many({"operator_id": operator_id})

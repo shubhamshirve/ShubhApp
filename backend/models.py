@@ -110,6 +110,7 @@ class UserResponse(SanitizedModel):
     phone: Optional[str] = None
     role: str
     operator_id: Optional[str] = None
+    permissions: List[str] = Field(default_factory=list)
     status: str = "active"
     impersonated_by: Optional[str] = None
     created_at: datetime
@@ -393,11 +394,19 @@ class SubscriberResponse(SanitizedModel):
 class OperatorPlanCreate(SanitizedModel):
     name: str
     price: float
+    buying_cost: Optional[float] = Field(default=None, ge=0)
     validity: str  # base validity — determines what the price refers to
     available_validities: List[str] = Field(default_factory=list)  # tenures the plan can be assigned with
     tax_percentage: float = 0
     tax_type: str = "none"  # inclusive, exclusive, none
     description: Optional[str] = None
+
+    @field_validator("buying_cost", mode="before")
+    @classmethod
+    def _coerce_buying_cost(cls, v):
+        if v is None or v == "":
+            return None
+        return float(v)
 
 
 class OperatorPlanResponse(SanitizedModel):
@@ -405,6 +414,7 @@ class OperatorPlanResponse(SanitizedModel):
     id: str
     name: str
     price: float
+    buying_cost: Optional[float] = None
     validity: str
     available_validities: List[str] = Field(default_factory=list)
     tax_percentage: float = 0
@@ -425,6 +435,7 @@ class InvoiceLineItem(SanitizedModel):
     description: Optional[str] = None  # Used for custom items when plan_id is None
     is_custom: bool = False  # True for custom/ad-hoc line items not linked to a plan
     base_amount: float
+    buying_cost: Optional[float] = Field(default=None, ge=0)
     discount: float = 0
     tax_amount: float = 0
     final_amount: Optional[float] = None
@@ -499,7 +510,15 @@ class StaffCreate(SanitizedModel):
     email: EmailStr
     password: str
     phone: Optional[str] = None
+    salary: float = Field(default=0.0, ge=0)
     permissions: List[str] = []
+
+    @field_validator("salary", mode="before")
+    @classmethod
+    def _coerce_staff_salary_create(cls, v):
+        if v is None or v == "":
+            return 0.0
+        return float(v)
 
     @field_validator("phone", mode="before")
     @classmethod
@@ -518,6 +537,7 @@ class StaffResponse(SanitizedModel):
     name: str
     email: str
     phone: Optional[str] = None
+    salary: float = 0.0
     role: str = "staff"
     permissions: List[str]
     operator_id: str
@@ -533,8 +553,16 @@ class StaffUpdate(SanitizedModel):
     email: Optional[EmailStr] = None
     password: Optional[str] = None
     phone: Optional[str] = None
+    salary: Optional[float] = Field(default=None, ge=0)
     permissions: Optional[List[str]] = None
     status: Optional[str] = None
+
+    @field_validator("salary", mode="before")
+    @classmethod
+    def _coerce_staff_salary_update(cls, v):
+        if v is None or v == "":
+            return None
+        return float(v)
 
     @field_validator("phone", mode="before")
     @classmethod
@@ -545,6 +573,59 @@ class StaffUpdate(SanitizedModel):
     @classmethod
     def normalize_phone(cls, value):
         return _normalize_phone(value)
+
+
+# ============== EXPENSE MODELS ==============
+
+class ExpenseCreate(SanitizedModel):
+    category: str  # daily_expense, material_cost, salary
+    title: str
+    amount: float = Field(gt=0)
+    expense_date: str  # YYYY-MM-DD
+    payment_mode: str = "cash"
+    notes: Optional[str] = None
+    staff_id: Optional[str] = None
+    salary_month: Optional[str] = None  # YYYY-MM
+
+    @field_validator("notes", "staff_id", "salary_month", mode="before")
+    @classmethod
+    def _empty_optional_to_none(cls, v):
+        return _empty_to_none(v)
+
+
+class ExpenseUpdate(SanitizedModel):
+    category: Optional[str] = None
+    title: Optional[str] = None
+    amount: Optional[float] = Field(default=None, gt=0)
+    expense_date: Optional[str] = None
+    payment_mode: Optional[str] = None
+    notes: Optional[str] = None
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _empty_notes_to_none(cls, v):
+        return _empty_to_none(v)
+
+
+class ExpenseResponse(SanitizedModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    operator_id: str
+    category: str
+    title: str
+    amount: float
+    expense_date: str
+    payment_mode: str = "cash"
+    notes: Optional[str] = None
+    staff_id: Optional[str] = None
+    salary_month: Optional[str] = None
+    is_auto_salary: bool = False
+    is_manual_override: bool = False
+    created_by_id: Optional[str] = None
+    created_by_name: Optional[str] = None
+    created_by_role: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
 
 # ============== AUDIT LOG MODELS ==============
 

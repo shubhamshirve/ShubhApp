@@ -503,6 +503,12 @@ class CronJobService:
 
             final_amount = base_amount - discount + (tax_amount if plan.get("tax_type") == "exclusive" else 0)
 
+            plan_buying = plan.get("buying_cost")
+            snap_buying = None
+            if plan_buying is not None:
+                from services.invoice_helpers import _price_for_tenure
+                snap_buying = _price_for_tenure(float(plan_buying), validity, effective_validity)
+
             line_items.append({
                 "plan_id": plan["id"],
                 "plan_name": plan["name"],
@@ -510,6 +516,7 @@ class CronJobService:
                 "is_custom": False,
                 "selected_validity": effective_validity,
                 "base_amount": base_amount,
+                "buying_cost": round(snap_buying, 2) if snap_buying is not None else None,
                 "discount": discount,
                 "tax_amount": round(tax_amount, 2),
                 "final_amount": round(final_amount, 2),
@@ -1780,4 +1787,20 @@ async def run_daily_monthly_estimates(db):
         results["operators_processed"],
     )
     await log_cron_execution(db, "daily_monthly_estimates", "success", results)
+    return results
+
+
+async def run_daily_staff_salary_sync(db):
+    """Daily cron job (00:20 IST) to ensure current-month staff salaries are recorded in expenses."""
+    from services.expense_service import sync_all_operators_monthly_salaries
+
+    results = await sync_all_operators_monthly_salaries(db)
+    logger.info(
+        "Daily staff salary sync (month=%s, operators=%d, created=%d, updated=%d)",
+        results["salary_month"],
+        results["operators_processed"],
+        results["salaries_created"],
+        results["salaries_updated"],
+    )
+    await log_cron_execution(db, "daily_staff_salary_sync", "success", results)
     return results
