@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.79)
+## Completed (as of V9.80)
+
+- [x] Documented and finalized **FEAT-08** Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports specification in `memory/PENDING_TASKS.md`
 
 - [x] Fixed GitHub Actions Docker Hub `429 Too Many Requests` during `setup-buildx-action` by authenticating before Buildx setup + 3-attempt BuildKit pre-pull retry (`.github/workflows/docker-build-push.yml`)
 

@@ -1,8 +1,15 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.79
+# Current Version: V9.80
 # Latest Stable Update: V9.67
 
 ## 2026-12-17
+
+### V9.80 — Expenses, Staff Salaries & Profit/Loss Specification (`memory/PENDING_TASKS.md`)
+
+- **Backlog & Architecture Specification (`memory/PENDING_TASKS.md`)**:
+  - Added **FEAT-08: Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports (`P1`)** with full RBAC (`manage_expenses` permission, hiding salaries & profit margins from staff), idempotent monthly staff salary sync with unique partial index and `is_manual_override`, tenure-scaled & snapshotted plan `buying_cost`, MongoDB `$group` aggregations, dual Collected/Billed revenue reporting excluding GST, and backup/purge/reset integration.
+
+---
 
 ### V9.79 — GitHub Actions Docker BuildKit Rate-Limit Fix (`.github/workflows/docker-build-push.yml`)
 
