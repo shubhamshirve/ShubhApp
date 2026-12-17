@@ -1,6 +1,6 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.81 (Latest Stable: V9.67)  
+**Baseline Version:** V9.82 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-17  
 **Last Weekly Reminder:** 2026-12-17  
 
@@ -113,6 +113,7 @@
   - *Dashboard Aggregation (`announcements_dashboard.py`, `Dashboard.jsx`):* Compute monthly **Total Expenses**, **Daily Expenses**, **Material Costs**, and **Staff Salaries** via MongoDB `$group` aggregation (`operator_expenses.aggregate`) instead of unbounded `.to_list()`, showing monthly expense KPI cards (+ quick Add Expense action) and hiding salary totals from staff role.
   - *Profit & Loss Reports (`reports_audit_whatsapp.py`, `Reports.jsx`):* Add `GET /operator/reports/profit-loss` & UI **Profit & Loss** / **Expenses** tabs showing **both Collected Revenue and Billed Revenue**, computing Gross Profit against **Net/Base Revenue (Base − Discount, excluding GST)** while displaying **GST/Tax Collected** separately alongside Plan Buying Cost (COGS), Gross Profit, Operating Expenses (`daily_expense`, `material_cost`, `salary` via `$group`), Net Profit & Margin %, plus CSV/XLSX export.
   - *Infra, Indexes, Backup & Purge:* Add compound index `("operator_id", 1), ("deleted_at", 1), ("expense_date", -1), ("category", 1)` and unique auto-salary partial index in `database.py`, and include `"operator_expenses"` in `backup.py` `COLLECTIONS`, tenant delete purge (`operators.py`), and system reset (`dashboard_audit_cron_reset.py`).
+- [ ] **INFRA-01: Update VPS Deployment for Private GitHub Repository** (`.github/workflows/docker-build-push.yml`, `.github/workflows/deploy.yml`) — Configure a read-only SSH Deploy Key (`~/.ssh/github_deploy`) on VPS (or fine-grained PAT secret), switch `/root/ebill` remote and workflow `git fetch` / `git pull` commands from unauthenticated `https://github.com/shubhamshirve/ShubhApp.git` to `git@github.com:shubhamshirve/ShubhApp.git`, and verify Docker Hub `docker login` on VPS if Docker Hub repositories are also made private.
 
 ---
 

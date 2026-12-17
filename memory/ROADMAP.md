@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.81)
+## Completed (as of V9.82)
+
+- [x] Removed `buying_cost` display from Plan list (`Plans.jsx`) and redacted `buying_cost` from all Staff & Public plan/invoice APIs (`plans.py`, `invoices_payments.py`, `subscribers.py`, `reports_audit_whatsapp.py`, `public.py`); added `INFRA-01` (Private GitHub Repo deployment update) to `memory/PENDING_TASKS.md`
 
 - [x] **FEAT-08**: Operator & Staff Expenses (`daily_expense`, `material_cost`, `salary` behind `manage_expenses` permission with staff blocked from salaries/deletes/P&L), Staff Salary auto monthly accrual (`expense_service.py` + `00:20 IST` cron), Plan optional `buying_cost` with line-item snapshots, Dashboard `$group` expense cards, and Profit & Loss Reports showing both Collected & Billed revenue excl. GST (`Expenses.jsx`, `Reports.jsx`)
 

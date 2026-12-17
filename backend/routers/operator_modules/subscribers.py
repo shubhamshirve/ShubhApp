@@ -613,7 +613,8 @@ async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends
         {"_id": 0}
     ).sort("created_at", -1).to_list(500)
 
-    invoices = [_op._parse_invoice_document(inv) for inv in raw_invoices]
+    is_staff = current_user.get("role") == "staff"
+    invoices = [_op._parse_invoice_document(inv, strip_buying_cost=is_staff) for inv in raw_invoices]
 
     # Financial summary — include partial payments in totals
     total_invoiced   = sum(inv.get("final_amount", 0) for inv in raw_invoices)

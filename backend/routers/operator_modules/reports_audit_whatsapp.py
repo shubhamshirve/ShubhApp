@@ -154,6 +154,11 @@ async def get_report_invoices(
         sort_field, sort_dir
     ).skip(skip).limit(limit).to_list(limit)
 
+    if current_user.get("role") == "staff":
+        for inv in invoices:
+            for item in (inv.get("line_items") or []):
+                item.pop("buying_cost", None)
+
     return {
         "invoices": invoices,
         "total": total,

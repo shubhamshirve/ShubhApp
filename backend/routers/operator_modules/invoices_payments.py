@@ -32,7 +32,7 @@ _op = ModuleFacadeProxy("routers.operator")
 
 PAYMENT_MODES = {"cash", "own_upi", "bank_transfer", "cheque"}
 
-def _parse_invoice_document(inv: dict) -> InvoiceResponse:
+def _parse_invoice_document(inv: dict, strip_buying_cost: bool = False) -> InvoiceResponse:
     inv_data = {**inv}
     # ── Required numeric fields: default to 0 if missing (legacy data) ──────
     for field in ("base_amount", "discount", "tax_amount", "final_amount", "amount_paid"):
@@ -51,7 +51,11 @@ def _parse_invoice_document(inv: dict) -> InvoiceResponse:
         inv_data["cancelled_at"] = datetime.fromisoformat(inv["cancelled_at"])
     # Handle line_items with missing service dates (legacy invoices)
     if "line_items" in inv_data:
-        for item in inv_data["line_items"]:
+        cleaned_items = []
+        for raw_item in inv_data["line_items"]:
+            item = {**raw_item}
+            if strip_buying_cost:
+                item.pop("buying_cost", None)
             if item.get("service_start_date"):
                 item["service_start_date"] = datetime.fromisoformat(item["service_start_date"])
             else:
@@ -66,6 +70,8 @@ def _parse_invoice_document(inv: dict) -> InvoiceResponse:
             for f in ("base_amount", "discount", "tax_amount", "final_amount"):
                 if f not in item or item[f] is None:
                     item[f] = 0.0
+            cleaned_items.append(item)
+        inv_data["line_items"] = cleaned_items
     return InvoiceResponse(**inv_data)
 
 
@@ -225,7 +231,7 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
         auto_wa_queued = True
 
     # Convert back to InvoiceResponse compatible dict
-    response = _op._parse_invoice_document(invoice)
+    response = _op._parse_invoice_document(invoice, strip_buying_cost=(current_user.get("role") == "staff"))
     result = response.model_dump()
     result["auto_wa_sent"] = False
     result["auto_wa_queued"] = auto_wa_queued
@@ -250,9 +256,10 @@ async def get_invoices(
         query["subscriber_id"] = subscriber_id
     invoices = await _op.db.invoices.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
     
+    is_staff = current_user.get("role") == "staff"
     parsed_invoices = []
     for inv in invoices:
-        parsed_invoices.append(_op._parse_invoice_document(inv))
+        parsed_invoices.append(_op._parse_invoice_document(inv, strip_buying_cost=is_staff))
     
     return parsed_invoices
 
@@ -414,7 +421,7 @@ async def update_invoice(
         logger.warning(f"Subscriber plan sync failed for invoice {invoice_id}: {sync_err}")
 
     updated_invoice = await _op.db.invoices.find_one({"id": invoice_id}, {"_id": 0})
-    return _op._parse_invoice_document(updated_invoice)
+    return _op._parse_invoice_document(updated_invoice, strip_buying_cost=(current_user.get("role") == "staff"))
 
 
 @router.put("/invoices/{invoice_id}/status")

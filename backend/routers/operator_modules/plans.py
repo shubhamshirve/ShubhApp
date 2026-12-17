@@ -37,11 +37,12 @@ async def create_operator_plan(data: OperatorPlanCreate, current_user: dict = De
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
     now = datetime.now(timezone.utc)
+    is_staff = current_user.get("role") == "staff"
     # Ensure base validity is always in available_validities
     av = list(dict.fromkeys([data.validity] + (data.available_validities or [])))  # dedup, base first
     plan = {
         "id": _op.generate_id(), "name": data.name, "price": data.price,
-        "buying_cost": round(float(data.buying_cost), 2) if data.buying_cost is not None else None,
+        "buying_cost": None if is_staff else (round(float(data.buying_cost), 2) if data.buying_cost is not None else None),
         "validity": data.validity,
         "available_validities": av,
         "tax_percentage": data.tax_percentage, "tax_type": data.tax_type,
@@ -61,6 +62,7 @@ async def get_operator_plans(current_user: dict = Depends(_op.require_operator))
         plans = await _op.db.operator_plans.find(
             {"operator_id": current_user["operator_id"], "deleted_at": None}, {"_id": 0}
         ).to_list(100)
+        is_staff = current_user.get("role") == "staff"
         parsed_plans = []
         for p in plans:
             try:
@@ -73,6 +75,8 @@ async def get_operator_plans(current_user: dict = Depends(_op.require_operator))
                 if not p.get("available_validities"):
                     p["available_validities"] = [p.get("validity", "monthly")]
                 plan_data = {**p, "created_at": created_at}
+                if is_staff:
+                    plan_data["buying_cost"] = None
                 parsed_plans.append(OperatorPlanResponse(**plan_data))
             except Exception as e:
                 logger.error(f"Error parsing plan {p.get('id', 'unknown')}: {str(e)}")
@@ -149,13 +153,18 @@ async def update_operator_plan(plan_id: str, data: OperatorPlanCreate, current_u
     )
     if not existing:
         raise HTTPException(status_code=404, detail="Plan not found")
+    is_staff = current_user.get("role") == "staff"
     update_data = data.model_dump()
+    if is_staff:
+        update_data["buying_cost"] = existing.get("buying_cost")
     # Ensure base validity stays in available_validities
     av = list(dict.fromkeys([data.validity] + (data.available_validities or [])))
     update_data["available_validities"] = av
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
     await _op.db.operator_plans.update_one({"id": plan_id}, {"$set": update_data})
     updated = await _op.db.operator_plans.find_one({"id": plan_id}, {"_id": 0})
+    if is_staff:
+        updated["buying_cost"] = None
     return OperatorPlanResponse(**{**updated, "created_at": datetime.fromisoformat(updated["created_at"])})
 
 

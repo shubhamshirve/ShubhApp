@@ -1,8 +1,19 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.81
+# Current Version: V9.82
 # Latest Stable Update: V9.67
 
 ## 2026-12-17
+
+### V9.82 — Hide Plan Buying Price from Plans List & Strip Buying Cost from Staff/Public APIs
+
+- **Plan List & Staff Buying Cost Privacy (`frontend/src/pages/operator/Plans.jsx`, `backend/routers/operator_modules/plans.py`, `backend/routers/operator_modules/invoices_payments.py`, `backend/routers/operator_modules/subscribers.py`, `backend/routers/operator_modules/reports_audit_whatsapp.py`, `backend/routers/public.py`)**:
+  - Removed the `Buying: ₹...` display from the Plans table list in `Plans.jsx` and hid the **Buying Cost (₹) (Optional)** input from staff in the Create/Edit Plan modal.
+  - Updated `plans.py` (`GET /plans`, `POST /plans`, `PUT /plans/{id}`) so staff receive `buying_cost: null` and cannot alter or wipe existing `buying_cost` when editing a plan.
+  - Stripped `buying_cost` from `line_items[]` across `_parse_invoice_document()` (`GET /invoices`, `POST /invoices`, `PUT /invoices/{id}`, `GET /subscribers/{id}/ledger`), `GET /reports/invoices` for `role == "staff"`, and `/api/public/invoice/{ref}` (`public.py`).
+  - Added `INFRA-01` (Private GitHub Repository Deployment Update) to `memory/PENDING_TASKS.md`.
+  - Verified via `test_buying_cost_privacy.py` (`1 passed`, logged in `memory/passed_tests.md`), `py_compile`, and `@babel/parser` (`Plans.jsx`).
+
+---
 
 ### V9.81 — Operator & Staff Expenses, Auto Monthly Staff Salaries, Plan Buying Cost & Profit/Loss Reports (`FEAT-08`)
 

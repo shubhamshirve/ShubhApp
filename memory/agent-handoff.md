@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-17
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.81
+**Latest Version:** V9.82
 **Latest Stable Update:** V9.67
 
 ---
