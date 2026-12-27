@@ -448,6 +448,7 @@ class InvoiceCreate(SanitizedModel):
     line_items: List[InvoiceLineItem]
     due_date: datetime
     invoice_date: Optional[datetime] = None
+    sync_subscriber_plan: bool = True
 
 
 class InvoiceUpdate(SanitizedModel):
@@ -455,6 +456,7 @@ class InvoiceUpdate(SanitizedModel):
     line_items: List[InvoiceLineItem]
     due_date: datetime
     invoice_date: Optional[datetime] = None
+    sync_subscriber_plan: bool = True
 
 
 class InvoiceStatusUpdate(SanitizedModel):

@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.82)
+## Completed (as of V9.83)
+
+- [x] Invoice subscriber base-plan confirmation dialog when changing plans (`sync_subscriber_plan` in `models.py`/`invoices_payments.py`, `Invoices.jsx`, `InvoiceActionDialogs.jsx`), `SubscriberLedgerPage.jsx` `<OperatorLayout>` UI alignment, and ledger `total_invoiced` excluding `consolidated` & `cancelled` invoices (`subscribers.py`)
 
 - [x] Removed `buying_cost` display from Plan list (`Plans.jsx`) and redacted `buying_cost` from all Staff & Public plan/invoice APIs (`plans.py`, `invoices_payments.py`, `subscribers.py`, `reports_audit_whatsapp.py`, `public.py`); added `INFRA-01` (Private GitHub Repo deployment update) to `memory/PENDING_TASKS.md`
 

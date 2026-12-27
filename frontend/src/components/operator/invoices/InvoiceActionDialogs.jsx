@@ -43,6 +43,10 @@ export function InvoiceActionDialogs({
   setCancelTargetInvoice,
   cancellingInvoice,
   confirmCancelInvoice,
+  planSyncConfirmState,
+  setPlanSyncConfirmState,
+  savingInvoice,
+  submitInvoicePayload,
 }) {
   return (
     <>
@@ -369,6 +373,69 @@ export function InvoiceActionDialogs({
             onClick={confirmCancelInvoice}
           >
             {cancellingInvoice ? "Cancelling..." : "Confirm Cancel & Revert"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog
+      open={Boolean(planSyncConfirmState)}
+      onOpenChange={(open) => {
+        if (!open && !savingInvoice) setPlanSyncConfirmState(null);
+      }}
+    >
+      <DialogContent className="max-w-md" data-testid="confirm-sync-subscriber-plan-dialog">
+        <DialogHeader>
+          <DialogTitle>Update Subscriber Base Plan?</DialogTitle>
+          <DialogDescription>
+            The plan in this invoice differs from{" "}
+            <span className="font-medium text-slate-800">{planSyncConfirmState?.subscriberName}</span>
+            &apos;s current base plan. Do you also want to change the subscriber&apos;s base plan?
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2 text-xs">
+          {planSyncConfirmState?.currentBasePlans?.length > 0 && (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <p className="font-semibold text-slate-600 mb-1">Current Subscriber Base Plan(s)</p>
+              <ul className="list-disc pl-4 space-y-0.5 text-slate-700">
+                {planSyncConfirmState.currentBasePlans.map((p, idx) => (
+                  <li key={idx}>
+                    {p.plan_name || "Plan"} ({p.selected_validity || "monthly"})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {planSyncConfirmState?.newInvoicePlans?.length > 0 && (
+            <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
+              <p className="font-semibold text-blue-700 mb-1">Invoice Plan(s)</p>
+              <ul className="list-disc pl-4 space-y-0.5 text-blue-900">
+                {planSyncConfirmState.newInvoicePlans.map((p, idx) => (
+                  <li key={idx}>
+                    {p.plan_name || "Plan"} ({p.selected_validity || "monthly"})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={savingInvoice}
+            data-testid="sync-plan-no-btn"
+            onClick={() => submitInvoicePayload({ ...planSyncConfirmState.payload, sync_subscriber_plan: false })}
+          >
+            No, Invoice Only
+          </Button>
+          <Button
+            type="button"
+            disabled={savingInvoice}
+            data-testid="sync-plan-yes-btn"
+            onClick={() => submitInvoicePayload({ ...planSyncConfirmState.payload, sync_subscriber_plan: true })}
+          >
+            {savingInvoice ? "Saving..." : "Yes, Update Subscriber Plan"}
           </Button>
         </div>
       </DialogContent>

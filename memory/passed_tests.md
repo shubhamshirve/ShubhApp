@@ -2,6 +2,12 @@
 
 > **Rule:** Whenever tests pass cleanly, remove the passed test file/code from the repository (`backend/tests/`) and log each passed suite below with the **Date** (`YYYY-MM-DD`) and a **Short Description**. Live/E2E integration scripts that have not been run/passed remain in `backend/tests/` (see `memory/PENDING_TESTS.md`).
 
+## 2026-12-27
+
+| Date | Test Suite / Check | Tests | Short Description |
+|------|-------------------|------:|-------------------|
+| 2026-12-27 | `test_ledger_and_invoice_plan_confirm.py` | 3 | Verified `sync_subscriber_plan` confirmation flag in `update_invoice`, ledger `total_invoiced` excluding `consolidated` & `cancelled` invoices so `Total Invoiced == Total Paid + Pending + Overdue`, `SubscriberLedgerPage.jsx` `<OperatorLayout>` + `<Tabs>` + `.kpi-card` UI alignment, plus `py_compile` & `@babel/parser` across all 3 `.jsx` files. |
+
 ## 2026-12-17
 
 | Date | Test Suite / Check | Tests | Short Description |

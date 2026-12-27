@@ -1,8 +1,8 @@
 # E-Bill Platform — Pending Tasks, Security Audit & Code Map
 
-**Baseline Version:** V9.82 (Latest Stable: V9.67)  
+**Baseline Version:** V9.83 (Latest Stable: V9.67)  
 **Last Audited:** 2026-12-17  
-**Last Weekly Reminder:** 2026-12-17  
+**Last Weekly Reminder:** 2026-12-27  
 
 > **WEEKLY REMINDER WORKFLOW:** Do **not** ask about `memory/PENDING_TASKS.md` before every `git push`. Surface a brief weekly reminder of open Critical/High items only when `>= 7` days have elapsed since `**Last Weekly Reminder:**` (and update that date when reminding). Always update `memory/PENDING_TASKS.md`, `memory/CHANGELOG.md`, `memory/agent-handoff.md`, `memory/ROADMAP.md`, and `README.md` before pushing.
 

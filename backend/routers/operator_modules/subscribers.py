@@ -616,17 +616,20 @@ async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends
     is_staff = current_user.get("role") == "staff"
     invoices = [_op._parse_invoice_document(inv, strip_buying_cost=is_staff) for inv in raw_invoices]
 
-    # Financial summary — include partial payments in totals
-    total_invoiced   = sum(inv.get("final_amount", 0) for inv in raw_invoices)
-    total_paid       = sum(inv.get("final_amount", 0) for inv in raw_invoices if inv.get("status") == "paid")
-    total_paid      += sum(inv.get("amount_paid", 0) or 0 for inv in raw_invoices if inv.get("status") == "partial")
+    # Financial summary — exclude consolidated and cancelled invoices so Total Invoiced = Paid + Pending + Overdue
+    active_invoices = [
+        inv for inv in raw_invoices if inv.get("status") not in ("consolidated", "cancelled")
+    ]
+    total_invoiced   = sum(float(inv.get("final_amount", 0) or 0) for inv in active_invoices)
+    total_paid       = sum(float(inv.get("final_amount", 0) or 0) for inv in active_invoices if inv.get("status") == "paid")
+    total_paid      += sum(float(inv.get("amount_paid", 0) or 0) for inv in active_invoices if inv.get("status") in ("partial", "overdue"))
     total_pending    = sum(
-        (inv.get("final_amount", 0) - (inv.get("amount_paid", 0) or 0))
-        for inv in raw_invoices if inv.get("status") in ("pending", "partial")
+        max(0.0, float(inv.get("final_amount", 0) or 0) - float(inv.get("amount_paid", 0) or 0))
+        for inv in active_invoices if inv.get("status") in ("pending", "partial")
     )
     total_overdue    = sum(
-        (inv.get("final_amount", 0) - (inv.get("amount_paid", 0) or 0))
-        for inv in raw_invoices if inv.get("status") == "overdue"
+        max(0.0, float(inv.get("final_amount", 0) or 0) - float(inv.get("amount_paid", 0) or 0))
+        for inv in active_invoices if inv.get("status") == "overdue"
     )
 
     # Build last_payment by scanning payments_received across all invoices
@@ -681,7 +684,7 @@ async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends
             "total_paid":     round(total_paid, 2),
             "total_pending":  round(total_pending, 2),
             "total_overdue":  round(total_overdue, 2),
-            "invoice_count":  len(raw_invoices),
+            "invoice_count":  len(active_invoices),
             "paid_count":     len([i for i in raw_invoices if i.get("status") == "paid"]),
             "pending_count":  len([i for i in raw_invoices if i.get("status") in ("pending", "partial")]),
             "overdue_count":  len([i for i in raw_invoices if i.get("status") == "overdue"]),

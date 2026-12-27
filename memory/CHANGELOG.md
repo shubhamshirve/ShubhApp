@@ -1,6 +1,21 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.82
+# Current Version: V9.83
 # Latest Stable Update: V9.67
+
+## 2026-12-27
+
+### V9.83 — Invoice Plan-Sync Confirmation, Ledger App-UI Alignment & Active Ledger Totals
+
+- **Invoice Plan Change Confirmation (`backend/models.py`, `backend/routers/operator_modules/invoices_payments.py`, `frontend/src/pages/operator/Invoices.jsx`, `frontend/src/components/operator/invoices/InvoiceActionDialogs.jsx`)**:
+  - Added `sync_subscriber_plan: bool = True` to `InvoiceCreate` and `InvoiceUpdate` so `create_invoice` and `update_invoice` only sync `subscriber.plans[]` when confirmed (`sync_subscriber_plan=True`).
+  - Added plan-change detection in `Invoices.jsx` against both the original invoice plans and the subscriber's current active base plans, opening a confirmation dialog (**Update Subscriber Base Plan?** → **No, Invoice Only** vs **Yes, Update Subscriber Plan**).
+- **View Ledger Page UI Alignment (`frontend/src/pages/operator/SubscriberLedgerPage.jsx`)**:
+  - Wrapped the page in `<OperatorLayout>` with `space-y-6 animate-fade-in` (restoring app sidebar, top bar, read-only/maintenance banners, and padding), converted custom tabs/tiles to shared shadcn `<Tabs>`, `<Card className="kpi-card card-hover">`, and standard `<Card><CardContent className="p-0">` tables matching sibling Operator pages.
+- **Ledger Total Invoiced Reconciliation (`backend/routers/operator_modules/subscribers.py`)**:
+  - Updated `get_subscriber_ledger()` so `total_invoiced` and `invoice_count` exclude `consolidated` and `cancelled` invoices (counting `paid`, `partial`, `pending`, and `overdue` invoices only), while crediting partial payments on `overdue` invoices in `total_paid` so `Total Invoiced == Total Paid + Pending + Overdue`.
+  - Verified via `test_ledger_and_invoice_plan_confirm.py` (`3 passed`, logged in `memory/passed_tests.md`), `py_compile`, and `@babel/parser`.
+
+---
 
 ## 2026-12-17
 

@@ -54,6 +54,7 @@ const OperatorInvoices = () => {
   const [paymentTargetInvoice, setPaymentTargetInvoice] = useState(null);
   const [cancelTargetInvoice, setCancelTargetInvoice] = useState(null);
   const [cancellingInvoice, setCancellingInvoice] = useState(false);
+  const [planSyncConfirmState, setPlanSyncConfirmState] = useState(null);
   const [paymentForm, setPaymentForm] = useState({
     payment_mode: "cash",
     payment_date: new Date(),
@@ -162,6 +163,27 @@ const OperatorInvoices = () => {
     }
   };
 
+  const submitInvoicePayload = async (payload) => {
+    setSavingInvoice(true);
+    try {
+      if (editingInvoice) {
+        await authAxios.put(`/operator/invoices/${editingInvoice.id}`, payload);
+        toast.success("Invoice updated successfully");
+      } else {
+        await authAxios.post("/operator/invoices", payload);
+        toast.success("Invoice created successfully");
+      }
+      setPlanSyncConfirmState(null);
+      setShowDialog(false);
+      resetForm();
+      fetchInvoices();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || `Failed to ${editingInvoice ? "update" : "create"} invoice`);
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     // Validation
@@ -185,40 +207,76 @@ const OperatorInvoices = () => {
     }
     
     if (!formData.due_date) { toast.error("Please select a due date"); return; }
-    
-    setSavingInvoice(true);
-    try {
-      const payload = {
-        subscriber_id: formData.subscriber_id,
-        due_date: formData.due_date.toISOString(),
-        invoice_date: formData.invoice_date ? formData.invoice_date.toISOString() : new Date().toISOString(),
-        line_items: formData.line_items.map(item => ({
-          plan_id: item.item_type === "custom" ? null : item.plan_id,
-          selected_validity: item.item_type === "custom" ? null : (item.selected_validity || null),
-          is_custom: item.item_type === "custom",
-          description: item.item_type === "custom" ? item.description : null,
-          base_amount: item.base_amount,
-          discount: item.discount,
-          service_start_date: item.service_start_date.toISOString(),
-          service_end_date: item.service_end_date.toISOString()
-        }))
-      };
-      
-      if (editingInvoice) {
-        await authAxios.put(`/operator/invoices/${editingInvoice.id}`, payload);
-        toast.success("Invoice updated successfully");
-      } else {
-        await authAxios.post("/operator/invoices", payload);
-        toast.success("Invoice created successfully");
+
+    const payload = {
+      subscriber_id: formData.subscriber_id,
+      due_date: formData.due_date.toISOString(),
+      invoice_date: formData.invoice_date ? formData.invoice_date.toISOString() : new Date().toISOString(),
+      line_items: formData.line_items.map(item => ({
+        plan_id: item.item_type === "custom" ? null : item.plan_id,
+        selected_validity: item.item_type === "custom" ? null : (item.selected_validity || null),
+        is_custom: item.item_type === "custom",
+        description: item.item_type === "custom" ? item.description : null,
+        base_amount: item.base_amount,
+        discount: item.discount,
+        service_start_date: item.service_start_date.toISOString(),
+        service_end_date: item.service_end_date.toISOString()
+      })),
+      sync_subscriber_plan: true,
+    };
+
+    const normalizePlanKeys = (items) =>
+      items
+        .map((it) => `${it.plan_id || ""}:${it.selected_validity || ""}`)
+        .filter((k) => !k.startsWith(":"))
+        .sort()
+        .join("|");
+
+    const invoicePlanItems = formData.line_items
+      .filter((it) => it.item_type !== "custom" && it.plan_id)
+      .map((it) => {
+        const p = plans.find((pl) => pl.id === it.plan_id);
+        return {
+          plan_id: it.plan_id,
+          plan_name: p?.name || it.plan_name || "Plan",
+          selected_validity: it.selected_validity || p?.validity || "",
+        };
+      });
+
+    if (invoicePlanItems.length > 0) {
+      let targetSub = subscribers.find((s) => s.id === formData.subscriber_id);
+      if (!targetSub) {
+        try {
+          const subRes = await authAxios.get(`/operator/subscribers/${formData.subscriber_id}`);
+          targetSub = subRes.data;
+        } catch {
+          targetSub = null;
+        }
       }
-      setShowDialog(false);
-      resetForm();
-      fetchInvoices();
-    } catch (error) {
-      toast.error(error.response?.data?.detail || `Failed to ${editingInvoice ? "update" : "create"} invoice`);
-    } finally {
-      setSavingInvoice(false);
+      const subBasePlans = (targetSub?.plans || []).filter((p) => p.status !== "inactive" && p.plan_id);
+      const origInvPlans = editingInvoice
+        ? (editingInvoice.line_items || []).filter((li) => !li.is_custom && li.plan_id)
+        : [];
+
+      const invKey = normalizePlanKeys(invoicePlanItems);
+      const subKey = normalizePlanKeys(subBasePlans);
+      const origKey = normalizePlanKeys(origInvPlans);
+
+      const changedFromOrigInvoice = Boolean(editingInvoice) && invKey !== origKey;
+      const differsFromSubBase = subBasePlans.length > 0 && invKey !== subKey;
+
+      if (changedFromOrigInvoice || differsFromSubBase) {
+        setPlanSyncConfirmState({
+          payload,
+          subscriberName: targetSub?.name || editingInvoice?.subscriber_name || "Subscriber",
+          currentBasePlans: subBasePlans,
+          newInvoicePlans: invoicePlanItems,
+        });
+        return;
+      }
     }
+
+    await submitInvoicePayload(payload);
   };
 
   const handleOpenRemindAll = async () => {
@@ -824,6 +882,10 @@ const OperatorInvoices = () => {
           setCancelTargetInvoice={setCancelTargetInvoice}
           cancellingInvoice={cancellingInvoice}
           confirmCancelInvoice={confirmCancelInvoice}
+          planSyncConfirmState={planSyncConfirmState}
+          setPlanSyncConfirmState={setPlanSyncConfirmState}
+          savingInvoice={savingInvoice}
+          submitInvoicePayload={submitInvoicePayload}
         />
       </div>
     </OperatorLayout>

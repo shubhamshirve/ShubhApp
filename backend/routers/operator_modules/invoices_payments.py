@@ -134,13 +134,14 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
         except Exception as consolidate_err:
             logger.warning(f"Invoice consolidation marking failed: {consolidate_err}")
 
-    # Sync subscriber.plans from this invoice's line items (no payment dependency)
-    try:
-        await _op._sync_subscriber_plans_from_invoice(
-            data.subscriber_id, payload["line_items"], invoice_id=invoice["id"]
-        )
-    except Exception as sync_err:
-        logger.warning(f"Subscriber plan sync failed for invoice {invoice['id']}: {sync_err}")
+    # Sync subscriber.plans from this invoice's line items when confirmed/enabled
+    if getattr(data, "sync_subscriber_plan", True):
+        try:
+            await _op._sync_subscriber_plans_from_invoice(
+                data.subscriber_id, payload["line_items"], invoice_id=invoice["id"]
+            )
+        except Exception as sync_err:
+            logger.warning(f"Subscriber plan sync failed for invoice {invoice['id']}: {sync_err}")
 
     # Deduct Rs.10 from operator wallet for invoice generation
     try:
@@ -389,36 +390,37 @@ async def update_invoice(
     except Exception as _ae:
         logger.warning(f"Audit log failed for invoice update {invoice_id}: {_ae}")
 
-    # Sync subscriber.plans from updated line items — force mode so new dates always apply
-    try:
-        old_plan_ids = [
-            li.get("plan_id")
-            for li in (invoice.get("line_items") or [])
-            if not li.get("is_custom") and li.get("plan_id")
-        ]
-        new_plan_ids = {
-            li.get("plan_id")
-            for li in payload["line_items"]
-            if not li.get("is_custom") and li.get("plan_id")
-        }
-        if data.subscriber_id != invoice.get("subscriber_id"):
-            # Invoice reassigned to a different subscriber: revert old subscriber & clear snapshot
-            await _op.revert_invoice_changes_on_cancel(_op.db, invoice, now)
-            await _op.db.invoices.update_one({"id": invoice_id}, {"$set": {"plan_sync_snapshot": {}}})
-            await _op._sync_subscriber_plans_from_invoice(
-                data.subscriber_id, payload["line_items"], force=True, invoice_id=invoice_id
-            )
-        else:
-            removed_pids = [pid for pid in old_plan_ids if pid not in new_plan_ids]
-            await _op._sync_subscriber_plans_from_invoice(
-                data.subscriber_id,
-                payload["line_items"],
-                force=True,
-                invoice_id=invoice_id,
-                removed_plan_ids=removed_pids,
-            )
-    except Exception as sync_err:
-        logger.warning(f"Subscriber plan sync failed for invoice {invoice_id}: {sync_err}")
+    # Sync subscriber.plans from updated line items only when confirmed/enabled
+    if getattr(data, "sync_subscriber_plan", True):
+        try:
+            old_plan_ids = [
+                li.get("plan_id")
+                for li in (invoice.get("line_items") or [])
+                if not li.get("is_custom") and li.get("plan_id")
+            ]
+            new_plan_ids = {
+                li.get("plan_id")
+                for li in payload["line_items"]
+                if not li.get("is_custom") and li.get("plan_id")
+            }
+            if data.subscriber_id != invoice.get("subscriber_id"):
+                # Invoice reassigned to a different subscriber: revert old subscriber & clear snapshot
+                await _op.revert_invoice_changes_on_cancel(_op.db, invoice, now)
+                await _op.db.invoices.update_one({"id": invoice_id}, {"$set": {"plan_sync_snapshot": {}}})
+                await _op._sync_subscriber_plans_from_invoice(
+                    data.subscriber_id, payload["line_items"], force=True, invoice_id=invoice_id
+                )
+            else:
+                removed_pids = [pid for pid in old_plan_ids if pid not in new_plan_ids]
+                await _op._sync_subscriber_plans_from_invoice(
+                    data.subscriber_id,
+                    payload["line_items"],
+                    force=True,
+                    invoice_id=invoice_id,
+                    removed_plan_ids=removed_pids,
+                )
+        except Exception as sync_err:
+            logger.warning(f"Subscriber plan sync failed for invoice {invoice_id}: {sync_err}")
 
     updated_invoice = await _op.db.invoices.find_one({"id": invoice_id}, {"_id": 0})
     return _op._parse_invoice_document(updated_invoice, strip_buying_cost=(current_user.get("role") == "staff"))
