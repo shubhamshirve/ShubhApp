@@ -10,7 +10,7 @@ import logging
 from database import db
 from utils import generate_id, generate_unique_referral_code
 from audit import log_audit
-from dependencies import require_operator, require_admin, check_operator_read_only, get_operator_access_state
+from dependencies import require_operator, require_operator_no_staff, require_admin, check_operator_read_only, get_operator_access_state
 from models import WalletAdjustmentRequest, WalletSuspendRequest
 
 logger = logging.getLogger(__name__)
@@ -254,7 +254,7 @@ async def get_platform_gst_rate() -> float:
 # ─── Operator Wallet Endpoints ─────────────────────────────────────────────────
 
 @router.get("/operator/wallet")
-async def get_wallet(current_user: dict = Depends(require_operator)):
+async def get_wallet(current_user: dict = Depends(require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin doesn't have a wallet")
     operator_id = current_user["operator_id"]
@@ -292,7 +292,7 @@ async def get_wallet_transactions(
     skip: int = 0, limit: int = 15,
     sort_by: Optional[str] = "created_at",
     sort_order: Optional[str] = "desc",
-    current_user: dict = Depends(require_operator),
+    current_user: dict = Depends(require_operator_no_staff),
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin doesn't have a wallet")
@@ -309,7 +309,7 @@ async def get_wallet_transactions(
 @router.post("/operator/wallet/topup/create-order")
 async def create_topup_order(
     amount: float,
-    current_user: dict = Depends(require_operator),
+    current_user: dict = Depends(require_operator_no_staff),
 ):
     """Create payment gateway order (Razorpay or Cashfree) for wallet topup."""
     if current_user["role"] == "admin":
@@ -436,7 +436,7 @@ async def verify_topup_payment(
     razorpay_signature: Optional[str] = None,
     cashfree_order_id: Optional[str] = None,
     gateway_type: Optional[str] = None,
-    current_user: dict = Depends(require_operator),
+    current_user: dict = Depends(require_operator_no_staff),
 ):
     """Verify wallet topup (Razorpay or Cashfree) and credit wallet."""
     if current_user["role"] == "admin":

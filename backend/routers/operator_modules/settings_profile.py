@@ -50,7 +50,7 @@ async def get_operator_features(current_user: dict = Depends(_op.require_operato
 
 
 @router.get("/profile", response_model=OperatorResponse)
-async def get_operator_profile(current_user: dict = Depends(_op.require_operator)):
+async def get_operator_profile(current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin users don't have operator profile")
     operator = await _op.db.operators.find_one({"id": current_user["operator_id"], "deleted_at": None}, {"_id": 0})
@@ -60,7 +60,7 @@ async def get_operator_profile(current_user: dict = Depends(_op.require_operator
 
 
 @router.put("/profile", response_model=OperatorResponse)
-async def update_operator_profile(data: OperatorUpdate, current_user: dict = Depends(_op.require_operator)):
+async def update_operator_profile(data: OperatorUpdate, current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin users don't have operator profile")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -118,7 +118,7 @@ async def get_invoice_settings(current_user: dict = Depends(_op.require_operator
 
 
 @router.put("/invoice-settings")
-async def update_invoice_settings(data: InvoiceCustomization, current_user: dict = Depends(_op.require_operator)):
+async def update_invoice_settings(data: InvoiceCustomization, current_user: dict = Depends(_op.require_operator_no_staff)):
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
     now = datetime.now(timezone.utc)
@@ -149,7 +149,7 @@ async def get_whatsapp_web_templates(current_user: dict = Depends(_op.require_op
 @router.put("/whatsapp-web-templates")
 async def update_whatsapp_web_templates(
     data: WhatsAppWebTemplateConfig,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     """Save operator's customizable WhatsApp Web message templates."""
     if current_user["role"] == "admin":
@@ -190,7 +190,7 @@ async def update_whatsapp_web_templates(
 @router.post("/invoice-settings/upload-logo")
 async def upload_invoice_logo(
     file: UploadFile = File(...),
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
@@ -260,7 +260,7 @@ async def get_theme_settings(current_user: dict = Depends(_op.require_operator))
 
 
 @router.put("/theme-settings")
-async def update_theme_settings(theme: str, current_user: dict = Depends(_op.require_operator)):
+async def update_theme_settings(theme: str, current_user: dict = Depends(_op.require_operator_no_staff)):
     """Update theme settings for the operator."""
     theme = sanitize_text(theme)
     if theme not in ["modern", "classic"]:

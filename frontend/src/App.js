@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { createContext, useContext, useState, useEffect, useMemo, useRef } from "react";
 import axios from "axios";
+import { hasPermission, hasAnyPermission } from "./utils/permissions";
 
 // Pages
 import Login from "./pages/Login";
@@ -208,7 +209,7 @@ const AuthProvider = ({ children }) => {
 };
 
 // Protected Route Component
-const ProtectedRoute = ({ children, allowedRoles }) => {
+const ProtectedRoute = ({ children, allowedRoles, requiredPermission, anyPermissions }) => {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -228,6 +229,15 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
       return <Navigate to="/admin" replace />;
     }
     return <Navigate to="/operator" replace />;
+  }
+
+  if (user.role === "staff") {
+    if (requiredPermission && !hasPermission(user, requiredPermission)) {
+      return <Navigate to="/operator" replace />;
+    }
+    if (anyPermissions && !hasAnyPermission(user, anyPermissions)) {
+      return <Navigate to="/operator" replace />;
+    }
   }
 
   return children;
@@ -325,32 +335,32 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/operator/subscribers" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="view_subscribers">
               <OperatorSubscribers />
             </ProtectedRoute>
           } />
           <Route path="/operator/subscribers/:subscriberId/ledger" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="view_subscribers">
               <SubscriberLedgerPage />
             </ProtectedRoute>
           } />
           <Route path="/operator/plans" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="view_plans">
               <OperatorPlans />
             </ProtectedRoute>
           } />
           <Route path="/operator/invoices" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="view_invoices">
               <OperatorInvoices />
             </ProtectedRoute>
           } />
           <Route path="/operator/payments" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} anyPermissions={["view_invoices", "view_reports"]}>
               <OperatorPayments />
             </ProtectedRoute>
           } />
           <Route path="/operator/expenses" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="manage_expenses">
               <OperatorExpenses />
             </ProtectedRoute>
           } />
@@ -360,7 +370,7 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/operator/reports" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator", "staff"]} requiredPermission="view_reports">
               <OperatorReports />
             </ProtectedRoute>
           } />
@@ -375,12 +385,12 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/operator/announcements" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator"]}>
               <OperatorAnnouncements />
             </ProtectedRoute>
           } />
           <Route path="/operator/audit-logs" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator"]}>
               <OperatorAuditLogs />
             </ProtectedRoute>
           } />
@@ -395,7 +405,7 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/operator/whatsapp-stats" element={
-            <ProtectedRoute allowedRoles={["operator", "staff"]}>
+            <ProtectedRoute allowedRoles={["operator"]}>
               <OperatorWhatsAppStats />
             </ProtectedRoute>
           } />

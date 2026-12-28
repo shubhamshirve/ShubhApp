@@ -448,6 +448,7 @@ async def login(data: UserLogin, request: Request, response: Response):
             id=user["id"], email=user["email"], name=user["name"],
             phone=user.get("phone"), role=user["role"],
             operator_id=user.get("operator_id"), permissions=user.get("permissions", []),
+            is_demo=bool(user.get("is_demo", False)),
             status=user.get("status", "active"),
             created_at=datetime.fromisoformat(user["created_at"])
         )
@@ -462,6 +463,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         name=current_user["name"], phone=current_user.get("phone"),
         role=current_user["role"], operator_id=current_user.get("operator_id"),
         permissions=current_user.get("permissions", []),
+        is_demo=bool(current_user.get("is_demo", False)),
         status=current_user.get("status", "active"),
         impersonated_by=current_user.get("impersonated_by"),
         created_at=datetime.fromisoformat(current_user["created_at"])
@@ -516,6 +518,7 @@ async def update_profile(
         name=updated_user["name"], phone=updated_user.get("phone"),
         role=updated_user["role"], operator_id=updated_user.get("operator_id"),
         permissions=updated_user.get("permissions", []),
+        is_demo=bool(updated_user.get("is_demo", False)),
         status=updated_user.get("status", "active"),
         impersonated_by=updated_user.get("impersonated_by"),
         created_at=datetime.fromisoformat(updated_user["created_at"])

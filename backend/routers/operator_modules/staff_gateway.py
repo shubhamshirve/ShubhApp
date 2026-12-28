@@ -31,7 +31,7 @@ _op = ModuleFacadeProxy("routers.operator")
 # ─── Staff ────────────────────────────────────────────────────────────────────
 
 @router.post("/staff", response_model=StaffResponse)
-async def create_staff(data: StaffCreate, current_user: dict = Depends(_op.require_operator)):
+async def create_staff(data: StaffCreate, current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot create staff")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -76,7 +76,7 @@ async def create_staff(data: StaffCreate, current_user: dict = Depends(_op.requi
 
 
 @router.put("/staff/{staff_id}", response_model=StaffResponse)
-async def update_staff(staff_id: str, data: StaffUpdate, current_user: dict = Depends(_op.require_operator)):
+async def update_staff(staff_id: str, data: StaffUpdate, current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot update staff")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -128,7 +128,7 @@ async def update_staff(staff_id: str, data: StaffUpdate, current_user: dict = De
 
 
 @router.get("/staff", response_model=List[StaffResponse])
-async def get_staff(current_user: dict = Depends(_op.require_operator)):
+async def get_staff(current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator staff")
     staff = await _op.db.users.find(
@@ -169,19 +169,20 @@ async def delete_staff(staff_id: str, current_user: dict = Depends(_op.require_o
 # ─── Payment Gateway ────────────────────────────────────────────────────────
 
 @router.post("/payment-gateway")
-async def configure_payment_gateway(data: PaymentGatewayConfig, current_user: dict = Depends(_op.require_operator)):
+async def configure_payment_gateway(data: PaymentGatewayConfig, current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot configure operator payment gateway")
     raise HTTPException(status_code=403, detail="Payment gateway keys are managed by admin. Please contact admin for updates.")
 
 
 @router.get("/payment-gateway")
-async def get_payment_gateway(current_user: dict = Depends(_op.require_operator)):
+async def get_payment_gateway(current_user: dict = Depends(_op.require_any_staff_permission("view_invoices", "manage_invoices"))):
     from services.payment_gateway_service import list_operator_payment_gateways, normalize_gateway_type
 
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator payment gateway")
 
+    is_staff = current_user.get("role") == "staff"
     op_id = current_user["operator_id"]
     gateways = await list_operator_payment_gateways(_op.db, op_id, allow_platform_fallback=True)
     inv_settings = None
@@ -200,7 +201,7 @@ async def get_payment_gateway(current_user: dict = Depends(_op.require_operator)
         {
             "id": g.get("id"),
             "gateway_type": g["gateway_type"],
-            "api_key": (g["api_key"][:8] + "****") if g.get("api_key") else "****",
+            **({} if is_staff else {"api_key": (g["api_key"][:8] + "****") if g.get("api_key") else "****"}),
             "is_active": bool(g.get("is_active", True)),
             "source": g.get("source", "operator"),
         }
@@ -210,14 +211,16 @@ async def get_payment_gateway(current_user: dict = Depends(_op.require_operator)
         return {"configured": False, "gateways": [], "preferred_payment_gateway": preferred}
 
     primary = masked_gateways[0]
-    return {
+    res = {
         "configured": True,
         "gateway_type": primary["gateway_type"],
-        "api_key": primary["api_key"],
         "is_active": primary["is_active"],
         "preferred_payment_gateway": preferred,
         "gateways": masked_gateways,
     }
+    if not is_staff:
+        res["api_key"] = primary.get("api_key")
+    return res
 
 
 class _GatewayPreferencePayload(BaseModel):
@@ -227,7 +230,7 @@ class _GatewayPreferencePayload(BaseModel):
 @router.put("/payment-gateway/preference")
 async def update_payment_gateway_preference(
     data: _GatewayPreferencePayload,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     from services.payment_gateway_service import list_operator_payment_gateways, normalize_gateway_type
 

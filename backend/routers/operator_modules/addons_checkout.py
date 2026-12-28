@@ -556,7 +556,7 @@ async def get_operator_subscription(current_user: dict = Depends(_op.require_ope
 
 
 @router.get("/payment-history")
-async def get_operator_payment_history(current_user: dict = Depends(_op.require_operator)):
+async def get_operator_payment_history(current_user: dict = Depends(_op.require_operator_no_staff)):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin does not have payment history")
     payments = await _op.db.saas_payments.find(

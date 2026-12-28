@@ -31,7 +31,7 @@ _op = ModuleFacadeProxy("routers.operator")
 # ─── Service Plans ──────────────────────────────────────────────────────────
 
 @router.post("/plans", response_model=OperatorPlanResponse)
-async def create_operator_plan(data: OperatorPlanCreate, current_user: dict = Depends(_op.require_operator)):
+async def create_operator_plan(data: OperatorPlanCreate, current_user: dict = Depends(_op.require_staff_permission("manage_plans"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot create operator plans")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -55,7 +55,7 @@ async def create_operator_plan(data: OperatorPlanCreate, current_user: dict = De
 
 
 @router.get("/plans", response_model=List[OperatorPlanResponse])
-async def get_operator_plans(current_user: dict = Depends(_op.require_operator)):
+async def get_operator_plans(current_user: dict = Depends(_op.require_any_staff_permission("view_plans", "manage_invoices", "manage_subscribers"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator plans")
     try:
@@ -91,7 +91,7 @@ async def get_operator_plans(current_user: dict = Depends(_op.require_operator))
 # ─── Bulk Upload: Plans ────────────────────────────────────────────────────────
 
 @router.get("/plans/sample-csv")
-async def get_plans_sample_csv(current_user: dict = Depends(_op.require_operator)):
+async def get_plans_sample_csv(current_user: dict = Depends(_op.require_operator_no_staff)):
     """Download a sample CSV template for bulk plan upload."""
     rows = [
         ["name", "price", "buying_cost", "validity", "available_validities", "tax_percentage", "tax_type", "description"],
@@ -113,7 +113,7 @@ async def get_plans_sample_csv(current_user: dict = Depends(_op.require_operator
 @router.post("/plans/bulk-upload")
 async def bulk_upload_plans(
     file: UploadFile = File(...),
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_operator_no_staff)
 ):
     """Bulk upload service plans from a CSV or XLSX file (background job)."""
     if current_user["role"] == "admin":
@@ -143,7 +143,7 @@ async def bulk_upload_plans(
 
 
 @router.put("/plans/{plan_id}", response_model=OperatorPlanResponse)
-async def update_operator_plan(plan_id: str, data: OperatorPlanCreate, current_user: dict = Depends(_op.require_operator)):
+async def update_operator_plan(plan_id: str, data: OperatorPlanCreate, current_user: dict = Depends(_op.require_staff_permission("manage_plans"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot update operator plans")
     if await _op.check_operator_read_only(current_user["operator_id"]):

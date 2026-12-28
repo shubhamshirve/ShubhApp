@@ -1,6 +1,19 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.83
+# Current Version: V9.84
 # Latest Stable Update: V9.67
+
+## 2026-12-28
+
+### V9.84 — Strict Staff RBAC & Read-Only Demo Account (`demo@demo.in`)
+
+- **Staff Permission Enforcement & Account View Cleanup (`backend/dependencies.py`, `backend/routers/operator.py`, `backend/routers/wallet.py`, `backend/routers/operator_modules/*`, `frontend/src/utils/permissions.js`, `frontend/src/App.js`, `frontend/src/components/Layout.jsx`, `frontend/src/pages/operator/*`)**:
+  - Added `has_staff_permission`, `require_staff_permission`, and `require_any_staff_permission` (`manage_*` automatically implies `view_*`) across Subscribers, Plans, Invoices, Payments, Reports, Expenses, and helper lookups, while restricting Staff Management, Wallet, Announcements, Audit Logs, WhatsApp Stats/Logs, Settings writes, SaaS Payment History, and Bulk CSV Uploads to operators (`require_operator_no_staff`) and stripping `api_key` from `GET /operator/payment-gateway` for staff.
+  - Sanitized `GET /operator/dashboard` for staff logins: hides operator financials (`total_revenue`, Monthly Value Snapshot, 3-month `monthly_estimates`, trial/subscription dates, subscriber/staff plan limits, and staff salaries) and scopes Subscriber/Invoice/Expense metrics strictly to granted permissions.
+  - Enforced view vs. manage controls across `ProtectedRoute`, `OperatorSidebar`, `Dashboard.jsx`, `Subscribers.jsx`, `Plans.jsx`, `Invoices.jsx`, `InvoiceTable.jsx`, and `Reports.jsx`.
+- **Read-Only Demo Account Mode & Seed Script (`backend/models.py`, `backend/routers/auth.py`, `backend/server.py`, `backend/services/cron_service.py`, `backend/scripts/create_demo_account.py`, `frontend/src/components/Layout.jsx`, `frontend/src/pages/operator/Settings.jsx`, `frontend/src/pages/operator/Addons.jsx`)**:
+  - Added `is_demo` user flag with concurrent multi-session login support, cron exclusions for `is_demo` operators, UI Demo Account indicator banner/badge, and middleware blocking all API mutations (`POST`/`PUT`/`PATCH`/`DELETE`, excluding `/api/auth/login` and `/api/auth/logout`) with `403 {"detail": "Edits not possible in Demo Account"}` and zero external WhatsApp or Payment Gateway API calls.
+  - Created idempotent `backend/scripts/create_demo_account.py` seeding `demo@demo.in` / `Demo1234` with 6 plans, 3 staff, 20 active/suspended subscribers, 2 archived deleted subscribers, 28 invoices across all statuses, expenses, pre-computed 3-month monthly estimates, simulated WA stats/logs, wallet balance/transactions, announcements, audit logs, and a sample support ticket.
+  - Verified via `test_staff_rbac_and_demo.py` (`2 passed`, logged in `memory/passed_tests.md`), `compileall`, and `@babel/parser`.
 
 ## 2026-12-27
 

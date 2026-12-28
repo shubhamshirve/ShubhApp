@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.83)
+## Completed (as of V9.84)
+
+- [x] Strict Staff RBAC & Read-Only Demo Account (`demo@demo.in` / `Demo1234`): enforced `view_*`/`manage_*` and `require_operator_no_staff` across backend endpoints, `ProtectedRoute`, `OperatorSidebar`, and Operator pages; sanitized staff dashboard (`Dashboard.jsx`, `announcements_dashboard.py`); added `is_demo` write-blocker (`403 "Edits not possible in Demo Account"`), cron exclusion, UI banner, and idempotent `backend/scripts/create_demo_account.py` seeder with simulated sample data (`V9.84`)
 
 - [x] Invoice subscriber base-plan confirmation dialog when changing plans (`sync_subscriber_plan` in `models.py`/`invoices_payments.py`, `Invoices.jsx`, `InvoiceActionDialogs.jsx`), `SubscriberLedgerPage.jsx` `<OperatorLayout>` UI alignment, and ledger `total_invoiced` excluding `consolidated` & `cancelled` invoices (`subscribers.py`)
 

@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.83 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.84 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -28,7 +28,8 @@ git push origin live
 |------|-------------|
 | Admin | Operators, SaaS plans, wallets, gateways, reports, impersonation, WA stats |
 | Operator | Subscribers, plans, invoices, staff, settings, subscription |
-| Staff | Operator-side access, restricted permissions (no deletes) |
+| Staff | Role-scoped operator modules enforced per granted `view_*` / `manage_*` / `manage_expenses` / `view_reports` permissions (no financial/salary/settings/delete access) |
+| Demo (`demo@demo.in`) | Read-only sample operator (`Demo1234`, seeded via `backend/scripts/create_demo_account.py`): simulated dataset, zero external WA/gateway calls, all edit calls blocked with `"Edits not possible in Demo Account"` |
 
 ## Key Features
 

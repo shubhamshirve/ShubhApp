@@ -191,6 +191,34 @@ async def security_controls_middleware(request: Request, call_next):
                 headers={"Retry-After": str(retry_after)},
             )
 
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and path.startswith("/api")
+        and path not in ("/api/auth/login", "/api/auth/logout")
+    ):
+        token = request.cookies.get("access_token")
+        if not token:
+            auth_hdr = request.headers.get("authorization") or ""
+            if auth_hdr.lower().startswith("bearer "):
+                token = auth_hdr[7:].strip()
+        if token:
+            try:
+                from utils import decode_token
+                payload = decode_token(token)
+                sub_id = payload.get("sub")
+                if sub_id:
+                    user_row = await db.users.find_one(
+                        {"id": sub_id, "deleted_at": None},
+                        {"_id": 0, "is_demo": 1},
+                    )
+                    if user_row and user_row.get("is_demo"):
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "Edits not possible in Demo Account"},
+                        )
+            except Exception:
+                pass
+
     return await call_next(request)
 
 app.include_router(auth_router,      prefix="/api")

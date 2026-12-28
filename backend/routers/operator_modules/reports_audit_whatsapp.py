@@ -33,7 +33,7 @@ _op = ModuleFacadeProxy("routers.operator")
 @router.get("/reports/revenue")
 async def get_revenue_report(
     start_date: Optional[str] = None, end_date: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_staff_permission("view_reports"))
 ):
     start_date = sanitize_text(start_date) if start_date else start_date
     end_date = sanitize_text(end_date) if end_date else end_date
@@ -57,7 +57,7 @@ async def get_revenue_report(
 @router.get("/reports/gst-summary")
 async def get_gst_summary(
     start_date: Optional[str] = None, end_date: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_staff_permission("view_reports"))
 ):
     start_date = sanitize_text(start_date) if start_date else start_date
     end_date = sanitize_text(end_date) if end_date else end_date
@@ -79,7 +79,7 @@ async def get_gst_summary(
 
 
 @router.get("/reports/pending-overdue")
-async def get_pending_overdue_report(current_user: dict = Depends(_op.require_operator)):
+async def get_pending_overdue_report(current_user: dict = Depends(_op.require_staff_permission("view_reports"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator reports")
     await _op.sync_overdue_invoices(_op.db, operator_id=current_user["operator_id"])
@@ -105,7 +105,7 @@ async def get_report_invoices(
     end_date: Optional[str] = None,
     sort_by: Optional[str] = "created_at",
     sort_order: Optional[str] = "desc",
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_staff_permission("view_reports")),
 ):
     """Get paginated invoice list with filters for reports."""
     status = sanitize_text(status) if status else status
@@ -389,7 +389,7 @@ async def get_operator_audit_logs(
     module: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     if current_user["role"] == "admin" and not current_user.get("impersonated_by"):
         raise HTTPException(status_code=400, detail="Use admin audit logs endpoint")
@@ -458,7 +458,7 @@ async def get_operator_audit_logs(
 async def get_operator_whatsapp_stats(
     refresh: bool = False,
     background_only: bool = False,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     """Get aggregated WhatsApp message sending statistics for this operator's subscribers."""
     from services.whatsapp_service import get_whatsapp_stats_with_cache
@@ -484,7 +484,7 @@ async def get_operator_whatsapp_message_logs(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     search: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     """Get paginated WhatsApp message logs for this operator's subscribers."""
     if current_user["role"] == "admin":
@@ -547,7 +547,7 @@ async def get_operator_whatsapp_message_logs(
 # ─── WhatsApp Notifications (uses platform global WhatsApp config) ────────────
 
 @router.post("/send-notification")
-async def send_whatsapp_notification(data: SendNotificationRequest, request: Request, current_user: dict = Depends(_op.require_operator)):
+async def send_whatsapp_notification(data: SendNotificationRequest, request: Request, current_user: dict = Depends(_op.require_staff_permission("manage_invoices"))):
     from services.whatsapp_service import WhatsAppService, resolve_template_variables
     from services.invoice_view_service import build_public_invoice_url
     
@@ -743,7 +743,7 @@ async def send_whatsapp_notification(data: SendNotificationRequest, request: Req
 
 
 @router.post("/bulk-notification")
-async def send_bulk_notification(data: BulkNotificationRequest, current_user: dict = Depends(_op.require_operator)):
+async def send_bulk_notification(data: BulkNotificationRequest, current_user: dict = Depends(_op.require_operator_no_staff)):
     """Send bulk WhatsApp notifications (background job)."""
     from services.job_queue_service import JobQueueService
 

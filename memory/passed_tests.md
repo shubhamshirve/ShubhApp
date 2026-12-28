@@ -2,6 +2,12 @@
 
 > **Rule:** Whenever tests pass cleanly, remove the passed test file/code from the repository (`backend/tests/`) and log each passed suite below with the **Date** (`YYYY-MM-DD`) and a **Short Description**. Live/E2E integration scripts that have not been run/passed remain in `backend/tests/` (see `memory/PENDING_TESTS.md`).
 
+## 2026-12-28
+
+| Date | Test Suite / Check | Tests | Short Description |
+|------|-------------------|------:|-------------------|
+| 2026-12-28 | `test_staff_rbac_and_demo.py` | 2 | Verified strict staff `view_*` vs `manage_*` RBAC across operator & wallet endpoints, sanitized staff dashboard (`total_revenue`, monthly snapshots, estimates, trial/plan limits, and salaries hidden), payment gateway key redaction, `demo@demo.in` / `Demo1234` seeding (`create_demo_account.py`), dual-login without session kickout, `is_demo` responses, and `403 "Edits not possible in Demo Account"` blocking across all write routes without mutating DB; plus `compileall` and `@babel/parser` checks across modified files. |
+
 ## 2026-12-27
 
 | Date | Test Suite / Check | Tests | Short Description |

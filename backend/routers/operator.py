@@ -25,6 +25,9 @@ from utils import generate_id, generate_subscriber_id, hash_password, generate_i
 from dependencies import (
     require_operator,
     require_operator_no_staff,
+    has_staff_permission,
+    require_staff_permission,
+    require_any_staff_permission,
     check_operator_read_only,
     get_operator_access_state,
 )

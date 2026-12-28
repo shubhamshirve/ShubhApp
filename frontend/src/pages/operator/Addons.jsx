@@ -105,7 +105,7 @@ const OperatorAddons = () => {
             });
             toast.success("Add-on activated successfully!");
             fetchAddons();
-          } catch { toast.error("Payment verification failed"); }
+          } catch (err) { toast.error(err.response?.data?.detail || "Payment verification failed"); }
         },
         modal: { ondismiss: () => toast.info("Payment cancelled") },
       };

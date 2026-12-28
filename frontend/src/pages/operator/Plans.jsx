@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Package, Upload, Download, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Search } from "lucide-react";
 import { Checkbox } from "../../components/ui/checkbox";
+import { hasPermission } from "../../utils/permissions";
 import {
   DEFAULT_PAGE_SIZE,
   PaginationControls,
@@ -89,6 +90,7 @@ const PLAN_SORT_OPTIONS = [
 const OperatorPlans = () => {
   const { authAxios, user } = useAuth();
   const isStaff = user?.role === "staff";
+  const canManagePlans = hasPermission(user, "manage_plans");
   const [plans, setPlans] = useState([]);
   const [filteredPlans, setFilteredPlans] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -366,22 +368,26 @@ const OperatorPlans = () => {
                 ))}
               </SelectContent>
             </Select>
-            <Button
-              variant="outline"
-              onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
-              disabled={isReadOnly || isStaff}
-            >
-              <Upload className="w-4 h-4 mr-2" />
-              Bulk Upload
-            </Button>
-            <Button
-              onClick={() => { resetForm(); setShowDialog(true); }}
-              disabled={isReadOnly}
-              data-testid="create-plan-btn"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Create Plan
-            </Button>
+            {!isStaff && (
+              <Button
+                variant="outline"
+                onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
+                disabled={isReadOnly}
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Bulk Upload
+              </Button>
+            )}
+            {canManagePlans && (
+              <Button
+                onClick={() => { resetForm(); setShowDialog(true); }}
+                disabled={isReadOnly}
+                data-testid="create-plan-btn"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create Plan
+              </Button>
+            )}
           </div>
         </div>
 
@@ -397,11 +403,13 @@ const OperatorPlans = () => {
                 ? "Try adjusting your search criteria" 
                 : "Create your first service plan to start adding subscribers"}
             </p>
-            {!searchQuery && (
+            {!searchQuery && canManagePlans && (
               <div className="flex justify-center gap-3">
-                <Button variant="outline" onClick={() => setShowBulkDialog(true)} disabled={isReadOnly}>
-                  <Upload className="w-4 h-4 mr-2" /> Bulk Upload
-                </Button>
+                {!isStaff && (
+                  <Button variant="outline" onClick={() => setShowBulkDialog(true)} disabled={isReadOnly}>
+                    <Upload className="w-4 h-4 mr-2" /> Bulk Upload
+                  </Button>
+                )}
                 <Button onClick={() => setShowDialog(true)} disabled={isReadOnly}>
                   <Plus className="w-4 h-4 mr-2" /> Create Your First Plan
                 </Button>
@@ -496,14 +504,16 @@ const OperatorPlans = () => {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button 
-                            variant="ghost" size="icon"
-                            className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                            onClick={() => openEditDialog(plan)}
-                            disabled={isReadOnly} title="Edit plan"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </Button>
+                          {canManagePlans && (
+                            <Button 
+                              variant="ghost" size="icon"
+                              className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                              onClick={() => openEditDialog(plan)}
+                              disabled={isReadOnly} title="Edit plan"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                          )}
                           {!isStaff && (
                             <Button
                               variant="ghost" size="icon"

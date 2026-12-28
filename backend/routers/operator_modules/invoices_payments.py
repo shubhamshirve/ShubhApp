@@ -76,7 +76,7 @@ def _parse_invoice_document(inv: dict, strip_buying_cost: bool = False) -> Invoi
 
 
 @router.post("/invoices", response_model=InvoiceResponse)
-async def create_invoice(data: InvoiceCreate, request: Request, current_user: dict = Depends(_op.require_operator)):
+async def create_invoice(data: InvoiceCreate, request: Request, current_user: dict = Depends(_op.require_staff_permission("manage_invoices"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot create invoices")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -245,7 +245,7 @@ async def create_invoice(data: InvoiceCreate, request: Request, current_user: di
 @router.get("/invoices", response_model=List[InvoiceResponse])
 async def get_invoices(
     status: Optional[str] = None, subscriber_id: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_staff_permission("view_invoices"))
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator invoices")
@@ -272,7 +272,7 @@ async def get_received_payments(
     limit: int = 15,
     sort_by: Optional[str] = "paid_at",
     sort_order: Optional[str] = "desc",
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_any_staff_permission("view_invoices", "view_reports"))
 ):
     """Return all paid/partial invoices as a payments list, with optional search and sorting."""
     if current_user["role"] == "admin":
@@ -326,7 +326,7 @@ async def get_received_payments(
 async def update_invoice(
     invoice_id: str,
     data: InvoiceUpdate,
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_staff_permission("manage_invoices"))
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot edit operator invoices")
@@ -428,7 +428,7 @@ async def update_invoice(
 
 @router.put("/invoices/{invoice_id}/status")
 async def update_invoice_status(
-    invoice_id: str, data: InvoiceStatusUpdate, current_user: dict = Depends(_op.require_operator)
+    invoice_id: str, data: InvoiceStatusUpdate, current_user: dict = Depends(_op.require_staff_permission("manage_invoices"))
 ):
     status = sanitize_text(data.status).lower()
     operator_id = current_user.get("operator_id")
@@ -784,7 +784,7 @@ async def update_invoice_status(
 async def create_payment_link(
     invoice_id: str,
     gateway_type: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_staff_permission("manage_invoices")),
 ):
     from services.payment_gateway_service import get_operator_payment_gateway
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -865,7 +865,7 @@ async def create_payment_link(
 
 
 @router.get("/invoices/{invoice_id}/pdf")
-async def get_invoice_pdf(invoice_id: str, current_user: dict = Depends(_op.require_operator)):
+async def get_invoice_pdf(invoice_id: str, current_user: dict = Depends(_op.require_staff_permission("view_invoices"))):
     from services.pdf_service import InvoicePDFService
     invoice = await _op.db.invoices.find_one(
         {"id": invoice_id, "operator_id": current_user["operator_id"], "deleted_at": None}, {"_id": 0}

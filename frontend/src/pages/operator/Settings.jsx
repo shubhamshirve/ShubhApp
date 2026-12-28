@@ -201,7 +201,7 @@ const OperatorSettings = () => {
       setCurrentTheme(newTheme);
       toast.success(`Theme changed to ${newTheme === 'modern' ? 'Modern' : 'Classic'}`);
     } catch (error) {
-      toast.error("Failed to update theme");
+      toast.error(error.response?.data?.detail || "Failed to update theme");
     } finally {
       setThemeSaving(false);
     }

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { formatDate } from "../../utils/dateFormat";
+import { hasPermission } from "../../utils/permissions";
 import { 
   CalendarIcon, 
   IndianRupee, 
@@ -37,6 +38,7 @@ const EXPENSE_CAT_LABELS = {
 const OperatorReports = () => {
   const { authAxios, user } = useAuth();
   const isStaff = user?.role === "staff";
+  const canViewInvoices = hasPermission(user, "view_invoices");
   const [loading, setLoading] = useState(true);
   const [dashboardStats, setDashboardStats] = useState(null);
   const [revenueReport, setRevenueReport] = useState(null);
@@ -85,7 +87,9 @@ const OperatorReports = () => {
         authAxios.get(`/operator/reports/revenue?start_date=${startDate}&end_date=${endDate}`),
         authAxios.get(`/operator/reports/gst-summary?start_date=${startDate}&end_date=${endDate}`),
         authAxios.get("/operator/reports/pending-overdue"),
-        authAxios.get("/operator/invoices").catch(() => ({ data: [] })),
+        canViewInvoices
+          ? authAxios.get("/operator/invoices").catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
         !isStaff
           ? authAxios.get(`/operator/reports/profit-loss?start_date=${startDate}&end_date=${endDate}`).catch(() => ({ data: null }))
           : Promise.resolve({ data: null })

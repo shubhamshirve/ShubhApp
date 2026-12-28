@@ -87,6 +87,7 @@ class CronJobService:
         operators_cursor = self.db.operators.find({
             "status": {"$nin": ["suspended", "deleted"]},
             "wallet_suspended": {"$ne": True},
+            "is_demo": {"$ne": True},
             "deleted_at": None
         }, {"_id": 0})
 
@@ -232,7 +233,7 @@ class CronJobService:
         active_operator_ids = [
             op["id"]
             async for op in _stream_cursor(
-                self.db.operators.find({"deleted_at": None}, {"_id": 0, "id": 1})
+                self.db.operators.find({"deleted_at": None, "is_demo": {"$ne": True}}, {"_id": 0, "id": 1})
             )
         ]
 
@@ -954,7 +955,7 @@ class CronJobService:
         max_reminders = global_reminder.get("max_reminders_per_invoice", 20)
 
         operators_cursor = self.db.operators.find(
-            {"status": {"$in": ["active", "trial"]}, "deleted_at": None},
+            {"status": {"$in": ["active", "trial"]}, "is_demo": {"$ne": True}, "deleted_at": None},
             {"_id": 0},
         )
 
@@ -1226,7 +1227,7 @@ async def run_daily_wallet_check(db):
         return {**results, "skipped": True, "reason": maintenance["maintenance_message"]}
 
     operators_cursor = db.operators.find(
-        {"status": {"$in": ["active", "trial"]}, "deleted_at": None}, {"_id": 0}
+        {"status": {"$in": ["active", "trial"]}, "is_demo": {"$ne": True}, "deleted_at": None}, {"_id": 0}
     )
 
     from services.whatsapp_service import get_whatsapp_service_async, log_whatsapp_message
@@ -1370,6 +1371,7 @@ async def run_daily_expiry_check(db):
     trial_cursor = db.operators.find({
         "status": "trial",
         "trial_ends_at": {"$lt": now.isoformat()},
+        "is_demo": {"$ne": True},
         "deleted_at": None
     }, {"_id": 0})
 
@@ -1411,6 +1413,7 @@ async def run_daily_expiry_check(db):
     active_cursor = db.operators.find({
         "status": "active",
         "subscription_ends_at": {"$lt": now.isoformat()},
+        "is_demo": {"$ne": True},
         "deleted_at": None
     }, {"_id": 0})
 
@@ -1460,6 +1463,7 @@ async def run_daily_expiry_check(db):
 
             expiring_cursor = db.operators.find({
                 "status": {"$in": ["active", "trial"]},
+                "is_demo": {"$ne": True},
                 "deleted_at": None,
                 "$or": [
                     {"subscription_ends_at": {"$gte": target_start, "$lte": target_end}},
@@ -1599,7 +1603,7 @@ async def run_daily_operator_report(db):
         return {**results, "skipped": 1, "reason": "operator_daily_report_template not assigned"}
 
     operators_cursor = db.operators.find(
-        {"status": "active", "deleted_at": None}, {"_id": 0}
+        {"status": "active", "is_demo": {"$ne": True}, "deleted_at": None}, {"_id": 0}
     )
 
     async for op in _stream_cursor(operators_cursor):

@@ -29,7 +29,7 @@ router = APIRouter()
 _op = ModuleFacadeProxy("routers.operator")
 
 @router.get("/invoices/sample-csv")
-async def get_invoices_sample_csv(current_user: dict = Depends(_op.require_operator)):
+async def get_invoices_sample_csv(current_user: dict = Depends(_op.require_operator_no_staff)):
     """Download a sample CSV template for bulk invoice upload."""
     rows = [
         ["subscriber_whatsapp_number", "plan_name", "selected_validity", "base_amount", "discount", "service_start_date", "service_end_date", "due_date"],
@@ -55,7 +55,7 @@ async def get_invoices_sample_csv(current_user: dict = Depends(_op.require_opera
 @router.post("/invoices/bulk-upload")
 async def bulk_upload_invoices(
     file: UploadFile = File(...),
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_operator_no_staff)
 ):
     """Bulk upload invoices from a CSV or XLSX file (background job)."""
     if current_user["role"] == "admin":
@@ -375,7 +375,7 @@ async def _run_remind_all_worker(
 @router.get("/invoices/remind-all/preview")
 async def preview_remind_all_invoices(
     statuses: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_staff_permission("manage_invoices")),
 ):
     """Preview eligible invoice counts, total cost, and wallet sufficiency before Remind All."""
     if current_user["role"] == "admin":
@@ -405,7 +405,7 @@ async def preview_remind_all_invoices(
 async def remind_all_invoices(
     request: Request,
     payload: Optional[RemindAllRequest] = None,
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_staff_permission("manage_invoices")),
 ):
     """Queue background WhatsApp reminders for selected pending/partial/overdue invoices."""
     if current_user["role"] == "admin":

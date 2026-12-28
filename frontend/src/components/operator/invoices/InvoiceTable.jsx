@@ -40,6 +40,7 @@ export function InvoiceTable({
   sortConfig,
   setSortConfig,
   isReadOnly,
+  canManageInvoices = true,
   features,
   gatewayConfigured,
   invoiceSettings,
@@ -130,7 +131,7 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {(invoice.status === "pending" || invoice.status === "overdue") && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
+          {canManageInvoices && (invoice.status === "pending" || invoice.status === "overdue") && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
             <DropdownMenuItem onClick={() => handleGeneratePaymentLink(invoice.id)}>
               <Link2 className="w-4 h-4 mr-2 text-blue-600" />
               Generate Payment Link
@@ -149,7 +150,7 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
             <Download className="w-4 h-4 mr-2 text-slate-600" />
             Download PDF
           </DropdownMenuItem>
-          {(invoice.status === "pending" || invoice.status === "overdue") && (
+          {canManageInvoices && (invoice.status === "pending" || invoice.status === "overdue") && (
             <DropdownMenuItem onClick={() => handleEditInvoice(invoice)}>
               <Pencil className="w-4 h-4 mr-2 text-blue-600" />
               Edit Invoice
@@ -161,35 +162,37 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
             <ExternalLink className="w-4 h-4 mr-2 text-blue-600" />
             View Public Invoice
           </DropdownMenuItem>
-          {features?.whatsapp_notifications && (
+          {canManageInvoices && features?.whatsapp_notifications && (
             <DropdownMenuItem onClick={() => handleSendNotification(invoice.id, "invoice")}>
               <Send className="w-4 h-4 mr-2 text-emerald-600" />
               Send via WhatsApp API (Rs 0.5)
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => handleSendWhatsAppWeb(invoice)}>
-            <MessageSquare className="w-4 h-4 mr-2 text-green-600" />
-            Send via WhatsApp Web
-          </DropdownMenuItem>
-          {invoice.status === "overdue" && features?.whatsapp_notifications && (
+          {canManageInvoices && (
+            <DropdownMenuItem onClick={() => handleSendWhatsAppWeb(invoice)}>
+              <MessageSquare className="w-4 h-4 mr-2 text-green-600" />
+              Send via WhatsApp Web
+            </DropdownMenuItem>
+          )}
+          {canManageInvoices && invoice.status === "overdue" && features?.whatsapp_notifications && (
             <DropdownMenuItem onClick={() => handleSendNotification(invoice.id, "reminder")}>
               <Bell className="w-4 h-4 mr-2 text-amber-600" />
               Send Reminder
             </DropdownMenuItem>
           )}
-          {(invoice.status === "pending" || invoice.status === "partial" || invoice.status === "overdue") && (
+          {canManageInvoices && (invoice.status === "pending" || invoice.status === "partial" || invoice.status === "overdue") && (
             <DropdownMenuItem onClick={() => openPaymentConfirmDialog(invoice)}>
               <CheckCircle className="w-4 h-4 mr-2 text-emerald-600" />
               {invoice.status === "partial" ? "Record More Payment" : "Mark as Paid"}
             </DropdownMenuItem>
           )}
-          {invoice.status !== "overdue" && invoice.status !== "paid" && invoice.status !== "consolidated" && (
+          {canManageInvoices && invoice.status !== "overdue" && invoice.status !== "paid" && invoice.status !== "consolidated" && (
             <DropdownMenuItem onClick={() => handleStatusUpdate(invoice.id, "overdue")}>
               <AlertTriangle className="w-4 h-4 mr-2 text-red-600" />
               Mark as Overdue
             </DropdownMenuItem>
           )}
-          {invoice.status !== "cancelled" && invoice.status !== "consolidated" && (
+          {canManageInvoices && invoice.status !== "cancelled" && invoice.status !== "consolidated" && (
             <DropdownMenuItem
               className="text-red-600 focus:text-red-600"
               data-testid={`cancel-invoice-${invoice.id}`}

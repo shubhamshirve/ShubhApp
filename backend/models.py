@@ -111,6 +111,7 @@ class UserResponse(SanitizedModel):
     role: str
     operator_id: Optional[str] = None
     permissions: List[str] = Field(default_factory=list)
+    is_demo: bool = False
     status: str = "active"
     impersonated_by: Optional[str] = None
     created_at: datetime

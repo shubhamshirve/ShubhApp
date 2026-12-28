@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-27
+**Last Updated:** 2026-12-28
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.83
+**Latest Version:** V9.84
 **Latest Stable Update:** V9.67
 
 ---
@@ -17,7 +17,8 @@
 - WhatsApp WebJS service: **fully removed** (decommissioned in V8.6, source deleted)
 
 ### Auth & Sessions
-- JWT with single active session enforcement per user
+- JWT with single active session enforcement per user (concurrent sessions allowed for `is_demo` Demo Account `demo@demo.in` / `Demo1234`, while all non-auth API write calls are blocked with `403 "Edits not possible in Demo Account"`)
+- Strict Staff RBAC (`dependencies.py` + `frontend/src/utils/permissions.js`): `manage_*` implies `view_*`, staff dashboard hides operator financials/salaries/estimates/limits, and operator-only modules (Staff, Wallet, Announcements, Audit Logs, WA Stats, Settings, SaaS Payment History) reject staff (`require_operator_no_staff`)
 - `POST /api/seed` automatically unregisters itself on startup, if an admin appears out-of-band, and right after initial seeding (`SEC-03` in `server.py`)
 - Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
 - Production config enforces `API_DOCS_ENABLED` (`False` disables `/docs`/`/redoc`/`/openapi.json`), request body size caps (`MAX_JSON_SIZE` / `MAX_UPLOAD_SIZE`), sliding-window rate limiting (`SEC-06` in `server.py`), and strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` resolution (`SEC-07` in `config.py` / `env_service.py`)
@@ -133,6 +134,8 @@
 | `frontend/src/pages/admin/WhatsAppStats.jsx` | Stats, logs, error logs |
 | `frontend/src/pages/admin/Settings.jsx` | Admin settings page container + 8 tab components in `components/admin/settings/` |
 | `vps-restart.sh` | VPS reboot auto-start & latest Docker image loader (`--install`, `--status`, manual start) |
+| `backend/scripts/create_demo_account.py` | Idempotent seed script creating read-only demo operator (`demo@demo.in` / `Demo1234`) & simulated dataset |
+| `frontend/src/utils/permissions.js` | Shared frontend staff permission evaluator (`hasPermission`, `hasAnyPermission`) |
 | `memory/PENDING_TASKS.md` | Security audit findings, broken flow fixes, fast Code Map & prioritized feature backlog (check before every `git push`) |
 | `memory/passed_tests.md` | Date-stamped log of passed tests archived after removal from `backend/tests/` |
 

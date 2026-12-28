@@ -18,6 +18,7 @@ import {
 } from "../../components/ListControls";
 import { format } from "date-fns";
 import { formatDate } from "../../utils/dateFormat";
+import { hasPermission } from "../../utils/permissions";
 import { Plus, Search, Bell } from "lucide-react";
 import { SearchableSubscriberSelect, formatSubscriberName } from "../../components/operator/invoices/SearchableSubscriberSelect";
 import { InvoiceTable } from "../../components/operator/invoices/InvoiceTable";
@@ -34,7 +35,10 @@ const PAYMENT_MODE_OPTIONS = [
 ];
 
 const OperatorInvoices = () => {
-  const { authAxios, features } = useAuth();
+  const { authAxios, features, user } = useAuth();
+  const canManageInvoices = hasPermission(user, "manage_invoices");
+  const canViewSubscribers = hasPermission(user, "view_subscribers");
+  const canViewPlans = hasPermission(user, "view_plans");
   const [invoices, setInvoices] = useState([]);
   const [subscribers, setSubscribers] = useState([]);
   const [plans, setPlans] = useState([]);
@@ -96,8 +100,8 @@ const OperatorInvoices = () => {
 
   useEffect(() => {
     fetchInvoices();
-    fetchSubscribers();
-    fetchPlans();
+    if (canManageInvoices || canViewSubscribers) fetchSubscribers();
+    if (canManageInvoices || canViewPlans) fetchPlans();
     fetchDashboard();
     fetchInvoiceSettings();
   }, []);
@@ -777,24 +781,28 @@ const OperatorInvoices = () => {
             </Select>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={handleOpenRemindAll}
-              disabled={isReadOnly}
-              data-testid="remind-all-invoices-btn"
-              className="border-amber-300 text-amber-800 hover:bg-amber-50"
-            >
-              <Bell className="w-4 h-4 mr-2 text-amber-600" />
-              Remind All
-            </Button>
-            <Button 
-              onClick={() => { resetForm(); setShowDialog(true); }}
-              disabled={isReadOnly}
-              data-testid="create-invoice-btn"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Create Invoice
-            </Button>
+            {canManageInvoices && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={handleOpenRemindAll}
+                  disabled={isReadOnly}
+                  data-testid="remind-all-invoices-btn"
+                  className="border-amber-300 text-amber-800 hover:bg-amber-50"
+                >
+                  <Bell className="w-4 h-4 mr-2 text-amber-600" />
+                  Remind All
+                </Button>
+                <Button 
+                  onClick={() => { resetForm(); setShowDialog(true); }}
+                  disabled={isReadOnly}
+                  data-testid="create-invoice-btn"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Invoice
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -807,6 +815,7 @@ const OperatorInvoices = () => {
           sortConfig={sortConfig}
           setSortConfig={setSortConfig}
           isReadOnly={isReadOnly}
+          canManageInvoices={canManageInvoices}
           features={features}
           gatewayConfigured={gatewayConfigured}
           invoiceSettings={invoiceSettings}

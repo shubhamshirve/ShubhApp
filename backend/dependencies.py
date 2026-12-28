@@ -32,7 +32,7 @@ async def get_current_user(
 
     token_session_id = payload.get("sid")
     active_session_id = user.get("active_session_id")
-    if not payload.get("impersonated_by") and active_session_id and token_session_id != active_session_id:
+    if not user.get("is_demo") and not payload.get("impersonated_by") and active_session_id and token_session_id != active_session_id:
         raise HTTPException(
             status_code=401,
             detail="Session expired. You have been logged out because your account was used on another device.",
@@ -77,6 +77,55 @@ async def require_operator_no_staff(current_user: dict = Depends(get_current_use
     if current_user["role"] not in ["operator", "admin"]:
         raise HTTPException(status_code=403, detail="Operator access required")
     return current_user
+
+
+_PERMISSION_IMPLIED_BY = {
+    "view_subscribers": {"view_subscribers", "manage_subscribers"},
+    "manage_subscribers": {"manage_subscribers"},
+    "view_invoices": {"view_invoices", "manage_invoices"},
+    "manage_invoices": {"manage_invoices"},
+    "view_plans": {"view_plans", "manage_plans"},
+    "manage_plans": {"manage_plans"},
+    "manage_expenses": {"manage_expenses"},
+    "view_reports": {"view_reports"},
+}
+
+
+def has_staff_permission(user: dict, permission: str) -> bool:
+    """Return True if operator/admin, or staff granted `permission` (or managing superset)."""
+    if not user:
+        return False
+    if user.get("role") in ("operator", "admin"):
+        return True
+    if user.get("role") != "staff":
+        return False
+    granted = set(user.get("permissions") or [])
+    accepted = _PERMISSION_IMPLIED_BY.get(permission, {permission})
+    return bool(granted & accepted)
+
+
+def require_staff_permission(permission: str):
+    """Dependency enforcing view/manage permissions for staff while permitting operators/admins."""
+    async def _dep(current_user: dict = Depends(require_operator)) -> dict:
+        if not has_staff_permission(current_user, permission):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Permission '{permission}' required",
+            )
+        return current_user
+    return _dep
+
+
+def require_any_staff_permission(*permissions: str):
+    """Dependency requiring at least one listed permission for staff users."""
+    async def _dep(current_user: dict = Depends(require_operator)) -> dict:
+        if any(has_staff_permission(current_user, perm) for perm in permissions):
+            return current_user
+        raise HTTPException(
+            status_code=403,
+            detail=f"One of permissions {list(permissions)} required",
+        )
+    return _dep
 
 
 async def get_platform_settings() -> dict:

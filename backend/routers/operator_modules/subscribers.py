@@ -31,7 +31,7 @@ _op = ModuleFacadeProxy("routers.operator")
 # ─── Subscribers ────────────────────────────────────────────────────────────
 
 @router.post("/subscribers", response_model=SubscriberResponse)
-async def create_subscriber(data: SubscriberCreate, current_user: dict = Depends(_op.require_operator)):
+async def create_subscriber(data: SubscriberCreate, current_user: dict = Depends(_op.require_staff_permission("manage_subscribers"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot create subscribers")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -111,7 +111,7 @@ async def create_subscriber(data: SubscriberCreate, current_user: dict = Depends
 @router.get("/subscribers", response_model=List[SubscriberResponse])
 async def get_subscribers(
     status: Optional[str] = None, plan_id: Optional[str] = None,
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_staff_permission("view_subscribers"))
 ):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot access operator subscribers")
@@ -128,7 +128,7 @@ async def get_subscribers(
 async def search_subscribers(
     q: str = Query("", description="Search query for name, phone, or email"),
     limit: int = Query(50, ge=1, le=100, description="Max results to return"),
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_any_staff_permission("view_subscribers", "manage_invoices"))
 ):
     """Search subscribers with server-side filtering (for invoice dropdown, etc.)"""
     if current_user["role"] == "admin":
@@ -158,7 +158,7 @@ async def search_subscribers(
 # ─── Bulk Upload: Subscribers ─────────────────────────────────────────────────
 
 @router.get("/subscribers/sample-csv")
-async def get_subscribers_sample_csv(current_user: dict = Depends(_op.require_operator)):
+async def get_subscribers_sample_csv(current_user: dict = Depends(_op.require_operator_no_staff)):
     """Download a sample CSV template for bulk subscriber upload."""
     rows = [
         [
@@ -202,7 +202,7 @@ async def get_subscribers_sample_csv(current_user: dict = Depends(_op.require_op
 
 
 @router.post("/subscribers/migrate-to-expiry-dates")
-async def migrate_subscribers_to_expiry_dates(current_user: dict = Depends(_op.require_operator)):
+async def migrate_subscribers_to_expiry_dates(current_user: dict = Depends(_op.require_operator_no_staff)):
     """
     One-time migration: converts all subscribers using the legacy billing_date approach
     to the new expiry-date approach by calculating plan_start_date and plan_expiry_date
@@ -298,7 +298,7 @@ async def migrate_subscribers_to_expiry_dates(current_user: dict = Depends(_op.r
 @router.post("/subscribers/bulk-upload")
 async def bulk_upload_subscribers(
     file: UploadFile = File(...),
-    current_user: dict = Depends(_op.require_operator)
+    current_user: dict = Depends(_op.require_operator_no_staff)
 ):
     """Bulk upload subscribers from a CSV or XLSX file (background job)."""
     if current_user["role"] == "admin":
@@ -330,7 +330,7 @@ async def bulk_upload_subscribers(
 @router.get("/subscribers/deleted")
 async def get_deleted_subscribers(
     search: Optional[str] = Query(None, description="Optional search query"),
-    current_user: dict = Depends(_op.require_operator),
+    current_user: dict = Depends(_op.require_operator_no_staff),
 ):
     """Return deleted subscribers archived for the current operator."""
     if current_user["role"] == "admin":
@@ -355,7 +355,7 @@ async def get_deleted_subscribers(
 
 
 @router.get("/subscribers/{subscriber_id}", response_model=SubscriberResponse)
-async def get_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_operator)):
+async def get_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_staff_permission("view_subscribers"))):
     subscriber = await _op.db.subscribers.find_one(
         {"id": subscriber_id, "operator_id": current_user["operator_id"], "deleted_at": None}, {"_id": 0}
     )
@@ -365,7 +365,7 @@ async def get_subscriber(subscriber_id: str, current_user: dict = Depends(_op.re
 
 
 @router.put("/subscribers/{subscriber_id}", response_model=SubscriberResponse)
-async def update_subscriber(subscriber_id: str, data: SubscriberCreate, current_user: dict = Depends(_op.require_operator)):
+async def update_subscriber(subscriber_id: str, data: SubscriberCreate, current_user: dict = Depends(_op.require_staff_permission("manage_subscribers"))):
     if await _op.check_operator_read_only(current_user["operator_id"]):
         raise HTTPException(status_code=403, detail="Account is in read-only mode")
     existing = await _op.db.subscribers.find_one(
@@ -497,7 +497,7 @@ async def delete_subscriber(subscriber_id: str, current_user: dict = Depends(_op
 
 
 @router.post("/subscribers/{subscriber_id}/suspend")
-async def suspend_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_operator)):
+async def suspend_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_staff_permission("manage_subscribers"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot suspend subscribers directly")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -512,7 +512,7 @@ async def suspend_subscriber(subscriber_id: str, current_user: dict = Depends(_o
 
 
 @router.post("/subscribers/{subscriber_id}/activate")
-async def activate_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_operator)):
+async def activate_subscriber(subscriber_id: str, current_user: dict = Depends(_op.require_staff_permission("manage_subscribers"))):
     if current_user["role"] == "admin":
         raise HTTPException(status_code=400, detail="Admin cannot activate subscribers directly")
     if await _op.check_operator_read_only(current_user["operator_id"]):
@@ -527,7 +527,7 @@ async def activate_subscriber(subscriber_id: str, current_user: dict = Depends(_
 
 
 @router.get("/subscribers/{subscriber_id}/expiry-audit")
-async def get_subscriber_expiry_audit(subscriber_id: str, current_user: dict = Depends(_op.require_operator)):
+async def get_subscriber_expiry_audit(subscriber_id: str, current_user: dict = Depends(_op.require_staff_permission("view_subscribers"))):
     """
     Return the timeline of plan-expiry changes for a subscriber,
     derived from their invoices' line items (service_end_date).
@@ -577,7 +577,7 @@ async def get_subscriber_expiry_audit(subscriber_id: str, current_user: dict = D
 
 
 @router.get("/subscribers/{subscriber_id}/ledger")
-async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends(_op.require_operator)):
+async def get_subscriber_ledger(subscriber_id: str, current_user: dict = Depends(_op.require_staff_permission("view_subscribers"))):
     """
     Return full subscriber ledger: subscriber info, all invoices, and financial summary.
     """

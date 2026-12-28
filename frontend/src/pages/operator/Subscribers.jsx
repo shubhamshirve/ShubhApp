@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../App";
 import { OperatorLayout } from "../../components/Layout";
 import { formatDate, formatDateTime } from "../../utils/dateFormat";
+import { hasPermission } from "../../utils/permissions";
 import { Card, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -59,6 +60,8 @@ const OperatorSubscribers = () => {
   const { authAxios, user } = useAuth();
   const navigate = useNavigate();
   const isStaff = user?.role === "staff";
+  const canManageSubscribers = hasPermission(user, "manage_subscribers");
+  const canViewPlans = hasPermission(user, "view_plans");
   const [subscribers, setSubscribers] = useState([]);
   const [showDeletedUsers, setShowDeletedUsers] = useState(false);
   const [deletedSubscribers, setDeletedSubscribers] = useState([]);
@@ -620,30 +623,36 @@ const OperatorSubscribers = () => {
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
-              disabled={isReadOnly || isStaff}
-            >
-              <Upload className="w-4 h-4 mr-2" />
-              Bulk Upload
-            </Button>
-            <Button
-              variant={showDeletedUsers ? "default" : "outline"}
-              onClick={handleToggleDeletedUsers}
-              data-testid="deleted-users-btn"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              {showDeletedUsers ? "Back to Subscribers" : "Deleted Users"}
-            </Button>
-            <Button 
-              onClick={() => { resetForm(); setShowDialog(true); }}
-              disabled={isReadOnly}
-              data-testid="add-subscriber-btn"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Subscriber
-            </Button>
+            {!isStaff && (
+              <Button
+                variant="outline"
+                onClick={() => { setShowBulkDialog(true); setBulkFile(null); setBulkResult(null); }}
+                disabled={isReadOnly}
+              >
+                <Upload className="w-4 h-4 mr-2" />
+                Bulk Upload
+              </Button>
+            )}
+            {!isStaff && (
+              <Button
+                variant={showDeletedUsers ? "default" : "outline"}
+                onClick={handleToggleDeletedUsers}
+                data-testid="deleted-users-btn"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                {showDeletedUsers ? "Back to Subscribers" : "Deleted Users"}
+              </Button>
+            )}
+            {canManageSubscribers && (
+              <Button 
+                onClick={() => { resetForm(); setShowDialog(true); }}
+                disabled={isReadOnly}
+                data-testid="add-subscriber-btn"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add Subscriber
+              </Button>
+            )}
           </div>
         </div>
 
@@ -872,10 +881,12 @@ const OperatorSubscribers = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => openEditDialog(subscriber)}>
-                              <Pencil className="w-4 h-4 mr-2" />
-                              Edit
-                            </DropdownMenuItem>
+                            {canManageSubscribers && (
+                              <DropdownMenuItem onClick={() => openEditDialog(subscriber)}>
+                                <Pencil className="w-4 h-4 mr-2" />
+                                Edit
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem onClick={() => { navigate(`/operator/subscribers/${subscriber.id}/ledger`); }}>
                               <FileText className="w-4 h-4 mr-2 text-blue-600" />
                               View Ledger
@@ -896,7 +907,7 @@ const OperatorSubscribers = () => {
                               <MessageCircle className="w-4 h-4 mr-2 text-emerald-600" />
                               WhatsApp
                             </DropdownMenuItem>
-                            {!isStaff && (
+                            {canManageSubscribers && (
                               subscriber.status === "active" ? (
                                 <DropdownMenuItem
                                   onClick={() => handleSuspend(subscriber.id)}

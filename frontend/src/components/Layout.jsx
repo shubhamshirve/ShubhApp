@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { hasPermission, hasAnyPermission } from "../utils/permissions";
 
 const AdminSidebar = ({ isOpen, onClose }) => {
   const location = useLocation();
@@ -139,17 +140,17 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
 
   const allLinks = [
     { href: "/operator",              label: "Dashboard",    icon: LayoutDashboard, always: true },
-    { href: "/operator/subscribers",  label: "Subscribers",  icon: Users,           always: true },
-    { href: "/operator/plans",        label: "Plans",        icon: Package,         always: true },
-    { href: "/operator/invoices",     label: "Invoices",     icon: FileText,        always: true },
-    { href: "/operator/payments",     label: "Payments",     icon: BadgeDollarSign, always: true },
+    { href: "/operator/subscribers",  label: "Subscribers",  icon: Users,           permission: "view_subscribers" },
+    { href: "/operator/plans",        label: "Plans",        icon: Package,         permission: "view_plans" },
+    { href: "/operator/invoices",     label: "Invoices",     icon: FileText,        permission: "view_invoices" },
+    { href: "/operator/payments",     label: "Payments",     icon: BadgeDollarSign, anyPermissions: ["view_invoices", "view_reports"] },
     { href: "/operator/expenses",     label: "Expenses",     icon: Receipt,         permission: "manage_expenses" },
     { href: "/operator/wallet",       label: "Wallet",       icon: Wallet,          always: true, operatorOnly: true },
-    { href: "/operator/announcements",label: "Announcements",icon: Bell,            feature: "announcement" },
-    { href: "/operator/audit-logs",   label: "Audit Logs",   icon: ClipboardList,   feature: "audit_log" },
-    { href: "/operator/whatsapp-stats",label: "WA Stats",    icon: Activity,        feature: "whatsapp_notifications" },
+    { href: "/operator/announcements",label: "Announcements",icon: Bell,            feature: "announcement", operatorOnly: true },
+    { href: "/operator/audit-logs",   label: "Audit Logs",   icon: ClipboardList,   feature: "audit_log", operatorOnly: true },
+    { href: "/operator/whatsapp-stats",label: "WA Stats",    icon: Activity,        feature: "whatsapp_notifications", operatorOnly: true },
     { href: "/operator/staff",        label: "Staff",        icon: UserCog,         feature: "staff_management", operatorOnly: true },
-    { href: "/operator/reports",      label: "Reports",      icon: BarChart3,       always: true },
+    { href: "/operator/reports",      label: "Reports",      icon: BarChart3,       permission: "view_reports" },
     { href: "/operator/support",      label: "Support",      icon: MessageSquare,   always: true },
     { href: "/operator/subscription", label: "Subscription", icon: CreditCard,      always: true, operatorOnly: true },
     { href: "/operator/settings",     label: "Settings",     icon: Settings,        always: true, operatorOnly: true },
@@ -158,7 +159,8 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
   const links = allLinks.filter(link => {
     if (link.feature && !features[link.feature]) return false;
     if (link.operatorOnly && user?.role === "staff") return false;
-    if (link.permission && user?.role === "staff" && !(user?.permissions || []).includes(link.permission)) return false;
+    if (link.permission && !hasPermission(user, link.permission)) return false;
+    if (link.anyPermissions && !hasAnyPermission(user, link.anyPermissions)) return false;
     return true;
   });
 
@@ -206,6 +208,13 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
               </div>
             </div>
           </div>
+
+          {user?.is_demo && (
+            <div className="mx-3 mt-3 p-2.5 bg-indigo-50 border border-indigo-200 rounded-lg" data-testid="demo-sidebar-badge">
+              <p className="text-xs font-semibold text-indigo-800">Demo Account</p>
+              <p className="text-[11px] text-indigo-700 mt-0.5">Sample data · Edits disabled</p>
+            </div>
+          )}
 
           {isReadOnly && (
             <div className="mx-3 mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
@@ -284,6 +293,14 @@ export const AdminLayout = ({ children, title }) => {
           <h1 className="text-lg sm:text-xl font-heading font-bold text-slate-900 truncate">{title}</h1>
         </header>
         <main className="flex-1 p-4 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
+          {user?.is_demo && (
+            <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 shadow-sm animate-fade-in" data-testid="demo-account-banner">
+              <p className="font-semibold text-sm text-indigo-900">Demo Account Mode</p>
+              <p className="text-xs sm:text-sm text-indigo-700">
+                You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
+              </p>
+            </div>
+          )}
           {appState?.maintenance_mode && (
             <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
               <div className="flex items-start gap-3">
@@ -371,6 +388,14 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
           <h1 className="text-lg sm:text-xl font-heading font-bold text-slate-900 truncate">{title}</h1>
         </header>
         <main className="flex-1 p-4 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
+          {user?.is_demo && (
+            <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 shadow-sm animate-fade-in" data-testid="demo-account-banner">
+              <p className="font-semibold text-sm text-indigo-900">Demo Account Mode</p>
+              <p className="text-xs sm:text-sm text-indigo-700">
+                You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
+              </p>
+            </div>
+          )}
           {appState?.maintenance_mode && (
             <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 shadow-sm animate-fade-in">
               <div className="flex items-start gap-3">
