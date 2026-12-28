@@ -134,7 +134,7 @@ resolve_app_dir() {
   fi
 
   local candidate
-  for candidate in "$SCRIPT_DIR" "/root/ebill" "/root/ShubhApp" "/opt/ebill"; do
+  for candidate in "$SCRIPT_DIR" "/root/ebill" "/opt/ebill"; do
     if [ -f "$candidate/docker-compose.prod.yml" ] || [ -f "$candidate/docker-compose.ghcr.yml" ]; then
       echo "$candidate"
       return

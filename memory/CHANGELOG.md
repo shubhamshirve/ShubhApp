@@ -1,8 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.84
+# Current Version: V9.85
 # Latest Stable Update: V9.67
 
 ## 2026-12-28
+
+### V9.85 — Normalize VPS Deploy Directory to `/root/ebill` & Clean Up Legacy `ShubhApp` Folders
+
+- **Deployment Workflow Path Hardening (`.github/workflows/docker-build-push.yml`, `.github/workflows/deploy.yml`)**:
+  - Sanitized `secrets.DEPLOY_PATH` (stripping CR/whitespace) and normalized any legacy `*shubhapp*` path (including `'ShubhApp  '` with trailing spaces) to `/root/ebill` across all SSH deploy steps.
+  - Expanded the post-pull legacy cleanup loop to glob `/root/ShubhApp*` and `/root/shubhapp*`, stop old Compose containers, preserve any `dbbackups/` files into `/root/ebill/dbbackups/`, and delete stale `/root/ShubhApp*` folders while keeping the GitHub git remote URL (`github.com/shubhamshirve/ShubhApp.git`) intact.
+- **Scripts & Docs (`vps-restart.sh`, `README.md`, `memory/agent-handoff.md`)**:
+  - Removed `/root/ShubhApp` from `vps-restart.sh` directory candidates and updated production path documentation in `README.md` and `memory/agent-handoff.md` to `/root/ebill`.
+  - Verified workflow YAML syntax (`yaml.safe_load`) and repository path scan.
 
 ### V9.84 — Strict Staff RBAC & Read-Only Demo Account (`demo@demo.in`)
 

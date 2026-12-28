@@ -1,6 +1,6 @@
 # E-Bill — Multi-Tenant ISP & Cable Billing Platform
 
-**Version:** V9.84 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
+**Version:** V9.85 (Latest Stable: V9.67) | **Branch:** `live` → auto-deploys to production
 
 ## Stack
 
@@ -18,7 +18,7 @@
 git push origin live
   → GitHub Actions builds backend + frontend images
   → Pushes to Docker Hub
-  → SSHs into /root/ShubhApp on production server
+  → SSHs into /root/ebill on production server
   → docker-compose pull + up -d
 ```
 
@@ -109,7 +109,7 @@ docker-compose up -d --build
 ## Production Setup
 
 ```bash
-# /root/ShubhApp/.env.production must contain:
+# /root/ebill/.env.production must contain:
 # DOMAIN, MONGO_ROOT_USERNAME, MONGO_ROOT_PASSWORD, JWT_SECRET,
 # REACT_APP_BACKEND_URL, CORS_ORIGINS, BACKUP_PASSWORD
 

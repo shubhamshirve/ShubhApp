@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.84)
+## Completed (as of V9.85)
+
+- [x] Normalized VPS deploy folder from legacy `/root/ShubhApp` (`'ShubhApp  '`) to `/root/ebill` across `.github/workflows/docker-build-push.yml`, `.github/workflows/deploy.yml`, `vps-restart.sh`, and docs, with automatic container stop, backup preservation, and stale folder cleanup (`V9.85`)
 
 - [x] Strict Staff RBAC & Read-Only Demo Account (`demo@demo.in` / `Demo1234`): enforced `view_*`/`manage_*` and `require_operator_no_staff` across backend endpoints, `ProtectedRoute`, `OperatorSidebar`, and Operator pages; sanitized staff dashboard (`Dashboard.jsx`, `announcements_dashboard.py`); added `is_demo` write-blocker (`403 "Edits not possible in Demo Account"`), cron exclusion, UI banner, and idempotent `backend/scripts/create_demo_account.py` seeder with simulated sample data (`V9.84`)
 

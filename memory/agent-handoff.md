@@ -2,7 +2,7 @@
 
 **Last Updated:** 2026-12-28
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.84
+**Latest Version:** V9.85
 **Latest Stable Update:** V9.67
 
 ---
@@ -10,7 +10,7 @@
 ## Current State
 
 ### Infrastructure
-- Production server: `/root/ebill` (migrated from `/root/ShubhApp`) on VPS
+- Production server: `/root/ebill` on VPS
 - Docker Compose: `docker-compose.prod.yml` (backend, frontend, mongodb, caddy, init-env)
 - CI/CD: GitHub Actions on push to `live` → builds images → Docker Hub → SSH deploy
 - Reboot Auto-Start: `vps-restart.sh` (`sudo bash vps-restart.sh --install` installs `ebill-autostart.service` / `@reboot` fallback; `sudo ./vps-restart.sh` pulls latest images and starts/recreates containers manually)

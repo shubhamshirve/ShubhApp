@@ -114,7 +114,11 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT || 22 }}
           command_timeout: 2m
           script: |
-            APP_DIR="${{ secrets.DEPLOY_PATH || '/root/ebill' }}"
+            RAW_APP_DIR="${{ secrets.DEPLOY_PATH || '/root/ebill' }}"
+            APP_DIR="$(printf '%s' "$RAW_APP_DIR" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            case "${APP_DIR,,}" in
+              ""|*shubhapp*) APP_DIR="/root/ebill" ;;
+            esac
             mkdir -p "$APP_DIR"
             ENV_FILE="$APP_DIR/.env.production"
 
@@ -155,7 +159,11 @@ jobs:
               echo ">>> Docker daemon started"
             fi
 
-            APP_DIR="${{ secrets.DEPLOY_PATH || '/root/ebill' }}"
+            RAW_APP_DIR="${{ secrets.DEPLOY_PATH || '/root/ebill' }}"
+            APP_DIR="$(printf '%s' "$RAW_APP_DIR" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            case "${APP_DIR,,}" in
+              ""|*shubhapp*) APP_DIR="/root/ebill" ;;
+            esac
             mkdir -p "$APP_DIR"
             cd "$APP_DIR"
 
@@ -196,10 +204,11 @@ jobs:
             echo ">>> Pulling latest Docker images from Docker Hub..."
             docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE_ABS" pull
 
-            # ── Stop containers from old/known deploy paths to free up shared resources ──
-            # This handles the one-time migration from /root/ShubhApp → /root/ebill
-            # and prevents port conflicts if the deploy path ever changes again.
-            for OLD_PATH in "/root/ShubhApp" "/root/ShubhApp " "/opt/ebill"; do
+            # ── Stop containers from old/legacy deploy paths & clean up stale ShubhApp folders ──
+            shopt -s nullglob
+            LEGACY_PATHS=(/root/ShubhApp* /root/shubhapp* "/opt/ebill")
+            shopt -u nullglob
+            for OLD_PATH in "${LEGACY_PATHS[@]}"; do
               if [ -d "$OLD_PATH" ] && [ "$OLD_PATH" != "$APP_DIR" ]; then
                 if [ -f "$OLD_PATH/docker-compose.prod.yml" ]; then
                   echo ">>> Stopping old containers in $OLD_PATH..."
@@ -209,6 +218,13 @@ jobs:
                   [ -z "$OLD_ENV" ] && [ -s "$OLD_PATH/.env" ] && OLD_ENV="--env-file $OLD_PATH/.env"
                   docker compose -f docker-compose.prod.yml $OLD_ENV down --remove-orphans 2>/dev/null || true
                   cd "$APP_DIR"
+                fi
+                if [[ "$OLD_PATH" == /root/ShubhApp* || "$OLD_PATH" == /root/shubhapp* ]]; then
+                  if [ -d "$OLD_PATH/dbbackups" ]; then
+                    cp -rn "$OLD_PATH/dbbackups/." "$APP_DIR/dbbackups/" 2>/dev/null || true
+                  fi
+                  echo ">>> Removing legacy ShubhApp directory: $OLD_PATH"
+                  rm -rf "$OLD_PATH"
                 fi
               fi
             done
