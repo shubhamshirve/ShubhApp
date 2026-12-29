@@ -466,9 +466,11 @@ class CronJobService:
             expiry_date_str = p_info.get("plan_expiry_date")
             if expiry_date_str:
                 try:
-                    service_start = datetime.strptime(expiry_date_str, "%Y-%m-%d").replace(
-                        hour=0, minute=0, second=0, microsecond=0
-                    )
+                    # Previous tenure runs inclusively through plan_expiry_date, so
+                    # the next billing period starts the following day.
+                    service_start = (
+                        datetime.strptime(expiry_date_str, "%Y-%m-%d") + timedelta(days=1)
+                    ).replace(hour=0, minute=0, second=0, microsecond=0)
                 except ValueError:
                     service_start = now.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
             else:

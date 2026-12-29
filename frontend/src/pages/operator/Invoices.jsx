@@ -389,9 +389,13 @@ const OperatorInvoices = () => {
     return Math.round((basePrice / bm * tm) * 100) / 100;
   };
   const serviceEndForTenure = (startDate, validity) => {
-    const d = new Date(startDate);
+    const src = new Date(startDate);
     const months = VALIDITY_MONTHS_INV[validity] || 1;
-    d.setMonth(d.getMonth() + months);
+    const origDay = src.getDate();
+    const targetYear = src.getFullYear();
+    const targetMonth = src.getMonth() + months;
+    const lastDayInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const d = new Date(targetYear, targetMonth, Math.min(origDay, lastDayInTargetMonth));
     d.setDate(d.getDate() - 1);
     return d;
   };
@@ -420,6 +424,15 @@ const OperatorInvoices = () => {
         updatedItems[index].service_end_date = serviceEndForTenure(
           updatedItems[index].service_start_date || new Date(), value
         );
+      }
+    }
+
+    // Recalc service_end when service_start_date changes
+    if (field === "service_start_date" && value) {
+      const plan = plans.find(p => p.id === updatedItems[index].plan_id);
+      const tenure = updatedItems[index].selected_validity || plan?.validity;
+      if (tenure) {
+        updatedItems[index].service_end_date = serviceEndForTenure(value, tenure);
       }
     }
 

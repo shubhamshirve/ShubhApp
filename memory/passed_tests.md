@@ -2,6 +2,12 @@
 
 > **Rule:** Whenever tests pass cleanly, remove the passed test file/code from the repository (`backend/tests/`) and log each passed suite below with the **Date** (`YYYY-MM-DD`) and a **Short Description**. Live/E2E integration scripts that have not been run/passed remain in `backend/tests/` (see `memory/PENDING_TESTS.md`).
 
+## 2026-12-29
+
+| Date | Test Suite / Check | Tests | Short Description |
+|------|-------------------|------:|-------------------|
+| 2026-12-29 | `test_billing_cycle_dates.py` | 2 | Verified renewal auto-invoice tenure starts the day after previous `plan_expiry_date` (`2026-01-10`–`2026-02-09` -> `2026-02-10`–`2026-03-09` -> `2026-03-10`–`2026-04-09`), cancel revert restores prior cycle cleanly, and monthly estimates projection preserves billing anchor day without 1-day backward drift; plus `compileall` and `@babel/parser` checks. |
+
 ## 2026-12-28
 
 | Date | Test Suite / Check | Tests | Short Description |

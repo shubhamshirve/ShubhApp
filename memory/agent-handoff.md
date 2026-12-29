@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-28
+**Last Updated:** 2026-12-29
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.85
+**Latest Version:** V9.86
 **Latest Stable Update:** V9.67
 
 ---

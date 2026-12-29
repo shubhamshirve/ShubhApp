@@ -131,11 +131,16 @@ async def compute_monthly_estimates_for_operator(
                     cur_expiry = date_type.fromisoformat(expiry_ymd)
                 except ValueError:
                     continue
+
+                def _next_cycle_expiry(prev_exp: date_type, months: int) -> date_type:
+                    next_start = prev_exp + timedelta(days=1)
+                    nxt = next_start + relativedelta(months=months) - timedelta(days=1)
+                    if nxt <= prev_exp:
+                        nxt = next_start + relativedelta(months=months)
+                    return nxt
+
                 while cur_expiry < today_d:
-                    next_exp = cur_expiry + relativedelta(months=svc_months) - timedelta(days=1)
-                    if next_exp <= cur_expiry:
-                        next_exp = cur_expiry + relativedelta(months=svc_months)
-                    cur_expiry = next_exp
+                    cur_expiry = _next_cycle_expiry(cur_expiry, svc_months)
 
                 guard = 0
                 while (cur_expiry - timedelta(days=days_before)) <= window_end and guard < 24:
@@ -149,10 +154,7 @@ async def compute_monthly_estimates_for_operator(
                                     b["subscriber_ids"].add(sub_id)
                                 b["plan_count"] += 1
                                 break
-                    next_exp = cur_expiry + relativedelta(months=svc_months) - timedelta(days=1)
-                    if next_exp <= cur_expiry:
-                        next_exp = cur_expiry + relativedelta(months=svc_months)
-                    cur_expiry = next_exp
+                    cur_expiry = _next_cycle_expiry(cur_expiry, svc_months)
             else:
                 # Legacy billing_date subscribers without plan_expiry_date
                 try:

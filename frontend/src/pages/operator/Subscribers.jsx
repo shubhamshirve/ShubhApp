@@ -122,8 +122,9 @@ const OperatorSubscribers = () => {
       const [yr, mo, dy] = startDateStr.split("-").map(Number);
       const months = VALIDITY_MONTHS[validity];
       if (months) {
-        // Use UTC Date to avoid DST shifts
-        const expiry = new Date(Date.UTC(yr, mo - 1 + months, dy));
+        // Use UTC Date and clamp day to target month's length (matches Python relativedelta)
+        const lastDayInTargetMonth = new Date(Date.UTC(yr, mo - 1 + months + 1, 0)).getUTCDate();
+        const expiry = new Date(Date.UTC(yr, mo - 1 + months, Math.min(dy, lastDayInTargetMonth)));
         expiry.setUTCDate(expiry.getUTCDate() - 1);
         return expiry.toISOString().slice(0, 10);
       }

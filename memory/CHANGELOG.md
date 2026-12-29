@@ -1,6 +1,19 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.85
+# Current Version: V9.86
 # Latest Stable Update: V9.67
+
+## 2026-12-29
+
+### V9.86 — Fix Off-by-One Renewal Billing Cycle & Monthly Estimates Date Logic
+
+- **Renewal Billing Cycle Fix (`backend/services/cron_service.py`)**:
+  - Updated `_create_auto_invoice` so renewal `service_start` begins on `plan_expiry_date + 1 day` instead of reusing `plan_expiry_date`, ensuring an inclusive period such as `10 Jan – 9 Feb` renews to `10 Feb – 9 Mar` (`due_date = 9 Feb`) instead of `9 Feb – 8 Mar`.
+- **Monthly Estimates & Cancel Revert Alignment (`backend/services/monthly_estimates_service.py`, `backend/services/invoice_helpers.py`)**:
+  - Updated `compute_monthly_estimates_for_operator` (`_next_cycle_expiry`) to project subsequent expiry dates from `(prev_exp + 1 day) + relativedelta(months=months) - 1 day`, eliminating 1-day backward drift across months.
+  - Unified the legacy cancel-revert fallback in `_revert_plan_ids_for_subscriber` to revert `plan_expiry_date` to `service_start_date - 1 day`.
+- **Frontend Month-End Clamping & Auto End-Date Sync (`frontend/src/pages/operator/Invoices.jsx`, `frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Updated `serviceEndForTenure` and `calcExpiry` to clamp target month lengths consistently with Python `relativedelta` and recalculated `service_end_date` automatically when `service_start_date` is edited in `Invoices.jsx`.
+  - Verified via `test_billing_cycle_dates.py` (`2 passed`, logged in `memory/passed_tests.md`), `compileall`, and `@babel/parser`.
 
 ## 2026-12-28
 

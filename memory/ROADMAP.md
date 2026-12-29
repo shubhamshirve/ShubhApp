@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.85)
+## Completed (as of V9.86)
+
+- [x] Fixed off-by-one renewal billing tenure calculation (`plan_expiry_date + 1 day`) across auto-invoice generation (`cron_service.py`), monthly estimates projection (`monthly_estimates_service.py`), legacy cancel-revert fallback (`invoice_helpers.py`), and frontend month-clamped invoice/subscriber date helpers (`Invoices.jsx`, `Subscribers.jsx`) (`V9.86`)
 
 - [x] Normalized VPS deploy folder from legacy `/root/ShubhApp` (`'ShubhApp  '`) to `/root/ebill` across `.github/workflows/docker-build-push.yml`, `.github/workflows/deploy.yml`, `vps-restart.sh`, and docs, with automatic container stop, backup preservation, and stale folder cleanup (`V9.85`)
 

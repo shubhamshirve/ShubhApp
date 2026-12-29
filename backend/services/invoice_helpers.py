@@ -585,10 +585,7 @@ async def _revert_plan_ids_for_subscriber(
                 c_end = _to_ymd(c_li.get("service_end_date"))
                 c_start = _to_ymd(c_li.get("service_start_date"))
                 if c_end and sp.get("plan_expiry_date") == c_end and c_start and not cancelled_invoice.get("is_first_invoice"):
-                    if cancelled_invoice.get("is_auto_generated"):
-                        reverted_expiry = c_start
-                    else:
-                        reverted_expiry = (date_type.fromisoformat(c_start) - timedelta(days=1)).strftime("%Y-%m-%d")
+                    reverted_expiry = (date_type.fromisoformat(c_start) - timedelta(days=1)).strftime("%Y-%m-%d")
                     sp["plan_expiry_date"] = reverted_expiry
                     changed = True
 
