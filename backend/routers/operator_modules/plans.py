@@ -61,7 +61,7 @@ async def get_operator_plans(current_user: dict = Depends(_op.require_any_staff_
     try:
         plans = await _op.db.operator_plans.find(
             {"operator_id": current_user["operator_id"], "deleted_at": None}, {"_id": 0}
-        ).to_list(100)
+        ).to_list(None)
         is_staff = current_user.get("role") == "staff"
         parsed_plans = []
         for p in plans:

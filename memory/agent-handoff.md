@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-29
+**Last Updated:** 2026-12-31
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.86
+**Latest Version:** V9.87
 **Latest Stable Update:** V9.67
 
 ---
@@ -28,7 +28,7 @@
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)
 - Plan discounts carry `discount_validity` so auto/first-invoice generation applies a subscriber discount only when the invoice tenure matches the discount's configured tenure (`get_applicable_plan_discount()` in `backend/services/invoice_helpers.py`)
-- Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs for plan rows, normalizes `YYYY-MM-DD` dates, includes optional `cable_hardware_id` and `internet_hardware_id` fields (`null` by default), and renders placeholders cleanly
+- Add/Edit Subscriber modal (`frontend/src/pages/operator/Subscribers.jsx`) uses stable `_rowKey` IDs across cached/fresh refreshes, preserves empty `plan_start_date` in edit mode, normalizes dates (`YYYY-MM-DD`/`DD-MM-YYYY`/`ISO`) & validities (`normalizeValidity`/`inferValidityFromDates`), falls back to `plan_name`/`VALIDITY_OPTIONS` when `plans` hasn't loaded or `plan_id` is missing, and includes optional `cable_hardware_id` and `internet_hardware_id` fields (`null` by default); `update_subscriber` preserves explicit `plan_expiry_date` and `get_operator_plans` returns unbounded plans (`.to_list(None)`)
 - **Suspended Subscriber Delete & Deleted Users Archive**: Non-staff operators can delete suspended (`inactive` / `suspended`) subscribers (`DELETE /api/operator/subscribers/{id}`), archiving them to per-operator `deleted_subscribers` (included in backups/cleanup) and viewing them directly on `Subscribers.jsx` via the **Deleted Users** toggle beside **Bulk Upload** (`GET /api/operator/subscribers/deleted`); active subscribers cannot be deleted directly
 - Invoice creation subscriber search (`GET /api/operator/subscribers/search` + `SearchableSubscriberSelect` in `Invoices.jsx`) includes `status` and displays `(Suspended)` after inactive/suspended subscriber names
 - Bulk upload via CSV/XLSX: columns `cable_hardware_id`, `internet_hardware_id` (optional), `plan_name_1..5`, `plan_start_date_1..5`, `tenure_1..5`, `discount_1..5`

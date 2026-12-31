@@ -134,30 +134,72 @@ const OperatorSubscribers = () => {
     } catch { return ""; }
   };
   const todayStr = () => new Date().toISOString().slice(0, 10);
+  const normalizeValidity = (val) => {
+    if (!val) return "";
+    const norm = String(val).trim().toLowerCase().replace(/[\s-]+/g, "_");
+    return VALIDITY_MONTHS[norm] ? norm : "";
+  };
+  const inferValidityFromDates = (startStr, endStr) => {
+    if (!startStr || !endStr) return "";
+    const start = new Date(`${startStr}T00:00:00Z`);
+    const end = new Date(`${endStr}T00:00:00Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+    const days = Math.round((end - start) / 86400000);
+    if (days <= 0) return "";
+    if (days <= 45) return "monthly";
+    if (days <= 120) return "quarterly";
+    if (days <= 220) return "half_yearly";
+    return "yearly";
+  };
   const toDateInputValue = (val, fallback = "") => {
     if (!val) return fallback;
     const s = String(val).trim();
-    return s.length >= 10 ? s.slice(0, 10) : fallback;
+    const ymd = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (ymd) {
+      return `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
+    }
+    const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+    }
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().slice(0, 10);
+    }
+    return fallback;
   };
   const nextRowKey = () => {
     rowKeyCounter.current += 1;
     return `plan-row-${rowKeyCounter.current}`;
   };
-  const createPlanRow = (p = {}) => {
+  const createPlanRow = (p = {}, isEdit = false, existingRowKey = null) => {
     const rawDiscount = p.discount;
     const discountVal =
       rawDiscount === 0 || rawDiscount === "0" || rawDiscount === null || rawDiscount === undefined || rawDiscount === ""
         ? ""
         : String(rawDiscount);
+    const matchedPlan = p.plan_id
+      ? plansRef.current.find(pl => pl.id === p.plan_id)
+      : (p.plan_name
+          ? plansRef.current.find(pl => (pl.name || "").toLowerCase() === String(p.plan_name).trim().toLowerCase())
+          : null);
+    const resolvedPlanId = p.plan_id || matchedPlan?.id || "";
+    const resolvedPlanName = p.plan_name || matchedPlan?.name || "";
+    const startDate = toDateInputValue(p.plan_start_date, isEdit ? "" : todayStr());
+    const expiryDate = toDateInputValue(p.plan_expiry_date, "");
+    const resolvedValidity =
+      normalizeValidity(p.selected_validity) ||
+      normalizeValidity(matchedPlan?.validity) ||
+      (isEdit ? inferValidityFromDates(startDate, expiryDate) : "");
     return {
-      _rowKey: p._rowKey || nextRowKey(),
-      plan_id: p.plan_id || "",
-      plan_name: p.plan_name || "",
-      selected_validity: p.selected_validity || "",
-      plan_start_date: toDateInputValue(p.plan_start_date, todayStr()),
-      plan_expiry_date: toDateInputValue(p.plan_expiry_date, ""),
+      _rowKey: existingRowKey || p._rowKey || nextRowKey(),
+      plan_id: resolvedPlanId,
+      plan_name: resolvedPlanName,
+      selected_validity: resolvedValidity,
+      plan_start_date: startDate,
+      plan_expiry_date: expiryDate,
       discount: discountVal,
-      discount_validity: discountVal ? (p.discount_validity || p.selected_validity || "") : "",
+      discount_validity: discountVal ? (normalizeValidity(p.discount_validity) || resolvedValidity || "") : "",
     };
   };
 
@@ -178,28 +220,41 @@ const OperatorSubscribers = () => {
     fetchDashboard();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-calculate plan_expiry_date after plan selection or start-date change
-  // Runs after state commits so `plans` is always fresh
+  // Sync plan_id / selected_validity / plan_expiry_date once plans finish loading
   useEffect(() => {
     if (!plans.length) return; // plans not loaded yet
     setFormData(prev => {
       let changed = false;
       const updated = prev.plans.map(p => {
-        if (!p.plan_id || !p.plan_start_date) return p;
-        const planDef = plans.find(pl => pl.id === p.plan_id);
-        if (!planDef) return p;
-        const validity = p.selected_validity || planDef.validity;
-        // Only auto-fill if still empty (don't overwrite a manual override)
-        if (p.plan_expiry_date) return p;
-        const calc = calcExpiry(p.plan_start_date, validity);
-        if (!calc || calc === p.plan_expiry_date) return p;
-        changed = true;
-        return { ...p, plan_expiry_date: calc };
+        let nextRow = p;
+        let planDef = p.plan_id ? plans.find(pl => pl.id === p.plan_id) : null;
+        if (!planDef && p.plan_name) {
+          planDef = plans.find(pl => (pl.name || "").toLowerCase() === p.plan_name.trim().toLowerCase());
+          if (planDef) {
+            nextRow = { ...nextRow, plan_id: planDef.id };
+            changed = true;
+          }
+        }
+        if (!planDef) return nextRow;
+
+        const validity = nextRow.selected_validity || normalizeValidity(planDef.validity);
+        if (!nextRow.selected_validity && validity) {
+          nextRow = { ...nextRow, selected_validity: validity };
+          changed = true;
+        }
+        if (nextRow.plan_start_date && !nextRow.plan_expiry_date && validity) {
+          const calc = calcExpiry(nextRow.plan_start_date, validity);
+          if (calc) {
+            nextRow = { ...nextRow, plan_expiry_date: calc };
+            changed = true;
+          }
+        }
+        return nextRow;
       });
       return changed ? { ...prev, plans: updated } : prev;
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.plans.map(p => `${p.plan_id}|${p.plan_start_date}|${p.selected_validity}`).join(','), plans]);
+  }, [formData.plans.map(p => `${p.plan_id}|${p.plan_name}|${p.plan_start_date}|${p.selected_validity}`).join(','), plans]);
 
   const fetchDashboard = async () => {
     try {
@@ -312,10 +367,19 @@ const OperatorSubscribers = () => {
       whatsapp_number: phoneDigits,
       plans: formData.plans.map(({ _rowKey, ...rest }) => {
         const disc = Math.max(0, parseFloat(rest.discount || 0) || 0);
+        const matchedPlan = plans.find(pl => pl.id === rest.plan_id);
+        const effValidity =
+          normalizeValidity(rest.selected_validity) ||
+          normalizeValidity(matchedPlan?.validity) ||
+          inferValidityFromDates(rest.plan_start_date, rest.plan_expiry_date) ||
+          null;
         return {
           ...rest,
+          selected_validity: effValidity,
+          plan_start_date: rest.plan_start_date || null,
+          plan_expiry_date: rest.plan_expiry_date || null,
           discount: disc,
-          discount_validity: disc > 0 ? (rest.discount_validity || rest.selected_validity || null) : null,
+          discount_validity: disc > 0 ? (rest.discount_validity || effValidity || null) : null,
         };
       }),
     };
@@ -391,16 +455,23 @@ const OperatorSubscribers = () => {
     }
   };
 
-  const mapSubscriberToForm = (sub) => ({
-    name: sub?.name || "",
-    whatsapp_number: sub?.whatsapp_number || "",
-    email: sub?.email || "",
-    address: sub?.address || "",
-    cable_hardware_id: sub?.cable_hardware_id || "",
-    internet_hardware_id: sub?.internet_hardware_id || "",
-    generate_first_invoice: false,
-    plans: (sub?.plans && sub.plans.length > 0 ? sub.plans : [{}]).map((p) => createPlanRow(p)),
-  });
+  const mapSubscriberToForm = (sub, existingRows = []) => {
+    const rawPlans = sub?.plans && sub.plans.length > 0
+      ? sub.plans
+      : (sub?.plan_id || sub?.plan_name
+          ? [{ plan_id: sub.plan_id, plan_name: sub.plan_name, billing_date: sub.billing_date }]
+          : [{}]);
+    return {
+      name: sub?.name || "",
+      whatsapp_number: sub?.whatsapp_number || "",
+      email: sub?.email || "",
+      address: sub?.address || "",
+      cable_hardware_id: sub?.cable_hardware_id || "",
+      internet_hardware_id: sub?.internet_hardware_id || "",
+      generate_first_invoice: false,
+      plans: rawPlans.map((p, idx) => createPlanRow(p, true, existingRows[idx]?._rowKey || null)),
+    };
+  };
 
   const openEditDialog = async (subscriber) => {
     activeEditIdRef.current = subscriber.id;
@@ -408,13 +479,15 @@ const OperatorSubscribers = () => {
     setSubFieldErrors({});
     setEditingSubscriber(subscriber);
     // Populate immediately from cached row so previous modal state never flashes
-    setFormData(mapSubscriberToForm(subscriber));
+    const initialForm = mapSubscriberToForm(subscriber);
+    setFormData(initialForm);
     setShowDialog(true);
     // Fetch fresh subscriber data so plan dates reflect latest invoice syncs
     try {
       const res = await authAxios.get(`/operator/subscribers/${subscriber.id}`);
       if (activeEditIdRef.current === subscriber.id) {
-        setFormData(mapSubscriberToForm(res.data));
+        setEditingSubscriber(res.data);
+        setFormData(prev => mapSubscriberToForm(res.data, prev.plans));
       }
     } catch {
       // Cached row already populated above
@@ -1112,13 +1185,20 @@ const OperatorSubscribers = () => {
                   {formData.plans.map((plan) => {
                     const planDef = plans.find(p => p.id === plan.plan_id);
                     const rowKey = plan._rowKey;
-                    const effectiveValidity = plan.selected_validity || planDef?.validity || "";
+                    const effectiveValidity =
+                      normalizeValidity(plan.selected_validity) ||
+                      normalizeValidity(planDef?.validity) ||
+                      inferValidityFromDates(plan.plan_start_date, plan.plan_expiry_date) ||
+                      "";
                     const baseAvail = planDef?.available_validities?.length
                       ? planDef.available_validities
-                      : planDef ? [planDef.validity] : [];
+                      : planDef ? [planDef.validity] : VALIDITY_OPTIONS.map(o => o.value);
                     const avail = effectiveValidity && !baseAvail.includes(effectiveValidity)
                       ? [...baseAvail, effectiveValidity]
                       : baseAvail;
+                    const planDisplayLabel = planDef
+                      ? `${planDef.name} — ₹${planDef.price}/${planDef.validity}`
+                      : (plan.plan_name || "");
                     return (
                       <div key={rowKey} className="p-4 bg-slate-50 rounded-lg relative border border-slate-100">
                         {formData.plans.length > 1 && (
@@ -1152,10 +1232,8 @@ const OperatorSubscribers = () => {
                                   className="w-full justify-between font-normal text-left h-10 px-3"
                                 >
                                   <span className="truncate">
-                                    {plan.plan_id
-                                      ? (planDef
-                                          ? `${planDef.name} — ₹${planDef.price}/${planDef.validity}`
-                                          : (plan.plan_name || <span className="text-muted-foreground">Select plan</span>))
+                                    {planDisplayLabel
+                                      ? planDisplayLabel
                                       : <span className="text-muted-foreground">Select plan</span>
                                     }
                                   </span>

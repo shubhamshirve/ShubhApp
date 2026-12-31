@@ -1,6 +1,18 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.86
+# Current Version: V9.87
 # Latest Stable Update: V9.67
+
+## 2026-12-31
+
+### V9.87 — Fix Edit Subscriber Modal Pre-fill & Plan Expiry Preservation
+
+- **Edit Subscriber Modal Loading (`frontend/src/pages/operator/Subscribers.jsx`)**:
+  - Updated `createPlanRow` / `mapSubscriberToForm` with `isEdit` mode so editing a subscriber does not inject `todayStr()` into missing `plan_start_date` fields, preserves `_rowKey` across cached → fresh `GET /operator/subscribers/{id}` refreshes (also updating `editingSubscriber`), and falls back to `plan_name` matching when `plan_id` is absent.
+  - Added `normalizeValidity`, `inferValidityFromDates`, and expanded `toDateInputValue` to normalize `YYYY-MM-DD`, `YYYY-M-D`, `DD-MM-YYYY`, `DD/MM/YYYY`, and ISO strings; updated the Plan display label fallback, Tenure `<Select>` `VALIDITY_OPTIONS` fallback, `useEffect` post-load plan/validity sync, and `handleSubmit` payload normalization.
+- **Backend Plan List & Explicit Expiry Preservation (`backend/routers/operator_modules/plans.py`, `backend/routers/operator_modules/subscribers.py`)**:
+  - Removed the 100-item limit in `get_operator_plans` (`.to_list(None)`) so all operator plans load in the edit modal.
+  - Updated `update_subscriber` to preserve an explicitly supplied `plan_expiry_date` instead of overwriting it when `plan_start_date` changes.
+  - Verified via `@babel/parser` (`Subscribers.jsx`), `py_compile`, and `import server`.
 
 ## 2026-12-29
 

@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.86)
+## Completed (as of V9.87)
+
+- [x] Fixed Edit Subscriber modal existing value loading (`Subscribers.jsx`: `isEdit` mode avoiding fake `todayStr()` start dates, stable `_rowKey` across fresh fetch, date/validity normalization, `plan_name` & `VALIDITY_OPTIONS` fallbacks), unbounded `get_operator_plans` (`plans.py`), and explicit `plan_expiry_date` preservation in `update_subscriber` (`subscribers.py`) (`V9.87`)
 
 - [x] Fixed off-by-one renewal billing tenure calculation (`plan_expiry_date + 1 day`) across auto-invoice generation (`cron_service.py`), monthly estimates projection (`monthly_estimates_service.py`), legacy cancel-revert fallback (`invoice_helpers.py`), and frontend month-clamped invoice/subscriber date helpers (`Invoices.jsx`, `Subscribers.jsx`) (`V9.86`)
 
