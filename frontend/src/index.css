@@ -118,12 +118,12 @@ code, .font-mono {
 
 /* Card hover effect */
 .card-hover {
-    transition: all 0.2s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    border-color: #cbd5e1;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 /* Table styles */
@@ -132,7 +132,7 @@ code, .font-mono {
 }
 
 .data-table td {
-    @apply px-4 py-3 border-b border-slate-100;
+    @apply px-4 py-3 border-b border-slate-100 tabular-nums;
 }
 
 .data-table tr:hover td {
@@ -168,23 +168,23 @@ code, .font-mono {
     @apply bg-orange-100 text-orange-700 px-2 py-1 rounded-full text-xs font-medium;
 }
 
-/* Input focus */
-input:focus, select:focus, textarea:focus {
+/* Input keyboard focus */
+input:focus-visible, select:focus-visible, textarea:focus-visible {
     @apply ring-2 ring-slate-400 ring-offset-2 outline-none;
 }
 
 /* Button transitions */
 button {
-    @apply transition-all duration-200;
+    @apply transition-colors duration-150;
 }
 
 button:active {
-    transform: scale(0.98);
+    transform: scale(0.99);
 }
 
 /* Sidebar link styles */
 .sidebar-link {
-    @apply flex items-center gap-3 px-4 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all duration-200;
+    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors duration-150;
 }
 
 .sidebar-link.active {
@@ -193,21 +193,21 @@ button:active {
 
 /* KPI Card */
 .kpi-card {
-    @apply bg-white border border-slate-200 rounded-lg p-5 shadow-sm hover:shadow-md transition-shadow duration-200;
+    @apply bg-white border border-slate-200 rounded-lg p-5 shadow-sm;
 }
 
 .kpi-card .kpi-value {
-    @apply text-2xl font-bold text-slate-900;
+    @apply text-2xl font-bold text-slate-900 tabular-nums tracking-tight;
     font-family: 'Outfit', sans-serif;
 }
 
 .kpi-card .kpi-label {
-    @apply text-sm text-slate-500 mt-1;
+    @apply text-xs font-medium text-slate-500 mt-1;
 }
 
 /* Read-only banner */
 .read-only-banner {
-    @apply bg-amber-50 border-l-4 border-amber-500 p-4 mb-6;
+    @apply rounded-lg border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-4 py-3 mb-6;
 }
 
 /* Form section */

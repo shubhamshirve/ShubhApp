@@ -267,27 +267,27 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#EFEFEF] flex items-center justify-center p-4 py-8">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 py-8">
       <div className="w-full max-w-lg">
         {/* Logo */}
         <div className="text-center mb-8">
-          <img src="/ebill-logo.svg" alt="E-Bill" className="w-16 h-16 mx-auto mb-4" />
-          <h1 className="text-2xl font-heading font-bold text-[#004080]">Register as Operator</h1>
-          <p className="text-slate-500 mt-1">Start with a 3-day trial on our Starter plan</p>
+          <img src="/ebill-logo.svg" alt="E-Bill" className="w-16 h-16 mx-auto mb-3" />
+          <h1 className="text-2xl font-heading font-bold text-slate-900">Register as Operator</h1>
+          <p className="text-sm text-slate-500 mt-1">Start with a 3-day trial on our Starter plan</p>
         </div>
 
         {step === 1 ? (
           /* ── Step 1: Registration Form ── */
-          <Card className="border-slate-200 shadow-lg">
+          <Card className="border-slate-200 shadow-sm">
             <CardHeader className="space-y-1 pb-4">
-              <CardTitle className="text-xl font-heading text-[#004080]">Create your account</CardTitle>
+              <CardTitle className="text-xl font-heading text-slate-900">Create your account</CardTitle>
               <CardDescription>Fill in your business details to get started</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="company_name" className="text-[#004080]">Business Name *</Label>
+                    <Label htmlFor="company_name" className="text-slate-700">Business Name *</Label>
                     <Input
                       id="company_name"
                       name="company_name"
@@ -302,7 +302,7 @@ const Register = () => {
                     <FieldError name="company_name" />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="owner_name" className="text-[#004080]">Owner Name *</Label>
+                    <Label htmlFor="owner_name" className="text-slate-700">Owner Name *</Label>
                     <Input
                       id="owner_name"
                       name="owner_name"
@@ -320,7 +320,7 @@ const Register = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="email" className="text-[#004080]">Email *</Label>
+                    <Label htmlFor="email" className="text-slate-700">Email *</Label>
                     <Input
                       id="email"
                       name="email"
@@ -374,6 +374,7 @@ const Register = () => {
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                       >
@@ -403,7 +404,7 @@ const Register = () => {
                 {/* KYC Information Section */}
                 <div className="border-t border-slate-200 pt-4 mt-4">
                   <div className="flex items-center gap-2 mb-3">
-                    <Building2 className="w-4 h-4 text-[#004080]" />
+                    <Building2 className="w-4 h-4 text-slate-600" />
                     <p className="text-sm font-medium text-slate-700">KYC Information (Optional)</p>
                   </div>
                   <div className="space-y-4">
@@ -491,7 +492,7 @@ const Register = () => {
                     className="flex items-center justify-between w-full text-left"
                   >
                     <div className="flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-[#004080]" />
+                      <CreditCard className="w-4 h-4 text-slate-600" />
                       <span className="text-sm font-medium text-slate-700">Bank Account Details (Optional)</span>
                     </div>
                     {showBankDetails ? (
@@ -585,8 +586,7 @@ const Register = () => {
 
                 <Button
                   type="submit"
-                  className="w-full text-white"
-                  style={{ backgroundColor: '#0066B2' }}
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
                   disabled={loading}
                   data-testid="register-submit"
                 >
@@ -607,13 +607,13 @@ const Register = () => {
               <div className="mt-6 text-center">
                 <p className="text-sm text-slate-500">
                   Already have an account?{" "}
-                  <Link to="/login" className="text-[#0066B2] hover:text-[#004080] font-medium">Sign in</Link>
+                  <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">Sign in</Link>
                 </p>
               </div>
 
-              <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-100">
-                <p className="text-sm font-medium text-[#004080] mb-1">3-Day Trial Includes:</p>
-                <ul className="text-xs text-[#0066B2] space-y-1">
+              <div className="mt-6 p-4 bg-blue-50/70 rounded-lg border border-blue-200">
+                <p className="text-sm font-medium text-slate-900 mb-1">3-Day Trial Includes:</p>
+                <ul className="text-xs text-slate-600 space-y-1">
                   <li>• Full access to Starter plan features</li>
                   <li>• No credit card required</li>
                   <li>• Upgrade anytime to continue after trial</li>
@@ -628,12 +628,13 @@ const Register = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  aria-label="Back to registration form"
                   onClick={() => { setStep(1); setOtp(["", "", "", "", "", ""]); }}
                   className="text-slate-400 hover:text-slate-600 transition-colors"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <CardTitle className="text-xl font-heading">Verify Your Number</CardTitle>
+                <CardTitle className="text-xl font-heading">Verify Your Email</CardTitle>
               </div>
               <CardDescription>
                 {otpSent ? (

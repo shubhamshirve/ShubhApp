@@ -1,8 +1,18 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.88
+# Current Version: V9.89
 # Latest Stable Update: V9.67
 
 ## 2027-01-01
+
+### V9.89 — UI/UX Polish Phase 1 & Phase 2 (Shared Shell, Public Invoice & Auth Screens)
+
+- **Shared CSS & App Shell (`frontend/src/index.css`, `frontend/src/components/Layout.jsx`)**:
+  - Aligned global styles to `design_guidelines.json` (Swiss & High-Contrast `#0F172A` / `#2563EB` / `#10B981` / `#F8FAFC` / `#E2E8F0` tokens): flat `1px` bordered `.card-hover` surfaces, `tabular-nums` on `.data-table td` and `.kpi-card .kpi-value`, `:focus-visible` outlines, `150ms` button transitions, and refined `.sidebar-link` / `.read-only-banner` styling.
+  - Extracted shared `AppBanners` component unifying Demo Account, Maintenance Mode (`amber-50`), and responsive Read-Only Mode banners across `AdminLayout` and `OperatorLayout`; migrated sidebar branding/impersonation colors from `#004080`/`#0066B2`/`indigo-600` to `slate-900`/`blue-50`; added `aria-label` accessibility attributes on mobile sidebar controls.
+- **Public Invoice & Auth Entry Screens (`frontend/src/pages/Login.jsx`, `frontend/src/pages/Register.jsx`, `frontend/src/pages/PublicInvoice.jsx`, `frontend/src/pages/ForgotPassword.jsx`)**:
+  - Replaced legacy blue/indigo linear gradients, `backdrop-blur-sm`, and heavy drop shadows across Login, Register, Forgot Password, and Public Invoice with solid `bg-slate-900` headers/panels, `bg-slate-50` canvas, crisp `bg-white` `border-slate-200` cards, `slate-900`/`blue-600` CTAs, `tabular-nums` numbers/OTP fields, `#0F172A` checkout `themeColor`, and `pb-24 sm:pb-4` mobile sticky-footer clearance on Public Invoice.
+  - Fixed Register Step 2 heading (`"Verify Your Email"`) and added `aria-label` attributes on password toggles, back buttons, and the Public Invoice UPI modal close button.
+  - Verified all 5 modified `.jsx` files with `@babel/parser`, `src/index.css` brace balance, and zero remaining legacy `#004080`/`#0066B2`/`indigo-*`/`linear-gradient` occurrences in the updated files.
 
 ### V9.88 — Show Subscriber Name with Mobile Number in WhatsApp Stats Message Logs
 

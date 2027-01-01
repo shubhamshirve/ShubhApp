@@ -98,60 +98,60 @@ const ForgotPassword = () => {
     <div className="min-h-screen flex">
       {/* Left side - Branding */}
       <div 
-        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12"
-        style={{ background: 'linear-gradient(135deg, #0066B2 0%, #004080 100%)' }}
+        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-slate-900 border-r border-slate-800"
+
       >
-        <div className="max-w-md text-center text-white">
+        <div className="max-w-md text-center text-white"><div className="w-28 h-28 mx-auto mb-6 bg-white rounded-xl p-3 flex items-center justify-center border border-slate-200 shadow-sm">
           <img 
             src="/ebill-logo.svg" 
             alt="E-Bill" 
-            className="w-32 h-32 mx-auto mb-6"
+            className="w-full h-full object-contain"
           />
-          <h1 className="text-4xl font-bold mb-4">E-Bill</h1>
-          <p className="text-xl mb-8 text-blue-100">ISP & Cable Billing Solutions</p>
+          </div><h1 className="text-4xl font-heading font-bold tracking-tight mb-3">E-Bill</h1>
+          <p className="text-lg mb-8 text-slate-300">ISP & Cable Billing Solutions</p>
           
-          <div className="space-y-3">
-            <div className={`flex items-center gap-3 p-3 rounded-lg ${step >= 1 ? 'bg-white/20' : 'bg-white/5'}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 1 ? 'bg-[#44AB62]' : 'bg-white/20'}`}>
+          <div className="space-y-3 text-left">
+            <div className={`flex items-center gap-3 p-3 rounded-lg border ${step >= 1 ? 'bg-white/10 border-white/15' : 'bg-white/5 border-white/5'}`}>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 tabular-nums ${step > 1 ? 'bg-emerald-600' : 'bg-white/15'}`}>
                 {step > 1 ? <Check className="w-4 h-4 text-white" /> : <span className="text-sm">1</span>}
               </div>
               <span className="text-sm">Enter your email</span>
             </div>
-            <div className={`flex items-center gap-3 p-3 rounded-lg ${step >= 2 ? 'bg-white/20' : 'bg-white/5'}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step > 2 ? 'bg-[#44AB62]' : step >= 2 ? 'bg-white/20' : 'bg-white/5'}`}>
+            <div className={`flex items-center gap-3 p-3 rounded-lg border ${step >= 2 ? 'bg-white/10 border-white/15' : 'bg-white/5 border-white/5'}`}>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 tabular-nums ${step > 2 ? 'bg-emerald-600' : step >= 2 ? 'bg-white/15' : 'bg-white/5'}`}>
                 {step > 2 ? <Check className="w-4 h-4 text-white" /> : <span className="text-sm">2</span>}
               </div>
               <span className="text-sm">Verify OTP</span>
             </div>
-            <div className={`flex items-center gap-3 p-3 rounded-lg ${step >= 3 ? 'bg-white/20' : 'bg-white/5'}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center ${step === 3 ? 'bg-white/20' : 'bg-white/5'}`}>
+            <div className={`flex items-center gap-3 p-3 rounded-lg border ${step >= 3 ? 'bg-white/10 border-white/15' : 'bg-white/5 border-white/5'}`}>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 tabular-nums ${step === 3 ? 'bg-white/15' : 'bg-white/5'}`}>
                 <span className="text-sm">3</span>
               </div>
               <span className="text-sm">Set new password</span>
             </div>
           </div>
           
-          <p className="mt-8 text-sm text-blue-200">by Teasy Services</p>
+          <p className="mt-8 text-sm text-slate-400">by Teasy Services</p>
         </div>
       </div>
 
       {/* Right side - Form */}
-      <div className="flex-1 flex items-center justify-center p-6 bg-[#EFEFEF]">
+      <div className="flex-1 flex items-center justify-center p-6 bg-slate-50">
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="text-center mb-8 lg:hidden">
-            <img src="/ebill-logo.svg" alt="E-Bill" className="w-20 h-20 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-[#004080]">E-Bill</h1>
-            <p className="text-[#0066B2] mt-1">Password Recovery</p>
+            <img src="/ebill-logo.svg" alt="E-Bill" className="w-16 h-16 mx-auto mb-3" />
+            <h1 className="text-2xl font-heading font-bold text-slate-900">E-Bill</h1>
+            <p className="text-sm text-slate-600 mt-1">Password Recovery</p>
           </div>
 
-          <Card className="border-slate-200 shadow-lg">
+          <Card className="border-slate-200 shadow-sm bg-white">
             <CardHeader className="space-y-1 pb-4">
-              <Link to="/login" className="inline-flex items-center text-sm text-[#0066B2] hover:text-[#004080] mb-2">
+              <Link to="/login" className="inline-flex items-center text-sm font-medium text-blue-600 hover:text-blue-700 mb-2">
                 <ArrowLeft className="w-4 h-4 mr-1" />
                 Back to Login
               </Link>
-              <CardTitle className="text-xl font-bold text-[#004080]">
+              <CardTitle className="text-xl font-heading font-bold text-slate-900">
                 {step === 1 && "Forgot Password"}
                 {step === 2 && "Verify OTP"}
                 {step === 3 && "Set New Password"}
@@ -167,7 +167,7 @@ const ForgotPassword = () => {
               {step === 1 && (
                 <form onSubmit={handleRequestOTP} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="email" className="text-[#004080]">Email Address</Label>
+                    <Label htmlFor="email" className="text-slate-700 font-medium">Email Address</Label>
                     <Input
                       id="email"
                       type="email"
@@ -175,21 +175,21 @@ const ForgotPassword = () => {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
-                      className="border-slate-300 focus:border-[#0066B2]"
+
                     />
                   </div>
 
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                    <div className="flex items-center gap-2 font-medium text-[#004080]">
-                      <Mail className="w-4 h-4" />
+                    <div className="flex items-center gap-2 font-medium text-slate-800">
+                      <Mail className="w-4 h-4 text-slate-500" />
                       Recovery OTP will be sent to your email.
                     </div>
                   </div>
 
                   <Button
                     type="submit"
-                    className="w-full text-white"
-                    style={{ backgroundColor: '#0066B2' }}
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+
                     disabled={loading}
                   >
                     {loading ? (
@@ -208,7 +208,7 @@ const ForgotPassword = () => {
               {step === 2 && (
                 <form onSubmit={handleVerifyOTP} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="otp" className="text-[#004080]">Enter 6-digit OTP</Label>
+                    <Label htmlFor="otp" className="text-slate-700 font-medium">Enter 6-digit OTP</Label>
                     <Input
                       id="otp"
                       type="text"
@@ -217,14 +217,14 @@ const ForgotPassword = () => {
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       maxLength={6}
                       required
-                      className="text-center text-2xl tracking-widest border-slate-300 focus:border-[#0066B2]"
+                      className="text-center text-2xl font-mono tabular-nums tracking-widest"
                     />
                   </div>
 
                   <Button
                     type="submit"
-                    className="w-full text-white"
-                    style={{ backgroundColor: '#0066B2' }}
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+
                     disabled={loading}
                   >
                     {loading ? (
@@ -242,7 +242,7 @@ const ForgotPassword = () => {
                       type="button"
                       onClick={handleResendOTP}
                       disabled={loading}
-                      className="text-sm text-[#0066B2] hover:text-[#004080]"
+                      className="text-sm font-medium text-blue-600 hover:text-blue-700"
                     >
                       Didn't receive code? Resend
                     </button>
@@ -254,7 +254,7 @@ const ForgotPassword = () => {
               {step === 3 && (
                 <form onSubmit={handleResetPassword} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="newPassword" className="text-[#004080]">New Password</Label>
+                    <Label htmlFor="newPassword" className="text-slate-700 font-medium">New Password</Label>
                     <Input
                       id="newPassword"
                       type="password"
@@ -263,12 +263,12 @@ const ForgotPassword = () => {
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="border-slate-300 focus:border-[#0066B2]"
+
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="confirmPassword" className="text-[#004080]">Confirm Password</Label>
+                    <Label htmlFor="confirmPassword" className="text-slate-700 font-medium">Confirm Password</Label>
                     <Input
                       id="confirmPassword"
                       type="password"
@@ -277,14 +277,14 @@ const ForgotPassword = () => {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="border-slate-300 focus:border-[#0066B2]"
+
                     />
                   </div>
 
                   <Button
                     type="submit"
-                    className="w-full text-white"
-                    style={{ backgroundColor: '#44AB62' }}
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+
                     disabled={loading}
                   >
                     {loading ? (

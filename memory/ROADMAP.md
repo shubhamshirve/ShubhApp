@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.88)
+## Completed (as of V9.89)
+
+- [x] Applied UI/UX Polish Phase 1 & Phase 2 (`index.css`, `Layout.jsx`, `Login.jsx`, `Register.jsx`, `PublicInvoice.jsx`, `ForgotPassword.jsx`) aligned with `design_guidelines.json` Swiss & High-Contrast palette, `AppBanners` extraction, `tabular-nums`, `:focus-visible`, and `aria-label` improvements (`V9.89`)
 
 - [x] Displayed `subscriber_name` alongside mobile number (`recipient_phone`) in Admin and Operator `WhatsAppStats.jsx` message logs & detail modals, backed by batched `enrich_whatsapp_log_subscriber_names()` (`whatsapp_service.py`), `subscriber_name` search filtering, and `subscriber_id`/`subscriber_name` logging across manual/remind-all/cron sends (`V9.88`)
 

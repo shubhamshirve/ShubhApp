@@ -71,11 +71,11 @@ const AdminSidebar = ({ isOpen, onClose }) => {
         <div className="flex flex-col h-full">
           {/* Header */}
           <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200">
-            <Link to="/admin" className="flex items-center gap-2">
+            <Link to="/admin" className="flex items-center gap-2.5">
               <img src="/ebill-logo.svg" alt="E-Bill" className="w-8 h-8" />
-              <span className="font-heading font-bold text-[#004080]">E-Bill</span>
+              <span className="font-heading font-bold text-lg text-slate-900 tracking-tight">E-Bill</span>
             </Link>
-            <button onClick={onClose} className="lg:hidden p-1 hover:bg-slate-100 rounded">
+            <button onClick={onClose} aria-label="Close navigation menu" className="lg:hidden p-1.5 hover:bg-slate-100 rounded-md">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -83,7 +83,7 @@ const AdminSidebar = ({ isOpen, onClose }) => {
           {/* User info */}
           <div className="px-4 py-4 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-[#0066B2] rounded-full flex items-center justify-center">
+              <div className="w-10 h-10 bg-slate-900 rounded-full flex items-center justify-center shrink-0">
                 <span className="text-white font-medium text-sm">
                   {user?.name?.charAt(0).toUpperCase()}
                 </span>
@@ -186,18 +186,18 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
       `}>
         <div className="flex flex-col h-full">
           <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200">
-            <Link to="/operator" className="flex items-center gap-2">
+            <Link to="/operator" className="flex items-center gap-2.5">
               <img src="/ebill-logo.svg" alt="E-Bill" className="w-8 h-8" />
-              <span className="font-heading font-bold text-[#004080]">E-Bill</span>
+              <span className="font-heading font-bold text-lg text-slate-900 tracking-tight">E-Bill</span>
             </Link>
-            <button onClick={onClose} className="lg:hidden p-1 hover:bg-slate-100 rounded">
+            <button onClick={onClose} aria-label="Close navigation menu" className="lg:hidden p-1.5 hover:bg-slate-100 rounded-md">
               <X className="w-5 h-5" />
             </button>
           </div>
 
           <div className="px-4 py-4 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-[#0066B2] rounded-full flex items-center justify-center">
+              <div className="w-10 h-10 bg-slate-900 rounded-full flex items-center justify-center shrink-0">
                 <span className="text-white font-medium text-sm">
                   {user?.name?.charAt(0).toUpperCase()}
                 </span>
@@ -210,9 +210,9 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
           </div>
 
           {user?.is_demo && (
-            <div className="mx-3 mt-3 p-2.5 bg-indigo-50 border border-indigo-200 rounded-lg" data-testid="demo-sidebar-badge">
-              <p className="text-xs font-semibold text-indigo-800">Demo Account</p>
-              <p className="text-[11px] text-indigo-700 mt-0.5">Sample data · Edits disabled</p>
+            <div className="mx-3 mt-3 p-2.5 bg-blue-50 border border-blue-200 rounded-lg" data-testid="demo-sidebar-badge">
+              <p className="text-xs font-semibold text-slate-900">Demo Account</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">Sample data · Edits disabled</p>
             </div>
           )}
 
@@ -261,6 +261,65 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
   );
 };
 
+const AppBanners = ({ user, appState, effectiveReadOnly = false, onNavigateSupport, onNavigateSubscription }) => (
+  <>
+    {user?.is_demo && (
+      <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-3 animate-fade-in" data-testid="demo-account-banner">
+        <p className="font-semibold text-sm text-slate-900">Demo Account Mode</p>
+        <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+          You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
+        </p>
+      </div>
+    )}
+    {appState?.maintenance_mode && (
+      <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 animate-fade-in">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-700 mt-0.5 shrink-0" />
+          <div>
+            <p className="font-semibold text-amber-900">Maintenance Mode Active</p>
+            <p className="text-sm text-amber-800 mt-0.5">
+              {appState?.maintenance_message || "The app is under maintenance. Updates and automation are temporarily paused."}
+            </p>
+          </div>
+        </div>
+      </div>
+    )}
+    {effectiveReadOnly && !appState?.maintenance_mode && (
+      <div className="read-only-banner animate-fade-in">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+            <div>
+              <p className="font-medium text-amber-900">Your account is in read-only mode</p>
+              <p className="text-sm text-amber-700">Please renew your subscription to continue using all features.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onNavigateSupport}
+              data-testid="readonly-support-btn"
+            >
+              Support
+            </Button>
+            {user?.role !== "staff" && (
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                size="sm"
+                onClick={onNavigateSubscription}
+                data-testid="renew-now-banner-btn"
+              >
+                Renew Now
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+  </>
+);
+
 export const AdminLayout = ({ children, title }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { authAxios, user } = useAuth();
@@ -285,6 +344,7 @@ export const AdminLayout = ({ children, title }) => {
         <header className="h-16 bg-white border-b border-slate-200 flex items-center px-4 lg:px-8 sticky top-0 z-30 min-w-0">
           <button 
             onClick={() => setSidebarOpen(true)}
+            aria-label="Open navigation menu"
             className="lg:hidden p-2 hover:bg-slate-100 rounded-lg mr-3 shrink-0"
             data-testid="mobile-menu-btn"
           >
@@ -293,27 +353,7 @@ export const AdminLayout = ({ children, title }) => {
           <h1 className="text-lg sm:text-xl font-heading font-bold text-slate-900 truncate">{title}</h1>
         </header>
         <main className="flex-1 p-4 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
-          {user?.is_demo && (
-            <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 shadow-sm animate-fade-in" data-testid="demo-account-banner">
-              <p className="font-semibold text-sm text-indigo-900">Demo Account Mode</p>
-              <p className="text-xs sm:text-sm text-indigo-700">
-                You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
-              </p>
-            </div>
-          )}
-          {appState?.maintenance_mode && (
-            <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-700 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-amber-900">Maintenance Mode Active</p>
-                  <p className="text-sm text-amber-800">
-                    {appState?.maintenance_message || "The app is under maintenance. Updates and automation are temporarily paused."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          <AppBanners user={user} appState={appState} />
           {children}
         </main>
       </div>
@@ -364,12 +404,12 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
       />
       <div className="flex-1 flex flex-col min-w-0">
         {isImpersonating && (
-          <div className="bg-indigo-600 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm sticky top-0 z-40" data-testid="impersonation-banner">
+          <div className="bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm sticky top-0 z-40 border-b border-slate-800" data-testid="impersonation-banner">
             <span className="min-w-0 break-words">You are viewing this panel as <strong>{user.name}</strong> (impersonating)</span>
             <Button
               size="sm"
               variant="secondary"
-              className="bg-white text-indigo-700 hover:bg-indigo-50 h-7 text-xs shrink-0"
+              className="bg-white text-slate-900 hover:bg-slate-100 h-7 text-xs shrink-0"
               onClick={handleReturnToAdmin}
               data-testid="return-to-admin-btn"
             >
@@ -380,6 +420,7 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
         <header className="h-16 bg-white border-b border-slate-200 flex items-center px-4 lg:px-8 sticky top-0 z-30 min-w-0">
           <button 
             onClick={() => setSidebarOpen(true)}
+            aria-label="Open navigation menu"
             className="lg:hidden p-2 hover:bg-slate-100 rounded-lg mr-3 shrink-0"
             data-testid="mobile-menu-btn"
           >
@@ -388,58 +429,13 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
           <h1 className="text-lg sm:text-xl font-heading font-bold text-slate-900 truncate">{title}</h1>
         </header>
         <main className="flex-1 p-4 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0">
-          {user?.is_demo && (
-            <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 shadow-sm animate-fade-in" data-testid="demo-account-banner">
-              <p className="font-semibold text-sm text-indigo-900">Demo Account Mode</p>
-              <p className="text-xs sm:text-sm text-indigo-700">
-                You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
-              </p>
-            </div>
-          )}
-          {appState?.maintenance_mode && (
-            <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 shadow-sm animate-fade-in">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-red-600 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-red-800">App Under Maintenance</p>
-                  <p className="text-sm text-red-700">
-                    {appState?.maintenance_message || "The app is under maintenance. Updates and automation are temporarily paused."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-          {effectiveReadOnly && !appState?.maintenance_mode && (
-            <div className="read-only-banner mb-6 animate-fade-in">
-              <div className="flex items-center gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-600" />
-                <div>
-                  <p className="font-medium text-amber-800">Your account is in read-only mode</p>
-                  <p className="text-sm text-amber-700">Please renew your subscription to continue using all features.</p>
-                </div>
-                <div className="ml-auto flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate("/operator/support")}
-                    data-testid="readonly-support-btn"
-                  >
-                    Support
-                  </Button>
-                  {user?.role !== "staff" && (
-                    <Button 
-                      className="bg-amber-600 hover:bg-amber-700" 
-                      size="sm"
-                      onClick={() => navigate("/operator/subscription")}
-                      data-testid="renew-now-banner-btn"
-                    >
-                      Renew Now
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
+          <AppBanners
+            user={user}
+            appState={appState}
+            effectiveReadOnly={effectiveReadOnly}
+            onNavigateSupport={() => navigate("/operator/support")}
+            onNavigateSubscription={() => navigate("/operator/subscription")}
+          />
           {children}
         </main>
       </div>
