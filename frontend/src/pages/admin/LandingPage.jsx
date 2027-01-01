@@ -256,7 +256,7 @@ const AdminLandingPage = () => {
             <Button
               onClick={handleSave}
               disabled={saving}
-              className="gap-2 bg-[#2563eb] hover:bg-blue-700 text-white"
+              className="gap-2 bg-slate-900 hover:bg-slate-800 text-white"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Save Changes

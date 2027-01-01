@@ -142,7 +142,7 @@ export default function PublicInvoice() {
           email: orderData.subscriber_email,
           contact: orderData.subscriber_phone,
         },
-        themeColor: "#2563EB",
+        themeColor: "#0F172A",
         onRazorpayVerify: async (response) => {
           try {
             await axios.post(
@@ -302,7 +302,7 @@ export default function PublicInvoice() {
                 {acceptUpi && (
                   <button
                     onClick={() => setShowUpiModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
                   >
                     <Smartphone className="w-4 h-4" />
                     <span className="hidden sm:inline">Pay with UPI</span>
@@ -313,7 +313,7 @@ export default function PublicInvoice() {
                   <button
                     onClick={handlePayNow}
                     disabled={paying}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-white bg-[#2563eb] rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors disabled:opacity-50"
                   >
                     {paying ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
                     <span className="hidden sm:inline">Pay Online</span>
@@ -344,7 +344,7 @@ export default function PublicInvoice() {
           )}
 
           {/* Header */}
-          <div className="bg-[#2563eb] px-6 sm:px-8 py-6 sm:py-7 border-b border-blue-700">
+          <div className="bg-slate-900 px-6 sm:px-8 py-6 sm:py-7 border-b border-slate-800">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3">
@@ -357,13 +357,13 @@ export default function PublicInvoice() {
                   )}
                   <div>
                     <h1 className="text-white text-2xl sm:text-3xl font-heading font-bold tracking-tight">INVOICE</h1>
-                    <p className="text-blue-100 text-sm mt-0.5 font-mono">#{invoice.invoice_number}</p>
+                    <p className="text-slate-300 text-sm mt-0.5 font-mono">#{invoice.invoice_number}</p>
                   </div>
                 </div>
               </div>
               <div className="text-left sm:text-right">
                 <StatusBadge status={isOverdue ? "overdue" : invoice.status} />
-                <p className="text-blue-100 text-xs mt-2 tabular-nums">
+                <p className="text-slate-300 text-xs mt-2 tabular-nums">
                   Issued: {formatDate(invoice.invoice_date || invoice.created_at)}
                 </p>
               </div>
@@ -734,7 +734,7 @@ export default function PublicInvoice() {
             {acceptUpi && (
               <button
                 onClick={() => setShowUpiModal(true)}
-                className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-lg transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
               >
                 <Smartphone className="w-5 h-5" />
                 Pay with UPI
@@ -744,7 +744,7 @@ export default function PublicInvoice() {
               <button
                 onClick={handlePayNow}
                 disabled={paying}
-                className="flex-1 flex items-center justify-center gap-2 bg-[#2563eb] hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50"
               >
                 {paying ? <Loader2 className="w-5 h-5 animate-spin" /> : <CreditCard className="w-5 h-5" />}
                 Pay Online

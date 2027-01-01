@@ -193,11 +193,11 @@ const OperatorDashboard = () => {
         {/* Revenue Card & Monthly Financials (Operator only — hidden from Staff) */}
         {!isStaff && (
           <>
-            <Card className="bg-[#2563eb] border-blue-700 text-white shadow-sm">
+            <Card className="bg-slate-900 border-slate-800 text-white shadow-sm">
               <CardContent className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <p className="text-blue-100 text-sm mb-1">Invoice Revenue (Collected)</p>
+                    <p className="text-slate-300 text-sm mb-1">Invoice Revenue (Collected)</p>
                     <p
                       className="text-3xl sm:text-4xl font-bold font-heading tracking-tight tabular-nums"
                       data-testid={showRevenue ? "revenue-value-amount" : "revenue-value-masked"}
@@ -206,7 +206,7 @@ const OperatorDashboard = () => {
                         ? `₹${Number(stats?.total_revenue || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                         : "₹ ••••••"}
                     </p>
-                    <p className="text-blue-200 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
+                    <p className="text-slate-400 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
                   </div>
                   <div className="flex items-center gap-3 ml-auto">
                     <Button

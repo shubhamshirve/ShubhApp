@@ -164,7 +164,7 @@ const OperatorSubscription = () => {
       name: orderData.name || "E-Bill",
       description: orderData.description || "Monthly Recurring",
       prefill: orderData.prefill || {},
-      themeColor: "#2563EB",
+      themeColor: "#0f172a",
       onRazorpayVerify: async (response) => {
         try {
           await authAxios.post(
@@ -317,7 +317,7 @@ const OperatorSubscription = () => {
         name: orderData.name,
         description: orderData.description,
         prefill: orderData.prefill,
-        themeColor: "#2563EB",
+        themeColor: "#0F172A",
         onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(

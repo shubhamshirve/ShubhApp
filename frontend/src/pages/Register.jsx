@@ -586,7 +586,7 @@ const Register = () => {
 
                 <Button
                   type="submit"
-                  className="w-full bg-[#2563eb] hover:bg-blue-700 text-white"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
                   disabled={loading}
                   data-testid="register-submit"
                 >

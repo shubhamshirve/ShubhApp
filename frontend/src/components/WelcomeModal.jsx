@@ -72,7 +72,7 @@ const WelcomeModal = () => {
           </p>
         </div>
         <div className="flex justify-end pt-2">
-          <Button onClick={handleClose} className="bg-[#2563eb] hover:bg-blue-700 text-white">
+          <Button onClick={handleClose} className="bg-slate-900 hover:bg-slate-800 text-white">
             Got it
           </Button>
         </div>

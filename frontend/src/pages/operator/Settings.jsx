@@ -463,13 +463,13 @@ const OperatorSettings = () => {
                         onClick={() => setInvoiceForm(prev => ({ ...prev, invoice_template: "classic" }))}
                         className={`relative text-left rounded-xl border-2 overflow-hidden transition-all ${
                           invoiceForm.invoice_template === "classic"
-                            ? "border-[#2563eb] shadow-md"
+                            ? "border-slate-900 shadow-md"
                             : "border-slate-200 hover:border-slate-400"
                         }`}
                       >
                         {/* Mini preview */}
                         <div className="bg-white p-3">
-                          <div className="bg-[#2563eb] h-5 rounded-sm mb-2 flex items-center px-2">
+                          <div className="bg-slate-900 h-5 rounded-sm mb-2 flex items-center px-2">
                             <div className="w-16 h-1.5 bg-white/70 rounded" />
                             <div className="ml-auto w-10 h-1.5 bg-white/40 rounded" />
                           </div>
@@ -832,7 +832,7 @@ const OperatorSettings = () => {
                     }`}
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 rounded-lg bg-[#2563eb]" />
+                      <div className="w-10 h-10 rounded-lg bg-slate-900" />
                       <div>
                         <p className="font-semibold text-slate-900">Modern</p>
                         <p className="text-xs text-slate-500">Fresh blue theme (Default)</p>

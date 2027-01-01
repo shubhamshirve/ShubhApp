@@ -54,7 +54,7 @@ export function RemindersTab({
                     onClick={() => toggleReminderBeforeDay(d)}
                     className={`px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${
                       reminderSettings.remind_before_due.includes(d)
-                        ? "bg-[#2563eb] text-white border-[#2563eb]"
+                        ? "bg-slate-900 text-white border-slate-900"
                         : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
                     }`}
                   >

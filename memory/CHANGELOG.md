@@ -1,17 +1,14 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.91
+# Current Version: V9.92
 # Latest Stable Update: V9.67
 
 ## 2027-01-01
 
-### V9.91 — Restore `#2563EB` Primary Brand Theme Across Shell, Buttons & Dashboards
+### V9.92 — Revert V9.91 (`#2563EB` Primary Theme) Back to V9.90
 
-- **Global CSS & App Shell (`frontend/src/index.css`, `frontend/src/components/Layout.jsx`, `frontend/src/lib/paymentCheckout.js`)**:
-  - Updated CSS custom properties (`--primary: 221 83% 53%`, `--primary-foreground: 0 0% 100%`, `--ring: 221 83% 53%`), `input:focus-visible` ring (`ring-blue-500`), and `.sidebar-link.active` (`bg-[#2563eb] hover:bg-blue-700`) so default `<Button>` controls and active sidebar links consistently use `#2563EB`.
-  - Updated `Layout.jsx` sidebar logo title (`E-Bill`), user avatar badges, Demo Account indicator, and impersonation banner from `slate-900` to `#2563eb`, plus `paymentCheckout.js` default `themeColor` to `#2563eb`.
-- **Auth, Public Invoice, Operator & Admin Views (`Login.jsx`, `Register.jsx`, `ForgotPassword.jsx`, `PublicInvoice.jsx`, `operator/*`, `admin/*`, `WelcomeModal.jsx`)**:
-  - Switched left auth branding panels (`Login.jsx`, `ForgotPassword.jsx`), `PublicInvoice.jsx` header & `"Pay Online"` CTAs (`bg-emerald-600` for `"Pay with UPI"`), Revenue hero cards (`operator/Dashboard.jsx`, `admin/Dashboard.jsx`), support chat bubbles/actions, gateway checkout `themeColor` values (`#2563EB`), print headers (`Payments.jsx`), settings toggle pills (`GeneralTab.jsx`, `RemindersTab.jsx`, `EmailTab.jsx`, `operator/Settings.jsx`), and primary page/modal buttons (`Operators.jsx`, `SaaSPlans.jsx`, `LandingPage.jsx`, `Wallet.jsx`, `WelcomeModal.jsx`) back to `#2563eb`.
-  - Verified all 21 modified `.js`/`.jsx` files with `@babel/parser` and `src/index.css` brace balance.
+- **Theme Revert (`git revert b3763a5`)**:
+  - Reverted all `V9.91` (`#2563EB` primary theme) modifications across `frontend/src/index.css`, `frontend/src/components/Layout.jsx`, `frontend/src/components/WelcomeModal.jsx`, `frontend/src/lib/paymentCheckout.js`, `Login.jsx`, `Register.jsx`, `ForgotPassword.jsx`, `PublicInvoice.jsx`, `operator/*`, and `admin/*` back to the `V9.90` Swiss & High-Contrast palette (`#0F172A` primary / `slate-900` active sidebar & hero cards / `blue-600` secondary accents).
+  - Verified all 21 restored `.js`/`.jsx` files with `@babel/parser` and `src/index.css` brace balance.
 
 ### V9.90 — UI/UX Polish Phase 3 & Phase 4 (Operator Workflows, Admin Consoles & Shared Components)
 

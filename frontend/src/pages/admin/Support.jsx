@@ -287,13 +287,13 @@ export default function AdminSupport() {
                   return (
                     <div key={reply.id} className={`flex ${isAdmin ? "justify-end" : "justify-start"}`}>
                       <div className={`max-w-sm rounded-xl px-4 py-3 text-sm shadow-sm ${
-                        isAdmin ? "bg-[#2563eb] text-white rounded-tr-none" : "bg-white border border-slate-200 rounded-tl-none"
+                        isAdmin ? "bg-slate-900 text-white rounded-tr-none" : "bg-white border border-slate-200 rounded-tl-none"
                       }`}>
-                        <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-blue-100" : "text-slate-500"}`}>
+                        <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-slate-300" : "text-slate-500"}`}>
                           {isAdmin ? "Support Team (Admin)" : reply.author_name}
                         </p>
                         <p className="whitespace-pre-wrap">{reply.message}</p>
-                        <p className={`text-xs mt-1.5 ${isAdmin ? "text-blue-200" : "text-slate-400"}`}>
+                        <p className="text-xs mt-1.5 text-slate-400">
                           {new Date(reply.created_at).toLocaleString("en-IN")}
                         </p>
                       </div>
@@ -320,7 +320,7 @@ export default function AdminSupport() {
                       <Button
                         onClick={handleReply}
                         disabled={replySending || !replyMsg.trim()}
-                        className="bg-[#2563eb] hover:bg-blue-700 text-white self-end"
+                        className="bg-slate-900 hover:bg-slate-800 text-white self-end"
                         data-testid="admin-send-reply-btn"
                       >
                         {replySending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

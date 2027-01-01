@@ -98,7 +98,7 @@ const ForgotPassword = () => {
     <div className="min-h-screen flex">
       {/* Left side - Branding */}
       <div 
-        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-[#2563eb] border-r border-blue-700"
+        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-slate-900 border-r border-slate-800"
 
       >
         <div className="max-w-md text-center text-white"><div className="w-28 h-28 mx-auto mb-6 bg-white rounded-xl p-3 flex items-center justify-center border border-slate-200 shadow-sm">
@@ -108,7 +108,7 @@ const ForgotPassword = () => {
             className="w-full h-full object-contain"
           />
           </div><h1 className="text-4xl font-heading font-bold tracking-tight mb-3">E-Bill</h1>
-          <p className="text-lg mb-8 text-blue-100">ISP & Cable Billing Solutions</p>
+          <p className="text-lg mb-8 text-slate-300">ISP & Cable Billing Solutions</p>
           
           <div className="space-y-3 text-left">
             <div className={`flex items-center gap-3 p-3 rounded-lg border ${step >= 1 ? 'bg-white/10 border-white/15' : 'bg-white/5 border-white/5'}`}>
@@ -131,7 +131,7 @@ const ForgotPassword = () => {
             </div>
           </div>
           
-          <p className="mt-8 text-sm text-blue-200">by Teasy Services</p>
+          <p className="mt-8 text-sm text-slate-400">by Teasy Services</p>
         </div>
       </div>
 
@@ -141,7 +141,7 @@ const ForgotPassword = () => {
           {/* Mobile Logo */}
           <div className="text-center mb-8 lg:hidden">
             <img src="/ebill-logo.svg" alt="E-Bill" className="w-16 h-16 mx-auto mb-3" />
-            <h1 className="text-2xl font-heading font-bold text-[#2563eb]">E-Bill</h1>
+            <h1 className="text-2xl font-heading font-bold text-slate-900">E-Bill</h1>
             <p className="text-sm text-slate-600 mt-1">Password Recovery</p>
           </div>
 
@@ -188,7 +188,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-[#2563eb] hover:bg-blue-700 text-white"
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
 
                     disabled={loading}
                   >
@@ -223,7 +223,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-[#2563eb] hover:bg-blue-700 text-white"
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
 
                     disabled={loading}
                   >
@@ -283,7 +283,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-[#2563eb] hover:bg-blue-700 text-white"
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
 
                     disabled={loading}
                   >

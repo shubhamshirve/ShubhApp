@@ -222,15 +222,15 @@ const AdminDashboard = () => {
           <h2 className="text-lg font-heading font-semibold text-slate-900 mb-4">Platform Revenue</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             {/* All-Time Revenue Hero */}
-            <Card className="bg-[#2563eb] border-blue-700 text-white shadow-sm col-span-1 md:col-span-2" data-testid="total-platform-revenue">
+            <Card className="bg-slate-900 border-slate-800 text-white shadow-sm col-span-1 md:col-span-2" data-testid="total-platform-revenue">
               <CardContent className="p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
-                    <p className="text-blue-100 text-sm mb-1">All-Time Platform Revenue</p>
+                    <p className="text-slate-300 text-sm mb-1">All-Time Platform Revenue</p>
                     <p className="text-4xl font-bold font-heading tabular-nums">
                       {fmt(stats?.total_saas_revenue + stats?.total_addon_revenue)}
                     </p>
-                    <p className="text-blue-200 text-xs mt-1">
+                    <p className="text-slate-400 text-xs mt-1">
                       Subscriptions: {fmt(stats?.total_saas_revenue)} &nbsp;|&nbsp;
                       Add-ons: {fmt(stats?.total_addon_revenue)} &nbsp;|&nbsp;
                       GST: {fmt(stats?.total_gst_collected)}
@@ -239,7 +239,7 @@ const AdminDashboard = () => {
                   <div className="flex gap-3">
                     <div className="text-center">
                       <p className="text-2xl font-bold tabular-nums">{fmt(stats?.saas_revenue_this_month + stats?.addon_revenue_this_month)}</p>
-                      <p className="text-blue-200 text-xs">This Month</p>
+                      <p className="text-slate-400 text-xs">This Month</p>
                     </div>
                   </div>
                 </div>

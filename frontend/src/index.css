@@ -34,8 +34,8 @@ code, .font-mono {
         --card-foreground: 222 84% 5%;
         --popover: 0 0% 100%;
         --popover-foreground: 222 84% 5%;
-        --primary: 221 83% 53%;
-        --primary-foreground: 0 0% 100%;
+        --primary: 222 84% 5%;
+        --primary-foreground: 210 40% 98%;
         --secondary: 215 16% 47%;
         --secondary-foreground: 222 84% 5%;
         --muted: 210 40% 96%;
@@ -46,7 +46,7 @@ code, .font-mono {
         --destructive-foreground: 0 0% 98%;
         --border: 214 32% 91%;
         --input: 214 32% 91%;
-        --ring: 221 83% 53%;
+        --ring: 222 84% 5%;
         --radius: 0.5rem;
         --success: 160 84% 39%;
         --warning: 38 92% 50%;
@@ -170,7 +170,7 @@ code, .font-mono {
 
 /* Input keyboard focus */
 input:focus-visible, select:focus-visible, textarea:focus-visible {
-    @apply ring-2 ring-blue-500 ring-offset-2 outline-none;
+    @apply ring-2 ring-slate-400 ring-offset-2 outline-none;
 }
 
 /* Button transitions */
@@ -188,7 +188,7 @@ button:active {
 }
 
 .sidebar-link.active {
-    @apply bg-[#2563eb] text-white hover:bg-blue-700 hover:text-white shadow-sm;
+    @apply bg-slate-900 text-white hover:bg-slate-800 hover:text-white;
 }
 
 /* KPI Card */

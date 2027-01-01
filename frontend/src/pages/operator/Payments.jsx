@@ -222,10 +222,10 @@ export default function OperatorPayments() {
           <title>Payments Report</title>
           <style>
             body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; color: #111; }
-            h2 { color: #2563EB; margin-bottom: 4px; }
+            h2 { color: #0F172A; margin-bottom: 4px; }
             p.sub { color: #666; margin-bottom: 16px; font-size: 11px; }
             table { width: 100%; border-collapse: collapse; }
-            th { background: #2563EB; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
+            th { background: #0F172A; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
             td { padding: 5px 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; }
             tr:nth-child(even) td { background: #f8fafc; }
             .text-right { text-align: right; }

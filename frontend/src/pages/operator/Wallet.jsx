@@ -108,7 +108,7 @@ export default function WalletPage() {
         name: orderData.name,
         description: orderData.description,
         prefill: orderData.prefill,
-        themeColor: "#2563EB",
+        themeColor: "#0F172A",
         onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(
@@ -295,7 +295,7 @@ export default function WalletPage() {
                 <Button
                   onClick={handleTopup}
                   disabled={topupLoading || !topupAmount || isMaintenance || wallet?.is_read_only}
-                  className="w-full bg-[#2563eb] hover:bg-blue-700 text-white"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
                   data-testid="topup-submit-btn"
                 >
                   {topupLoading ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -321,7 +321,7 @@ export default function WalletPage() {
               <div>
                 <p className="text-sm text-slate-500 mb-2">Your Referral Code</p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-lg font-mono text-sm font-bold text-[#2563eb]" data-testid="referral-code">
+                  <code className="flex-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-lg font-mono text-sm font-bold text-slate-900" data-testid="referral-code">
                     {wallet?.referral_code || "—"}
                   </code>
                   <Button variant="outline" size="sm" onClick={copyReferralCode} data-testid="copy-referral-btn">
