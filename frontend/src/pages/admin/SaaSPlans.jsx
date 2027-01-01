@@ -190,7 +190,7 @@ export default function AdminSaaSPlans() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={openCreate} className="bg-[#0066B2] hover:bg-[#004080] text-white" data-testid="create-plan-btn">
+            <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800 text-white" data-testid="create-plan-btn">
               <Plus className="w-4 h-4 mr-2" /> New Plan
             </Button>
           </div>
@@ -217,7 +217,7 @@ export default function AdminSaaSPlans() {
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2">
-                      <Package className="w-5 h-5 text-[#0066B2]" />
+                      <Package className="w-5 h-5 text-blue-600" />
                       <CardTitle className="text-base">{plan.name}</CardTitle>
                     </div>
                     <div className="flex gap-1">
@@ -366,7 +366,7 @@ export default function AdminSaaSPlans() {
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowDialog(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={saving} className="flex-1 bg-[#0066B2] hover:bg-[#004080] text-white" data-testid="save-plan-btn">
+                <Button type="submit" disabled={saving} className="flex-1 bg-slate-900 hover:bg-slate-800 text-white" data-testid="save-plan-btn">
                   {saving ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : null}
                   {editingPlan ? "Update Plan" : "Create Plan"}
                 </Button>

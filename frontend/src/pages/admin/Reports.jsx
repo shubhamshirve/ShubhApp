@@ -416,15 +416,15 @@ const AdminReports = () => {
                                 </span>
                               ) : <span className="text-slate-400">—</span>}
                             </TableCell>
-                            <TableCell className="text-right text-sm">₹{(s.gst_amount || 0).toLocaleString("en-IN")}</TableCell>
+                            <TableCell className="text-right text-sm tabular-nums">₹{(s.gst_amount || 0).toLocaleString("en-IN")}</TableCell>
                             <TableCell className="text-right">
-                              <span className="font-semibold text-slate-900">₹{(s.total_amount || 0).toLocaleString("en-IN")}</span>
+                              <span className="font-semibold text-slate-900 tabular-nums">₹{(s.total_amount || 0).toLocaleString("en-IN")}</span>
                             </TableCell>
                             <TableCell>
                               <Badge variant="outline" className={`text-xs ${
                                 s.item_type === "subscription"
                                   ? "border-blue-200 text-blue-700 bg-blue-50"
-                                  : "border-purple-200 text-purple-700 bg-purple-50"
+                                  : "border-cyan-200 text-cyan-700 bg-cyan-50"
                               }`}>
                                 {s.item_type === "subscription" ? "Subscription" : "Add-on"}
                               </Badge>

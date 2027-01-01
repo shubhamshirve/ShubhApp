@@ -197,7 +197,7 @@ export function InvoiceActionDialogs({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-purple-600" />
+            <QrCode className="w-5 h-5 text-blue-600" />
             Payment Link Generated
           </DialogTitle>
           <DialogDescription>Share this link with your customer to collect payment</DialogDescription>

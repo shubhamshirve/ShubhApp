@@ -59,7 +59,7 @@ export function RemindAllDialog({
               <div className="grid grid-cols-3 gap-2 pt-0.5">
                 {[
                   { key: "pending", label: "Pending", activeCls: "border-amber-400 bg-amber-50 text-amber-900" },
-                  { key: "partial", label: "Partial", activeCls: "border-purple-400 bg-purple-50 text-purple-900" },
+                  { key: "partial", label: "Partial", activeCls: "border-blue-400 bg-blue-50 text-blue-900" },
                   { key: "overdue", label: "Overdue", activeCls: "border-red-400 bg-red-50 text-red-900" },
                 ].map((opt) => {
                   const checked = !!remindAllStatuses[opt.key];

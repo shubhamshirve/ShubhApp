@@ -52,7 +52,7 @@ import {
 const CATEGORY_META = {
   daily_expense: { label: "Daily Expense", badge: "bg-blue-50 text-blue-700 border-blue-200" },
   material_cost: { label: "Material Cost", badge: "bg-amber-50 text-amber-700 border-amber-200" },
-  salary: { label: "Staff Salary", badge: "bg-purple-50 text-purple-700 border-purple-200" },
+  salary: { label: "Staff Salary", badge: "bg-cyan-50 text-cyan-700 border-cyan-200" },
 };
 
 const PAYMENT_MODES = [
@@ -339,7 +339,7 @@ const OperatorExpenses = () => {
           {!isStaff && (
             <Card className="kpi-card card-hover" data-testid="expense-salary-card">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-purple-50 text-purple-600 rounded-lg flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 bg-cyan-50 text-cyan-700 rounded-lg flex items-center justify-center shrink-0">
                   <Users className="w-6 h-6" />
                 </div>
                 <div className="min-w-0">

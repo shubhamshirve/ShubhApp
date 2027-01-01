@@ -51,7 +51,7 @@ const CATEGORY_COLORS = {
   payment_reminder: "bg-amber-100 text-amber-800",
   payment_due_reminder: "bg-red-100 text-red-800",
   payment_confirmation: "bg-green-100 text-green-800",
-  announcement: "bg-purple-100 text-purple-800",
+  announcement: "bg-cyan-100 text-cyan-800",
   reminder: "bg-amber-100 text-amber-800",
   custom: "bg-slate-100 text-slate-800",
 };
@@ -85,12 +85,12 @@ const TRIGGER_COLORS = {
   cron_reminder: "bg-amber-100 text-amber-700",
   cron_wallet: "bg-orange-100 text-orange-700",
   cron_expiry: "bg-red-100 text-red-700",
-  cron_report: "bg-indigo-100 text-indigo-700",
+  cron_report: "bg-sky-100 text-sky-700",
   manual: "bg-slate-100 text-slate-600",
   auto_invoice: "bg-blue-100 text-blue-700",
   auto_invoice_create: "bg-blue-100 text-blue-700",
   first_invoice: "bg-teal-100 text-teal-700",
-  manual_announcement: "bg-purple-100 text-purple-700",
+  manual_announcement: "bg-cyan-100 text-cyan-700",
   payment_confirmation: "bg-green-100 text-green-700",
 };
 
@@ -138,7 +138,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue", trend = 
     green: "bg-green-50 text-green-600",
     red: "bg-red-50 text-red-600",
     amber: "bg-amber-50 text-amber-600",
-    purple: "bg-purple-50 text-purple-600",
+    purple: "bg-cyan-50 text-cyan-700",
     slate: "bg-slate-50 text-slate-600",
   };
   return (
@@ -147,7 +147,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue", trend = 
         <div className="flex items-start justify-between">
           <div>
             <p className="text-sm text-slate-500">{title}</p>
-            <p className="text-3xl font-bold text-slate-800 mt-1">{value}</p>
+            <p className="text-3xl font-bold text-slate-800 mt-1 tabular-nums">{value}</p>
             {subtitle && <p className="text-xs text-slate-400 mt-1">{subtitle}</p>}
           </div>
           <div className={`p-2.5 rounded-lg ${colors[color]}`}>
@@ -517,11 +517,11 @@ export default function WhatsAppStats() {
               .reduce((s, [, c]) => s + c, 0);
             return (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <Card className="border-indigo-100 bg-indigo-50/30">
+                <Card className="border-blue-100 bg-blue-50/40">
                   <CardContent className="p-4">
-                    <p className="text-xs font-medium text-indigo-600 mb-1">Automated (All)</p>
-                    <p className="text-2xl font-bold text-indigo-800">{automated.toLocaleString()}</p>
-                    <p className="text-[11px] text-indigo-400 mt-0.5">By software / cron jobs</p>
+                    <p className="text-xs font-medium text-blue-700 mb-1">Automated (All)</p>
+                    <p className="text-2xl font-bold text-slate-900 tabular-nums">{automated.toLocaleString()}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">By software / cron jobs</p>
                   </CardContent>
                 </Card>
                 <Card className="border-slate-100 bg-slate-50/30">

@@ -57,7 +57,7 @@ const TYPE_BADGE = {
   server_error: { color: "bg-red-100 text-red-800 border-red-200", icon: AlertOctagon },
   client_error: { color: "bg-amber-100 text-amber-800 border-amber-200", icon: AlertTriangle },
   validation_error: { color: "bg-blue-100 text-blue-800 border-blue-200", icon: AlertCircle },
-  unhandled_exception: { color: "bg-purple-100 text-purple-800 border-purple-200", icon: ShieldAlert },
+  unhandled_exception: { color: "bg-rose-100 text-rose-800 border-rose-200", icon: ShieldAlert },
   whatsapp_error: { color: "bg-green-100 text-green-800 border-green-200", icon: Server },
 };
 
@@ -196,12 +196,12 @@ export default function ErrorLogs() {
               { label: "Today", value: stats.today, color: "text-blue-700", bg: "bg-blue-50" },
               { label: "Server (5xx)", value: stats.by_type?.server_error || 0, color: "text-red-700", bg: "bg-red-50" },
               { label: "Client (4xx)", value: stats.by_type?.client_error || 0, color: "text-amber-700", bg: "bg-amber-50" },
-              { label: "Unhandled", value: stats.by_type?.unhandled_exception || 0, color: "text-purple-700", bg: "bg-purple-50" },
+              { label: "Unhandled", value: stats.by_type?.unhandled_exception || 0, color: "text-rose-700", bg: "bg-rose-50" },
             ].map((s) => (
               <Card key={s.label} className={`${s.bg} border-0`}>
                 <CardContent className="p-4">
                   <p className="text-xs text-slate-500 font-medium">{s.label}</p>
-                  <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                  <p className={`text-2xl font-bold tabular-nums ${s.color}`}>{s.value}</p>
                 </CardContent>
               </Card>
             ))}

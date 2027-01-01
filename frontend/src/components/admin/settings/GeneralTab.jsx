@@ -226,7 +226,7 @@ export function GeneralTab({
                         <p className="text-sm font-medium text-slate-700">{job.label}</p>
                         <p className="text-xs text-slate-400">{job.desc}</p>
                         {statusJob && (
-                          <p className="text-xs text-indigo-500 mt-0.5">Next: {statusJob.next_run_ist}</p>
+                          <p className="text-xs text-blue-600 mt-0.5 tabular-nums">Next: {statusJob.next_run_ist}</p>
                         )}
                       </div>
                       <Button
@@ -312,11 +312,11 @@ export function GeneralTab({
                 />
               </div>
             </div>
-            <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-4 space-y-4">
+            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="font-medium text-indigo-900">Welcome Modal</p>
-                  <p className="text-sm text-indigo-700">
+                  <p className="font-medium text-slate-900">Welcome Modal</p>
+                  <p className="text-sm text-slate-600">
                     Show an announcement popup to users when they log in for the first time (or when version changes).
                   </p>
                 </div>

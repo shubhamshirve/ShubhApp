@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.89)
+## Completed (as of V9.90)
+
+- [x] Completed UI/UX Polish Phase 3 & Phase 4 across Operator pages (`Dashboard`, `Payments`, `Expenses`, `Reports`, `Subscribers`, `Staff`, `Support`, `Wallet`, `Subscription`, `Announcements`, `AuditLogs`, `WhatsAppStats`, `Settings`, `invoices/*`) and Admin pages/components (`Dashboard`, `Operators`, `SaaSPlans`, `Support`, `Reports`, `AuditLogs`, `ErrorLogs`, `WhatsAppStats`, `WhatsAppTemplates`, `LandingPage`, `EmailTab`, `GeneralTab`, `WelcomeModal`) aligned with `design_guidelines.json` (`V9.90`)
 
 - [x] Applied UI/UX Polish Phase 1 & Phase 2 (`index.css`, `Layout.jsx`, `Login.jsx`, `Register.jsx`, `PublicInvoice.jsx`, `ForgotPassword.jsx`) aligned with `design_guidelines.json` Swiss & High-Contrast palette, `AppBanners` extraction, `tabular-nums`, `:focus-visible`, and `aria-label` improvements (`V9.89`)
 

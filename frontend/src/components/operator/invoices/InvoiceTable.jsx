@@ -142,7 +142,7 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
               setPaymentLinkData({ payment_link: invoice.payment_link });
               setShowPaymentLinkDialog(true);
             }}>
-              <QrCode className="w-4 h-4 mr-2 text-purple-600" />
+              <QrCode className="w-4 h-4 mr-2 text-blue-600" />
               View Payment Link/QR
             </DropdownMenuItem>
           )}

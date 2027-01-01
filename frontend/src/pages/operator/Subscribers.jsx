@@ -1316,7 +1316,7 @@ const OperatorSubscribers = () => {
                           <div className="space-y-2">
                             <Label className="flex items-center gap-1">
                               Plan End Date
-                              <span className="text-[10px] font-normal text-indigo-500 bg-indigo-50 rounded px-1 py-0.5 leading-none">auto</span>
+                              <span className="text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200/60 rounded px-1.5 py-0.5 leading-none">auto</span>
                             </Label>
                             <Input
                               type="date"

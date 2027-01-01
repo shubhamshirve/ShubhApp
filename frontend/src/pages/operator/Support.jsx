@@ -141,7 +141,7 @@ export default function OperatorSupport() {
               </select>
               <Button
                 onClick={() => setView("create")}
-                className="bg-[#0066B2] hover:bg-[#004080] text-white"
+                className="bg-slate-900 hover:bg-slate-800 text-white"
                 data-testid="new-ticket-btn"
               >
                 <Plus className="w-4 h-4 mr-1" /> New Ticket
@@ -154,7 +154,7 @@ export default function OperatorSupport() {
         {view === "detail" && (
           <button
             onClick={() => { setView("list"); setSelectedTicket(null); fetchTickets(); }}
-            className="flex items-center gap-1 text-sm text-[#0066B2] hover:underline"
+            className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
             data-testid="back-to-list-btn"
           >
             <ChevronLeft className="w-4 h-4" /> Back to tickets
@@ -165,7 +165,7 @@ export default function OperatorSupport() {
         {view === "create" && (
           <button
             onClick={() => setView("list")}
-            className="flex items-center gap-1 text-sm text-[#0066B2] hover:underline"
+            className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
           >
             <ChevronLeft className="w-4 h-4" /> Back to tickets
           </button>
@@ -209,7 +209,7 @@ export default function OperatorSupport() {
                         type="button"
                         onClick={() => setForm(prev => ({ ...prev, priority: p }))}
                         className={`px-3 py-1 text-sm rounded-full border transition-all ${
-                          form.priority === p ? "border-[#0066B2] bg-[#0066B2] text-white" : "border-slate-200 hover:border-slate-300 text-slate-600"
+                          form.priority === p ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 hover:border-slate-300 text-slate-600"
                         }`}
                         data-testid={`priority-${p}`}
                       >
@@ -218,7 +218,7 @@ export default function OperatorSupport() {
                     ))}
                   </div>
                 </div>
-                <Button type="submit" disabled={creating} className="bg-[#0066B2] hover:bg-[#004080] text-white" data-testid="create-ticket-submit">
+                <Button type="submit" disabled={creating} className="bg-slate-900 hover:bg-slate-800 text-white" data-testid="create-ticket-submit">
                   {creating ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Send className="w-4 h-4 mr-2" />}
                   Submit Ticket
                 </Button>
@@ -307,14 +307,14 @@ export default function OperatorSupport() {
                 const isAdmin = reply.author_role === "admin";
                 return (
                   <div key={reply.id} className={`flex ${isAdmin ? "justify-start" : "justify-end"}`}>
-                    <div className={`max-w-sm rounded-2xl px-4 py-3 text-sm shadow-sm ${
-                      isAdmin ? "bg-white border border-slate-200 rounded-tl-none" : "bg-[#0066B2] text-white rounded-tr-none"
+                    <div className={`max-w-sm rounded-xl px-4 py-3 text-sm shadow-sm ${
+                      isAdmin ? "bg-white border border-slate-200 rounded-tl-none" : "bg-slate-900 text-white rounded-tr-none"
                     }`}>
-                      <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-slate-500" : "text-blue-100"}`}>
+                      <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-slate-500" : "text-slate-300"}`}>
                         {isAdmin ? "Support Team" : reply.author_name}
                       </p>
                       <p className="whitespace-pre-wrap">{reply.message}</p>
-                      <p className={`text-xs mt-1.5 ${isAdmin ? "text-slate-400" : "text-blue-200"}`}>
+                      <p className={`text-xs mt-1.5 ${isAdmin ? "text-slate-400" : "text-slate-400"}`}>
                         {formatDateTime(reply.created_at)}
                       </p>
                     </div>
@@ -341,7 +341,7 @@ export default function OperatorSupport() {
                     <Button
                       onClick={handleReply}
                       disabled={replySending || !replyMsg.trim()}
-                      className="bg-[#0066B2] hover:bg-[#004080] text-white self-end"
+                      className="bg-slate-900 hover:bg-slate-800 text-white self-end"
                       data-testid="send-reply-btn"
                     >
                       {replySending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

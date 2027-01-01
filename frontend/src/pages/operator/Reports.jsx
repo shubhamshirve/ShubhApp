@@ -367,8 +367,8 @@ const OperatorReports = () => {
 
                 <Card className="kpi-card">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                      <TrendingUp className="w-6 h-6 text-purple-600" />
+                    <div className="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center">
+                      <TrendingUp className="w-6 h-6 text-slate-700" />
                     </div>
                     <div>
                       <p className="kpi-value">₹{(revenueReport?.total_base_amount || 0).toLocaleString('en-IN')}</p>
@@ -433,34 +433,34 @@ const OperatorReports = () => {
                         <CardContent className="space-y-2.5 text-sm">
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="text-slate-600">Gross Revenue ({panel.data.invoice_count || 0} invoices)</span>
-                            <span className="font-medium text-slate-900">{formatINR(panel.data.gross_revenue)}</span>
+                            <span className="font-medium text-slate-900 tabular-nums">{formatINR(panel.data.gross_revenue)}</span>
                           </div>
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="text-slate-500">Less: {panel.taxLabel}</span>
-                            <span className="text-slate-600">- {formatINR(panel.data.tax_collected ?? panel.data.tax_billed)}</span>
+                            <span className="text-slate-600 tabular-nums">- {formatINR(panel.data.tax_collected ?? panel.data.tax_billed)}</span>
                           </div>
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="font-medium text-slate-700">Net Revenue (Excl. GST)</span>
-                            <span className="font-semibold text-slate-900">{formatINR(panel.data.net_revenue_excl_gst)}</span>
+                            <span className="font-semibold text-slate-900 tabular-nums">{formatINR(panel.data.net_revenue_excl_gst)}</span>
                           </div>
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="text-slate-600">Less: Plan Buying Cost (COGS)</span>
-                            <span className="text-amber-700 font-medium">- {formatINR(panel.data.plan_buying_cost)}</span>
+                            <span className="text-amber-700 font-medium tabular-nums">- {formatINR(panel.data.plan_buying_cost)}</span>
                           </div>
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="font-medium text-slate-700">Gross Profit</span>
-                            <span className="font-semibold text-slate-900">{formatINR(panel.data.gross_profit)}</span>
+                            <span className="font-semibold text-slate-900 tabular-nums">{formatINR(panel.data.gross_profit)}</span>
                           </div>
                           <div className="flex justify-between py-1 border-b border-slate-100">
                             <span className="text-slate-600">Less: Operating Expenses</span>
-                            <span className="text-rose-700 font-medium">- {formatINR(opExp)}</span>
+                            <span className="text-rose-700 font-medium tabular-nums">- {formatINR(opExp)}</span>
                           </div>
                           <div className={`flex justify-between items-center p-2.5 rounded-lg ${isProfit ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-900"}`}>
                             <div>
                               <span className="font-semibold">Net {isProfit ? "Profit" : "Loss"}</span>
                               <span className="text-xs ml-2 opacity-80">({panel.data.net_margin_pct || 0}% margin)</span>
                             </div>
-                            <span className="text-lg font-bold">{formatINR(netProfit)}</span>
+                            <span className="text-lg font-bold tabular-nums">{formatINR(netProfit)}</span>
                           </div>
                         </CardContent>
                       </Card>

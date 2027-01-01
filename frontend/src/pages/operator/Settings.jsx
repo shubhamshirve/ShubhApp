@@ -813,7 +813,7 @@ const OperatorSettings = () => {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Palette className="w-5 h-5 text-purple-600" />
+                  <Palette className="w-5 h-5 text-slate-700" />
                   Theme Settings
                 </CardTitle>
                 <CardDescription>
@@ -832,7 +832,7 @@ const OperatorSettings = () => {
                     }`}
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600" />
+                      <div className="w-10 h-10 rounded-lg bg-slate-900" />
                       <div>
                         <p className="font-semibold text-slate-900">Modern</p>
                         <p className="text-xs text-slate-500">Fresh blue theme (Default)</p>
@@ -859,7 +859,7 @@ const OperatorSettings = () => {
                     }`}
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#0066B2] to-[#004080]" />
+                      <div className="w-10 h-10 rounded-lg bg-blue-700" />
                       <div>
                         <p className="font-semibold text-slate-900">Classic</p>
                         <p className="text-xs text-slate-500">E-Bill brand colors (Pro)</p>

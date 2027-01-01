@@ -117,7 +117,7 @@ const OperatorDashboard = () => {
       title: "Invoice Value This Month",
       value: formatCurrency(stats?.total_invoice_value_this_month),
       icon: FileText,
-      color: "bg-indigo-100 text-indigo-700"
+      color: "bg-blue-50 text-blue-600"
     },
     {
       title: "Received This Month",
@@ -163,7 +163,7 @@ const OperatorDashboard = () => {
       title: "Staff Salaries",
       value: formatCurrency(expSummary.salary),
       icon: Users,
-      color: "bg-purple-100 text-purple-700"
+      color: "bg-cyan-50 text-cyan-700"
     }] : [])
   ];
 
@@ -193,13 +193,13 @@ const OperatorDashboard = () => {
         {/* Revenue Card & Monthly Financials (Operator only — hidden from Staff) */}
         {!isStaff && (
           <>
-            <Card className="bg-gradient-to-br from-slate-900 to-slate-800 text-white">
+            <Card className="bg-slate-900 border-slate-800 text-white shadow-sm">
               <CardContent className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-slate-300 text-sm mb-1">Invoice Revenue (Collected)</p>
                     <p
-                      className="text-3xl sm:text-4xl font-bold font-heading tracking-tight"
+                      className="text-3xl sm:text-4xl font-bold font-heading tracking-tight tabular-nums"
                       data-testid={showRevenue ? "revenue-value-amount" : "revenue-value-masked"}
                     >
                       {showRevenue
@@ -275,10 +275,10 @@ const OperatorDashboard = () => {
                 {(stats?.monthly_estimates || []).map((est) => (
                   <Card key={est.month} className="kpi-card card-hover" data-testid={`monthly-estimate-${est.month}`}>
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
                         {est.label}
                       </span>
-                      <div className="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                         <Calendar className="w-4 h-4" />
                       </div>
                     </div>
@@ -421,8 +421,8 @@ const OperatorDashboard = () => {
                   onClick={() => window.location.href = '/operator/reports'}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
-                      <TrendingUp className="w-5 h-5 text-purple-600" />
+                    <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center">
+                      <TrendingUp className="w-5 h-5 text-slate-700" />
                     </div>
                     <div>
                       <p className="font-medium text-slate-900">View Reports</p>

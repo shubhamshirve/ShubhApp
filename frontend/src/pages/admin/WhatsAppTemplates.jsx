@@ -56,12 +56,12 @@ const TYPE_COLORS = {
   payment_due_reminder: "bg-red-100 text-red-800",
   payment_confirmation: "bg-green-100 text-green-800",
   partial_payment: "bg-teal-100 text-teal-800",
-  announcement: "bg-purple-100 text-purple-800",
+  announcement: "bg-cyan-100 text-cyan-800",
   custom: "bg-slate-100 text-slate-800",
   operator_low_balance: "bg-orange-100 text-orange-800",
   operator_account_expiry: "bg-rose-100 text-rose-800",
   operator_renewal: "bg-cyan-100 text-cyan-800",
-  operator_daily_report: "bg-indigo-100 text-indigo-800",
+  operator_daily_report: "bg-sky-100 text-sky-800",
 };
 
 const INVOICE_TYPE_TEMPLATES = ["invoice_notification", "payment_reminder", "payment_due_reminder", "payment_confirmation", "partial_payment"];

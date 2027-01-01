@@ -222,8 +222,8 @@ const OperatorStaff = () => {
                     <TableRow key={member.id} data-testid={`staff-row-${member.id}`}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                            <span className="text-purple-600 font-medium text-sm">
+                          <div className="w-8 h-8 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center">
+                            <span className="text-slate-700 font-semibold text-sm">
                               {member.name.charAt(0).toUpperCase()}
                             </span>
                           </div>
@@ -232,7 +232,7 @@ const OperatorStaff = () => {
                       </TableCell>
                       <TableCell className="font-mono text-sm">{member.email}</TableCell>
                       <TableCell>{member.phone || "-"}</TableCell>
-                      <TableCell className="font-medium text-slate-700">
+                      <TableCell className="font-medium text-slate-700 tabular-nums">
                         {Number(member.salary || 0) > 0 ? `₹${Number(member.salary).toLocaleString("en-IN")}` : "—"}
                       </TableCell>
                       <TableCell>

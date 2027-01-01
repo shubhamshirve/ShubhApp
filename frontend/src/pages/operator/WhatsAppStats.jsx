@@ -49,7 +49,7 @@ const CATEGORY_COLORS = {
   payment_reminder: "bg-amber-100 text-amber-800",
   payment_due_reminder: "bg-red-100 text-red-800",
   payment_confirmation: "bg-green-100 text-green-800",
-  announcement: "bg-purple-100 text-purple-800",
+  announcement: "bg-cyan-100 text-cyan-800",
   reminder: "bg-amber-100 text-amber-800",
   custom: "bg-slate-100 text-slate-800",
 };
@@ -235,7 +235,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue" }) {
     green: "bg-green-50 text-green-600",
     red: "bg-red-50 text-red-600",
     amber: "bg-amber-50 text-amber-600",
-    purple: "bg-purple-50 text-purple-600",
+    purple: "bg-cyan-50 text-cyan-700",
     slate: "bg-slate-50 text-slate-600",
   };
   return (
@@ -244,7 +244,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = "blue" }) {
         <div className="flex items-start justify-between">
           <div>
             <p className="text-sm text-slate-500">{title}</p>
-            <p className="text-3xl font-bold text-slate-800 mt-1">{value}</p>
+            <p className="text-3xl font-bold text-slate-800 mt-1 tabular-nums">{value}</p>
             {subtitle && <p className="text-xs text-slate-400 mt-1">{subtitle}</p>}
           </div>
           <div className={`p-2.5 rounded-lg ${colors[color]}`}>

@@ -222,10 +222,10 @@ export default function OperatorPayments() {
           <title>Payments Report</title>
           <style>
             body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; color: #111; }
-            h2 { color: #004080; margin-bottom: 4px; }
+            h2 { color: #0F172A; margin-bottom: 4px; }
             p.sub { color: #666; margin-bottom: 16px; font-size: 11px; }
             table { width: 100%; border-collapse: collapse; }
-            th { background: #004080; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
+            th { background: #0F172A; color: #fff; padding: 6px 8px; text-align: left; font-size: 11px; }
             td { padding: 5px 8px; border-bottom: 1px solid #e2e8f0; font-size: 11px; }
             tr:nth-child(even) td { background: #f8fafc; }
             .text-right { text-align: right; }
@@ -326,7 +326,7 @@ export default function OperatorPayments() {
           </Card>
           <Card className="kpi-card card-hover">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-violet-50 text-violet-600 rounded-lg flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 bg-slate-100 text-slate-700 rounded-lg flex items-center justify-center shrink-0">
                 <Users className="w-6 h-6" />
               </div>
               <div className="min-w-0">

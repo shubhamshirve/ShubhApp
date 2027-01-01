@@ -171,7 +171,7 @@ const AdminDashboard = () => {
     { title: "Total Subscribers", value: stats?.total_subscribers || 0, icon: Users, color: "bg-slate-100 text-slate-700", testid: "sub-total" },
     { title: "Active Subscribers", value: stats?.active_subscribers || 0, icon: UserCheck, color: "bg-emerald-100 text-emerald-700", testid: "sub-active" },
     { title: "Suspended Subscribers", value: stats?.suspended_subscribers || 0, icon: UserX, color: "bg-red-100 text-red-700", testid: "sub-suspended" },
-    { title: "Invoice Charges / mo", value: fmt(stats?.approx_monthly_revenue), icon: Wallet, color: "bg-indigo-100 text-indigo-700", testid: "sub-approx-revenue", hint: "Invoice charge × active subscribers across all operators" },
+    { title: "Invoice Charges / mo", value: fmt(stats?.approx_monthly_revenue), icon: Wallet, color: "bg-blue-50 text-blue-600", testid: "sub-approx-revenue", hint: "Invoice charge × active subscribers across all operators" },
   ];
 
   return (
@@ -222,12 +222,12 @@ const AdminDashboard = () => {
           <h2 className="text-lg font-heading font-semibold text-slate-900 mb-4">Platform Revenue</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             {/* All-Time Revenue Hero */}
-            <Card className="bg-gradient-to-br from-slate-900 to-slate-800 text-white col-span-1 md:col-span-2" data-testid="total-platform-revenue">
+            <Card className="bg-slate-900 border-slate-800 text-white shadow-sm col-span-1 md:col-span-2" data-testid="total-platform-revenue">
               <CardContent className="p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
                     <p className="text-slate-300 text-sm mb-1">All-Time Platform Revenue</p>
-                    <p className="text-4xl font-bold font-heading">
+                    <p className="text-4xl font-bold font-heading tabular-nums">
                       {fmt(stats?.total_saas_revenue + stats?.total_addon_revenue)}
                     </p>
                     <p className="text-slate-400 text-xs mt-1">
@@ -238,7 +238,7 @@ const AdminDashboard = () => {
                   </div>
                   <div className="flex gap-3">
                     <div className="text-center">
-                      <p className="text-2xl font-bold">{fmt(stats?.saas_revenue_this_month + stats?.addon_revenue_this_month)}</p>
+                      <p className="text-2xl font-bold tabular-nums">{fmt(stats?.saas_revenue_this_month + stats?.addon_revenue_this_month)}</p>
                       <p className="text-slate-400 text-xs">This Month</p>
                     </div>
                   </div>
@@ -262,7 +262,7 @@ const AdminDashboard = () => {
 
             <Card className="kpi-card card-hover" data-testid="revenue-addons">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-lg bg-cyan-50 text-cyan-700 flex items-center justify-center">
                   <Puzzle className="w-6 h-6" />
                 </div>
                 <div>
@@ -333,14 +333,14 @@ const AdminDashboard = () => {
                             <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
                               p.item_type === "subscription"
                                 ? "bg-emerald-100 text-emerald-700"
-                                : "bg-purple-100 text-purple-700"
+                                : "bg-blue-100 text-blue-700"
                             }`}>
                               {p.item_type === "subscription" ? "Subscription" : `Add-on: ${p.item_code}`}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right text-slate-700">₹{p.base_amount?.toLocaleString("en-IN")}</td>
-                          <td className="px-4 py-3 text-right text-slate-500">₹{p.gst_amount?.toLocaleString("en-IN")}</td>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-900">₹{p.total_amount?.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right text-slate-700 tabular-nums">₹{p.base_amount?.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right text-slate-500 tabular-nums">₹{p.gst_amount?.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">₹{p.total_amount?.toLocaleString("en-IN")}</td>
                           <td className="px-4 py-3 text-slate-500">
                             {p.created_at ? formatDate(p.created_at) : "—"}
                           </td>
@@ -410,7 +410,7 @@ const AdminDashboard = () => {
                     icon={MemoryStick}
                     percent={sysHealth.memory?.percent}
                     sub={`${sysHealth.memory?.used_human} used of ${sysHealth.memory?.total_human}`}
-                    iconColor="bg-violet-100 text-violet-600"
+                    iconColor="bg-slate-100 text-slate-700"
                   />
                   <GaugeBar
                     label="Disk"
@@ -463,7 +463,7 @@ const AdminDashboard = () => {
                       icon={ArrowUp}
                       label="Packets Out"
                       value={(sysHealth.network?.packets_sent ?? 0).toLocaleString()}
-                      iconBg="bg-indigo-100 text-indigo-600"
+                      iconBg="bg-sky-100 text-sky-600"
                     />
                   </CardContent>
                 </Card>
@@ -549,8 +549,8 @@ const AdminDashboard = () => {
 
             <Card className="p-4 hover:bg-slate-50 cursor-pointer transition-colors" onClick={() => window.location.href = "/admin/reports"}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
-                  <Receipt className="w-5 h-5 text-purple-600" />
+                <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center">
+                  <Receipt className="w-5 h-5 text-slate-700" />
                 </div>
                 <div>
                   <p className="font-medium text-slate-900">Reports</p>

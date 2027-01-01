@@ -317,7 +317,7 @@ const OperatorSubscription = () => {
         name: orderData.name,
         description: orderData.description,
         prefill: orderData.prefill,
-        themeColor: "#0066B2",
+        themeColor: "#0F172A",
         onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(
@@ -907,7 +907,7 @@ const OperatorSubscription = () => {
                             <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
                               p.item_type === "subscription"
                                 ? "bg-emerald-100 text-emerald-700"
-                                : "bg-purple-100 text-purple-700"
+                                : "bg-blue-100 text-blue-700"
                             }`}>
                               {p.item_type === "subscription" ? "Subscription" : "Add-on"}
                             </span>
@@ -915,7 +915,7 @@ const OperatorSubscription = () => {
                           <td className="px-4 py-3 text-slate-700">
                             {p.item_type === "addon" ? p.item_code : "Plan Renewal"}
                           </td>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-900">₹{p.total_amount?.toLocaleString("en-IN")}</td>
+                          <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">₹{p.total_amount?.toLocaleString("en-IN")}</td>
                           <td className="px-4 py-3 text-slate-500">
                             {p.created_at ? formatDate(p.created_at) : "—"}
                           </td>
@@ -925,7 +925,7 @@ const OperatorSubscription = () => {
                     <tfoot>
                       <tr className="bg-slate-50 border-t-2 border-slate-200">
                         <td colSpan={2} className="px-4 py-3 font-semibold text-slate-700 text-right">Total Paid</td>
-                        <td className="px-4 py-3 text-right font-bold text-slate-900">
+                        <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums">
                           ₹{paymentHistory.reduce((s, p) => s + (p.total_amount || 0), 0).toLocaleString("en-IN")}
                         </td>
                         <td></td>

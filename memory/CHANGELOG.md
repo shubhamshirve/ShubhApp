@@ -1,8 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.89
+# Current Version: V9.90
 # Latest Stable Update: V9.67
 
 ## 2027-01-01
+
+### V9.90 — UI/UX Polish Phase 3 & Phase 4 (Operator Workflows, Admin Consoles & Shared Components)
+
+- **Operator Dashboards & Workflows — Phase 3 (`frontend/src/pages/operator/*`, `frontend/src/components/operator/invoices/*`)**:
+  - Replaced legacy gradients, `#004080`/`#0066B2` hardcoded styles, and `indigo-*`/`purple-*`/`violet-*` badge drift across `Dashboard.jsx`, `Payments.jsx` (including print template `#0F172A`), `Expenses.jsx`, `Reports.jsx`, `Subscribers.jsx`, `Staff.jsx`, `Support.jsx`, `Wallet.jsx`, `Subscription.jsx`, `Announcements.jsx`, `AuditLogs.jsx`, `WhatsAppStats.jsx`, `InvoiceActionDialogs.jsx`, `InvoiceTable.jsx`, and `RemindAllDialog.jsx` with solid `slate-900`/`blue-600`/`cyan-*`/`sky-*`/`teal-*` tokens and `tabular-nums` on financial figures.
+  - Updated Gateway checkout `themeColor` in `Wallet.jsx` and `Subscription.jsx` to `#0F172A`, and removed `bg-gradient-to-br` and `purple-600` accents from the Theme selector header/icons in `Settings.jsx` while keeping Classic theme swatch previews intact.
+- **Admin Consoles, Settings & WelcomeModal — Phase 4 (`frontend/src/pages/admin/*`, `frontend/src/components/admin/settings/*`, `frontend/src/components/WelcomeModal.jsx`)**:
+  - Replaced hero gradient and `indigo-*`/`purple-*`/`violet-*` accents in `admin/Dashboard.jsx`, `Operators.jsx`, `SaaSPlans.jsx`, `Support.jsx`, `Reports.jsx`, `AuditLogs.jsx`, `ErrorLogs.jsx`, `WhatsAppStats.jsx`, `WhatsAppTemplates.jsx`, `LandingPage.jsx`, `EmailTab.jsx`, `GeneralTab.jsx`, and `WelcomeModal.jsx` with `slate-900`/`blue-600`/semantic slate-cyan-sky-rose tokens and `tabular-nums` on KPIs, error metrics, and revenue tables (keeping configurable theme fallback color values in `LandingPage.jsx` intact).
+  - Verified all 29 modified `.jsx` files across Phase 3 (16 files) and Phase 4 (13 files) parse cleanly via `@babel/parser` and passed legacy class/color scans.
 
 ### V9.89 — UI/UX Polish Phase 1 & Phase 2 (Shared Shell, Public Invoice & Auth Screens)
 

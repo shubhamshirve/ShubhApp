@@ -227,8 +227,8 @@ const AdminLandingPage = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Layout className="w-6 h-6 text-indigo-600" />
+            <h1 className="text-2xl font-heading font-bold text-slate-900 flex items-center gap-2">
+              <Layout className="w-6 h-6 text-blue-600" />
               Landing Page Settings
             </h1>
             <p className="text-sm text-slate-500 mt-1">
@@ -256,7 +256,7 @@ const AdminLandingPage = () => {
             <Button
               onClick={handleSave}
               disabled={saving}
-              className="gap-2 bg-indigo-600 hover:bg-indigo-700"
+              className="gap-2 bg-slate-900 hover:bg-slate-800 text-white"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Save Changes
@@ -590,7 +590,7 @@ const AdminLandingPage = () => {
                     value={settings?.hero?.subtitle || ""}
                     onChange={(e) => updateNestedState("hero", "subtitle", e.target.value)}
                     placeholder="Multi-tenant billing platform for subscription businesses..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     rows={3}
                   />
                 </div>
@@ -631,7 +631,7 @@ const AdminLandingPage = () => {
                     value={settings?.features?.subtitle || ""}
                     onChange={(e) => updateNestedState("features", "subtitle", e.target.value)}
                     placeholder="A complete solution for subscription businesses..."
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                     rows={2}
                   />
                 </div>
@@ -668,7 +668,7 @@ const AdminLandingPage = () => {
                             <select
                               value={item.icon || "Zap"}
                               onChange={(e) => updateFeatureItem(idx, "icon", e.target.value)}
-                              className="w-full px-2 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
+                              className="w-full px-2 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
                             >
                               {ICON_OPTIONS.map(icon => (
                                 <option key={icon} value={icon}>{icon}</option>

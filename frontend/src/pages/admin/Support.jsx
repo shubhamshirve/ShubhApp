@@ -153,7 +153,7 @@ export default function AdminSupport() {
         {view === "detail" && (
           <button
             onClick={() => { setView("list"); setSelectedTicket(null); fetchTickets(); }}
-            className="flex items-center gap-1 text-sm text-[#0066B2] hover:underline"
+            className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline"
             data-testid="admin-back-to-list-btn"
           >
             <ChevronLeft className="w-4 h-4" /> Back to all tickets
@@ -286,14 +286,14 @@ export default function AdminSupport() {
                   const isAdmin = reply.author_role === "admin";
                   return (
                     <div key={reply.id} className={`flex ${isAdmin ? "justify-end" : "justify-start"}`}>
-                      <div className={`max-w-sm rounded-2xl px-4 py-3 text-sm shadow-sm ${
-                        isAdmin ? "bg-[#0066B2] text-white rounded-tr-none" : "bg-white border border-slate-200 rounded-tl-none"
+                      <div className={`max-w-sm rounded-xl px-4 py-3 text-sm shadow-sm ${
+                        isAdmin ? "bg-slate-900 text-white rounded-tr-none" : "bg-white border border-slate-200 rounded-tl-none"
                       }`}>
-                        <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-blue-100" : "text-slate-500"}`}>
+                        <p className={`font-medium text-xs mb-1 ${isAdmin ? "text-slate-300" : "text-slate-500"}`}>
                           {isAdmin ? "Support Team (Admin)" : reply.author_name}
                         </p>
                         <p className="whitespace-pre-wrap">{reply.message}</p>
-                        <p className={`text-xs mt-1.5 ${isAdmin ? "text-blue-200" : "text-slate-400"}`}>
+                        <p className="text-xs mt-1.5 text-slate-400">
                           {new Date(reply.created_at).toLocaleString("en-IN")}
                         </p>
                       </div>
@@ -320,7 +320,7 @@ export default function AdminSupport() {
                       <Button
                         onClick={handleReply}
                         disabled={replySending || !replyMsg.trim()}
-                        className="bg-[#0066B2] hover:bg-[#004080] text-white self-end"
+                        className="bg-slate-900 hover:bg-slate-800 text-white self-end"
                         data-testid="admin-send-reply-btn"
                       >
                         {replySending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

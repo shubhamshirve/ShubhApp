@@ -133,9 +133,9 @@ const OperatorAuditLogs = () => {
     const colors = {
       create: "bg-emerald-100 text-emerald-700",
       update: "bg-blue-100 text-blue-700",
-      status_change: "bg-indigo-100 text-indigo-700",
+      status_change: "bg-sky-100 text-sky-700",
       delete: "bg-red-100 text-red-700",
-      payment: "bg-purple-100 text-purple-700",
+      payment: "bg-teal-100 text-teal-700",
       reply: "bg-amber-100 text-amber-700",
       upload: "bg-cyan-100 text-cyan-700",
     };
