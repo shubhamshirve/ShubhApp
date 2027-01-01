@@ -181,6 +181,7 @@ async def get_whatsapp_message_logs(
         query["operator_id"] = operator_id
     if search:
         query["$or"] = [
+            {"subscriber_name": {"$regex": search, "$options": "i"}},
             {"recipient_phone": {"$regex": search, "$options": "i"}},
             {"template_name": {"$regex": search, "$options": "i"}},
             {"invoice_number": {"$regex": search, "$options": "i"}},
@@ -198,6 +199,9 @@ async def get_whatsapp_message_logs(
     skip = (page - 1) * per_page
     logs = await _adm.db.whatsapp_message_logs.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(per_page).to_list(per_page)
 
+    from services.whatsapp_service import enrich_whatsapp_log_subscriber_names
+    await enrich_whatsapp_log_subscriber_names(_adm.db, logs)
+
     return {
         "logs": logs,
         "total": total,
@@ -213,6 +217,8 @@ async def get_whatsapp_message_log(log_id: str, current_user: dict = Depends(_ad
     log = await _adm.db.whatsapp_message_logs.find_one({"id": log_id}, {"_id": 0})
     if not log:
         raise HTTPException(status_code=404, detail="Log not found")
+    from services.whatsapp_service import enrich_whatsapp_log_subscriber_names
+    await enrich_whatsapp_log_subscriber_names(_adm.db, [log])
     return log
 
 

@@ -291,6 +291,8 @@ class CronJobService:
                             invoice_id=invoice["id"],
                             invoice_number=invoice["invoice_number"],
                             trigger="cron_reminder",
+                            subscriber_id=subscriber.get("id"),
+                            subscriber_name=subscriber.get("name"),
                         )
                     except Exception as log_e:
                         logger.warning(f"WhatsApp message log failed: {log_e}")
@@ -1159,6 +1161,8 @@ class CronJobService:
                                 invoice_id=invoice["id"],
                                 invoice_number=invoice["invoice_number"],
                                 trigger="cron_reminder",
+                                subscriber_id=subscriber.get("id"),
+                                subscriber_name=subscriber.get("name"),
                             )
                         except Exception as log_e:
                             logger.warning(f"WhatsApp message log failed: {log_e}")

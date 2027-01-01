@@ -577,6 +577,113 @@ async def log_whatsapp_message(
         logger.warning(f"Failed to log WhatsApp message to DB: {e}")
 
 
+def _phone_tail10(phone: Optional[str]) -> str:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+async def enrich_whatsapp_log_subscriber_names(db, logs: list[dict]) -> list[dict]:
+    """
+    Batch-populate `subscriber_name` on WhatsApp message logs that do not already store it.
+    Resolution order: invoice lookup -> subscriber/deleted_subscriber by subscriber_id ->
+    subscriber/deleted_subscriber by (operator_id, normalized phone).
+    """
+    if not logs:
+        return logs
+
+    missing = [
+        log for log in logs
+        if not log.get("subscriber_name")
+        and not str(log.get("template_category") or "").startswith("operator_")
+    ]
+    if not missing:
+        return logs
+
+    # 1. Batch-resolve missing subscriber_id / subscriber_name via invoice_id
+    inv_ids = list({
+        log["invoice_id"] for log in missing
+        if not log.get("subscriber_id") and log.get("invoice_id")
+    })
+    inv_map: dict[str, dict] = {}
+    if inv_ids:
+        inv_docs = await db.invoices.find(
+            {"id": {"$in": inv_ids}},
+            {"_id": 0, "id": 1, "subscriber_id": 1, "subscriber_name": 1},
+        ).to_list(len(inv_ids))
+        inv_map = {d["id"]: d for d in inv_docs if d.get("id")}
+
+    for log in missing:
+        if not log.get("subscriber_id") and log.get("invoice_id") in inv_map:
+            inv = inv_map[log["invoice_id"]]
+            if inv.get("subscriber_id"):
+                log["subscriber_id"] = inv["subscriber_id"]
+            if inv.get("subscriber_name"):
+                log["subscriber_name"] = inv["subscriber_name"]
+
+    # 2. Batch-lookup subscribers & deleted_subscribers by subscriber_id
+    sub_ids = list({
+        log["subscriber_id"] for log in missing
+        if not log.get("subscriber_name") and log.get("subscriber_id")
+    })
+    sub_name_map: dict[str, str] = {}
+    if sub_ids:
+        active_subs = await db.subscribers.find(
+            {"id": {"$in": sub_ids}},
+            {"_id": 0, "id": 1, "name": 1},
+        ).to_list(len(sub_ids))
+        for s in active_subs:
+            if s.get("id") and s.get("name"):
+                sub_name_map[s["id"]] = s["name"]
+
+        unresolved_ids = [sid for sid in sub_ids if sid not in sub_name_map]
+        if unresolved_ids:
+            deleted_subs = await db.deleted_subscribers.find(
+                {"id": {"$in": unresolved_ids}},
+                {"_id": 0, "id": 1, "name": 1},
+            ).to_list(len(unresolved_ids))
+            for s in deleted_subs:
+                if s.get("id") and s.get("name"):
+                    sub_name_map[s["id"]] = s["name"]
+
+        for log in missing:
+            sid = log.get("subscriber_id")
+            if not log.get("subscriber_name") and sid and sid in sub_name_map:
+                log["subscriber_name"] = sub_name_map[sid]
+
+    # 3. Fallback: batch-lookup by recipient_phone (for announcement / legacy logs without ids)
+    still_missing = [
+        log for log in missing
+        if not log.get("subscriber_name") and _phone_tail10(log.get("recipient_phone"))
+    ]
+    if still_missing:
+        op_ids = list({log["operator_id"] for log in still_missing if log.get("operator_id")})
+        tails = list({_phone_tail10(log.get("recipient_phone")) for log in still_missing})
+        phone_query: dict = {
+            "whatsapp_number": {"$regex": f"({'|'.join(tails)})$"}
+        }
+        if op_ids:
+            phone_query["operator_id"] = {"$in": op_ids}
+        phone_map: dict[tuple[Optional[str], str], str] = {}
+        for coll in (db.subscribers, db.deleted_subscribers):
+            docs = await coll.find(
+                phone_query,
+                {"_id": 0, "operator_id": 1, "whatsapp_number": 1, "name": 1},
+            ).to_list(len(still_missing) * 5)
+            for d in docs:
+                tail = _phone_tail10(d.get("whatsapp_number"))
+                if tail and d.get("name"):
+                    phone_map.setdefault((d.get("operator_id"), tail), d["name"])
+                    phone_map.setdefault((None, tail), d["name"])
+
+        for log in still_missing:
+            tail = _phone_tail10(log.get("recipient_phone"))
+            name = phone_map.get((log.get("operator_id"), tail)) or phone_map.get((None, tail))
+            if name:
+                log["subscriber_name"] = name
+
+    return logs
+
+
 async def build_wa_send_params(
     db,
     tmpl_doc: Optional[dict],

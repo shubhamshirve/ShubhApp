@@ -597,7 +597,7 @@ export default function WhatsAppStats() {
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                 <Input
-                  placeholder="Search phone, invoice..."
+                  placeholder="Search name, phone, invoice..."
                   value={filterSearch}
                   onChange={(e) => setFilterSearch(e.target.value)}
                   className="pl-7 h-8 text-xs"
@@ -678,7 +678,7 @@ export default function WhatsAppStats() {
                   <TableHeader>
                     <TableRow className="bg-slate-50">
                       <TableHead>Date & Time</TableHead>
-                      <TableHead>Recipient</TableHead>
+                      <TableHead>Subscriber / Recipient</TableHead>
                       <TableHead>Template</TableHead>
                       <TableHead>Category</TableHead>
                       <TableHead>Invoice</TableHead>
@@ -695,9 +695,12 @@ export default function WhatsAppStats() {
                         </TableCell>
                         <TableCell>
                           <div>
-                            <p className="text-sm font-mono text-slate-700">{log.recipient_phone || "—"}</p>
+                            {log.subscriber_name && (
+                              <p className="text-sm font-medium text-slate-800 leading-tight">{log.subscriber_name}</p>
+                            )}
+                            <p className="text-xs font-mono text-slate-600">{log.recipient_phone || "—"}</p>
                             {log.wa_id && log.wa_id !== log.recipient_phone && (
-                              <p className="text-xs text-slate-400 font-mono">{log.wa_id}</p>
+                              <p className="text-[11px] text-slate-400 font-mono">{log.wa_id}</p>
                             )}
                           </div>
                         </TableCell>
@@ -1453,6 +1456,10 @@ export default function WhatsAppStats() {
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${TRIGGER_COLORS[selectedLog.trigger] || "bg-slate-100 text-slate-600"}`}>
                     {TRIGGER_LABELS[selectedLog.trigger] || selectedLog.trigger || "—"}
                   </span>
+                </div>
+                <div className="bg-slate-50 rounded-lg p-3 border border-slate-100">
+                  <p className="text-xs text-slate-400 mb-0.5">Subscriber</p>
+                  <p className="font-medium text-slate-700 text-xs">{selectedLog.subscriber_name || "—"}</p>
                 </div>
                 <div className="bg-slate-50 rounded-lg p-3 border border-slate-100">
                   <p className="text-xs text-slate-400 mb-0.5">Recipient Phone</p>

@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2026-12-31
+**Last Updated:** 2027-01-01
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.87
+**Latest Version:** V9.88
 **Latest Stable Update:** V9.67
 
 ---
@@ -78,7 +78,7 @@
 - Stats: total, today, this month, sent, failed, success rate (`compute_whatsapp_stats` + `whatsapp_stats_cache` in `whatsapp_service.py`)
 - Silent background cache refresh (`?background_only=true`) + visible UI update on manual **Refresh** (`?refresh=true`) without filter-keystroke auto-reloading or spinner flashes; displays 3-month log auto-deletion banner
 - 7-day daily activity cards (`ActivityDayCards` in admin & operator `WhatsAppStats.jsx`), breakdown by category and trigger
-- Paginated message logs table (filterable by status, category, date range, search)
+- Paginated message logs table (filterable by status, category, date range, search incl. `subscriber_name`) displaying `subscriber_name` alongside `recipient_phone` on both Admin and Operator `WhatsAppStats.jsx` via batched `enrich_whatsapp_log_subscriber_names()` (`whatsapp_service.py`)
 - WhatsApp error logs section (from `error_logs` filtered by module)
 - API: `GET /admin/whatsapp-stats`, `GET /admin/whatsapp-message-logs`, `DELETE /admin/whatsapp-message-logs`
 
@@ -116,7 +116,7 @@
 | `backend/services/background_runner.py` | Thread-isolated daemon runner persisting history to `db.background_jobs` (`runner="thread"`) with async post-restart lookups |
 | `backend/database.py` | Motor connection, `_ScopedDBProxy`, and `ensure_indexes()` compound + 90-day TTL indexes |
 | `backend/services/invoice_helpers.py` | Shared payment collection helpers, plan sync snapshots, cancel revert, overdue sync |
-| `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` |
+| `backend/services/whatsapp_service.py` | WhatsApp Cloud API + `log_whatsapp_message()` + `enrich_whatsapp_log_subscriber_names()` |
 | `backend/services/cashfree_service.py` | Cashfree PG API `2023-08-01` client (orders, verification, links, webhook HMAC, QR) |
 | `backend/services/payment_gateway_service.py` | Unified Razorpay/Cashfree platform & operator gateway resolver |
 | `frontend/src/lib/paymentCheckout.js` | Shared Razorpay + Cashfree JS SDK v3 checkout dispatcher |

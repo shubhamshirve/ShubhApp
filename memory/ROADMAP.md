@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.87)
+## Completed (as of V9.88)
+
+- [x] Displayed `subscriber_name` alongside mobile number (`recipient_phone`) in Admin and Operator `WhatsAppStats.jsx` message logs & detail modals, backed by batched `enrich_whatsapp_log_subscriber_names()` (`whatsapp_service.py`), `subscriber_name` search filtering, and `subscriber_id`/`subscriber_name` logging across manual/remind-all/cron sends (`V9.88`)
 
 - [x] Fixed Edit Subscriber modal existing value loading (`Subscribers.jsx`: `isEdit` mode avoiding fake `todayStr()` start dates, stable `_rowKey` across fresh fetch, date/validity normalization, `plan_name` & `VALIDITY_OPTIONS` fallbacks), unbounded `get_operator_plans` (`plans.py`), and explicit `plan_expiry_date` preservation in `update_subscriber` (`subscribers.py`) (`V9.87`)
 

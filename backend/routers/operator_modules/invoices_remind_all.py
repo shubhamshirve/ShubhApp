@@ -306,6 +306,8 @@ async def _run_remind_all_worker(
                 invoice_id=invoice["id"],
                 invoice_number=invoice.get("invoice_number"),
                 trigger="remind_all",
+                subscriber_id=subscriber.get("id"),
+                subscriber_name=subscriber.get("name"),
             )
 
             reminder_record = {

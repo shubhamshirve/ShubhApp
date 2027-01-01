@@ -499,6 +499,7 @@ async def get_operator_whatsapp_message_logs(
         query["template_category"] = template_category
     if search:
         query["$or"] = [
+            {"subscriber_name": {"$regex": search, "$options": "i"}},
             {"recipient_phone": {"$regex": search, "$options": "i"}},
             {"template_name": {"$regex": search, "$options": "i"}},
             {"invoice_number": {"$regex": search, "$options": "i"}},
@@ -515,25 +516,8 @@ async def get_operator_whatsapp_message_logs(
     skip = (page - 1) * per_page
     logs = await _op.db.whatsapp_message_logs.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(per_page).to_list(per_page)
 
-    # Enrich logs that are missing subscriber_name — look up via invoice's subscriber_id
-    sub_cache: dict = {}
-    for log in logs:
-        if log.get("subscriber_name"):
-            continue
-        # Try subscriber_id on the log first, then via invoice
-        sid = log.get("subscriber_id")
-        if not sid and log.get("invoice_id"):
-            inv = await _op.db.invoices.find_one({"id": log["invoice_id"]}, {"subscriber_id": 1, "subscriber_name": 1, "_id": 0})
-            if inv:
-                sid = inv.get("subscriber_id")
-                if not sid:
-                    log["subscriber_name"] = inv.get("subscriber_name", "")
-                    continue
-        if sid:
-            if sid not in sub_cache:
-                sub = await _op.db.subscribers.find_one({"id": sid, "deleted_at": None}, {"name": 1, "_id": 0})
-                sub_cache[sid] = sub.get("name", "") if sub else ""
-            log["subscriber_name"] = sub_cache[sid]
+    from services.whatsapp_service import enrich_whatsapp_log_subscriber_names
+    await enrich_whatsapp_log_subscriber_names(_op.db, logs)
 
     return {
         "logs": logs,
@@ -717,6 +701,8 @@ async def send_whatsapp_notification(data: SendNotificationRequest, request: Req
                 invoice_id=invoice["id"],
                 invoice_number=invoice["invoice_number"],
                 trigger="manual",
+                subscriber_id=subscriber.get("id"),
+                subscriber_name=subscriber.get("name"),
             )
         except Exception as log_e:
             logger.warning(f"WhatsApp message log failed: {log_e}")

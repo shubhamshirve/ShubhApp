@@ -1,6 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.87
+# Current Version: V9.88
 # Latest Stable Update: V9.67
+
+## 2027-01-01
+
+### V9.88 — Show Subscriber Name with Mobile Number in WhatsApp Stats Message Logs
+
+- **Backend Batch Enrichment & Search (`backend/services/whatsapp_service.py`, `backend/routers/admin_modules/whatsapp_templates_logs.py`, `backend/routers/operator_modules/reports_audit_whatsapp.py`, `backend/routers/operator_modules/invoices_remind_all.py`, `backend/services/cron_service.py`)**:
+  - Added `enrich_whatsapp_log_subscriber_names(db, logs)` to batch-resolve missing `subscriber_name` values via `invoice_id` → `invoices`, `subscriber_id` → `subscribers`/`deleted_subscribers`, and `(operator_id, recipient_phone)` tail-10 phone fallback (skipping `operator_*` system notifications).
+  - Wired enrichment into `GET /admin/whatsapp-message-logs`, `GET /admin/whatsapp-message-logs/{log_id}`, and `GET /operator/whatsapp-message-logs` (replacing the N+1 lookup loop), added `subscriber_name` to log search `$or` queries, and passed `subscriber_id` + `subscriber_name` directly in `reports_audit_whatsapp.py`, `invoices_remind_all.py`, and `cron_service.py`.
+- **Frontend Message Logs UI (`frontend/src/pages/admin/WhatsAppStats.jsx`, `frontend/src/pages/operator/WhatsAppStats.jsx`)**:
+  - Updated the Admin Message Logs table (`Subscriber / Recipient` column) and detail dialog to render `subscriber_name` alongside `recipient_phone`, and updated search placeholders on both Admin and Operator WhatsApp Stats pages.
+  - Verified via `@babel/parser`, `py_compile`, `import server`, and offline `enrich_whatsapp_log_subscriber_names` unit check.
 
 ## 2026-12-31
 
