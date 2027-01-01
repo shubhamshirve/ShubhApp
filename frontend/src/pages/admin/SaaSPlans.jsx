@@ -190,7 +190,7 @@ export default function AdminSaaSPlans() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800 text-white" data-testid="create-plan-btn">
+            <Button onClick={openCreate} className="bg-[#2563eb] hover:bg-blue-700 text-white" data-testid="create-plan-btn">
               <Plus className="w-4 h-4 mr-2" /> New Plan
             </Button>
           </div>
@@ -366,7 +366,7 @@ export default function AdminSaaSPlans() {
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowDialog(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={saving} className="flex-1 bg-slate-900 hover:bg-slate-800 text-white" data-testid="save-plan-btn">
+                <Button type="submit" disabled={saving} className="flex-1 bg-[#2563eb] hover:bg-blue-700 text-white" data-testid="save-plan-btn">
                   {saving ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : null}
                   {editingPlan ? "Update Plan" : "Create Plan"}
                 </Button>

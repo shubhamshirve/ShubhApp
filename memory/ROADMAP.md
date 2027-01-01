@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.90)
+## Completed (as of V9.91)
+
+- [x] Switched primary brand styling across `--primary`, `.sidebar-link.active`, auth branding panels, Public Invoice header/CTAs, Revenue hero cards, and Operator/Admin primary actions to `#2563EB` (`V9.91`)
 
 - [x] Completed UI/UX Polish Phase 3 & Phase 4 across Operator pages (`Dashboard`, `Payments`, `Expenses`, `Reports`, `Subscribers`, `Staff`, `Support`, `Wallet`, `Subscription`, `Announcements`, `AuditLogs`, `WhatsAppStats`, `Settings`, `invoices/*`) and Admin pages/components (`Dashboard`, `Operators`, `SaaSPlans`, `Support`, `Reports`, `AuditLogs`, `ErrorLogs`, `WhatsAppStats`, `WhatsAppTemplates`, `LandingPage`, `EmailTab`, `GeneralTab`, `WelcomeModal`) aligned with `design_guidelines.json` (`V9.90`)
 

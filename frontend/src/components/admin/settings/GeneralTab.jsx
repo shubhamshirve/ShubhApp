@@ -92,7 +92,7 @@ export function GeneralTab({
                         onClick={toggleGw}
                         className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                           isChecked
-                            ? "bg-slate-900 text-white border-slate-900"
+                            ? "bg-[#2563eb] text-white border-[#2563eb]"
                             : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                         }`}
                       >
