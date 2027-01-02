@@ -62,7 +62,7 @@ const WelcomeModal = () => {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <Bell className="w-5 h-5 text-blue-600" />
+            <Bell className="w-5 h-5 text-[#0a4d7a]" />
             {modal.title || "Welcome"}
           </DialogTitle>
         </DialogHeader>
@@ -72,7 +72,7 @@ const WelcomeModal = () => {
           </p>
         </div>
         <div className="flex justify-end pt-2">
-          <Button onClick={handleClose} className="bg-slate-900 hover:bg-slate-800 text-white">
+          <Button onClick={handleClose} className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white">
             Got it
           </Button>
         </div>

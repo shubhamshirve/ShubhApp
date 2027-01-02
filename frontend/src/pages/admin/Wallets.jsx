@@ -272,7 +272,7 @@ export default function AdminWallets() {
                     <div
                       key={w.operator_id}
                       className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer hover:bg-slate-50 transition-colors ${
-                        selectedOperator?.operator_id === w.operator_id ? "border-blue-300 bg-blue-50" : "border-slate-100"
+                        selectedOperator?.operator_id === w.operator_id ? "border-[#0a4d7a] bg-[#e6f0f7]" : "border-[#e2e8f0]"
                       }`}
                       onClick={() => handleViewTx(w)}
                       data-testid={`wallet-row-${w.operator_id}`}

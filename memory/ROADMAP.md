@@ -1,6 +1,8 @@
 # E-Bill Platform — Roadmap
 
-## Completed (as of V9.92)
+## Completed (as of V9.93)
+
+- [x] Applied custom spreadsheet UI color palette (`#0a4d7a` primary default, `#0d65a0` hover, `#073554` pressed, `#e6f0f7` subtle tint, `#f8fafc`/`#ffffff`/`#e2e8f0` surfaces, `#0f172a`/`#475569` typography) across `index.css`, `button.jsx`, `ThemeContext.jsx`, `Layout.jsx`, Auth, Public Invoice, and Operator/Admin views (`V9.93`)
 
 - [x] Reverted `V9.91` (`#2563EB` primary theme changes, `b3763a5`) back to `V9.90` Swiss & High-Contrast styling (`V9.92`)
 

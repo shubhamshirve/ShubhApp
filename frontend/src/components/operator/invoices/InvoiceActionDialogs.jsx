@@ -197,7 +197,7 @@ export function InvoiceActionDialogs({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-blue-600" />
+            <QrCode className="w-5 h-5 text-[#0a4d7a]" />
             Payment Link Generated
           </DialogTitle>
           <DialogDescription>Share this link with your customer to collect payment</DialogDescription>
@@ -407,9 +407,9 @@ export function InvoiceActionDialogs({
             </div>
           )}
           {planSyncConfirmState?.newInvoicePlans?.length > 0 && (
-            <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
-              <p className="font-semibold text-blue-700 mb-1">Invoice Plan(s)</p>
-              <ul className="list-disc pl-4 space-y-0.5 text-blue-900">
+            <div className="p-3 rounded-lg bg-[#e6f0f7] border border-[#0a4d7a]/20">
+              <p className="font-semibold text-[#0a4d7a] mb-1">Invoice Plan(s)</p>
+              <ul className="list-disc pl-4 space-y-0.5 text-[#0f172a]">
                 {planSyncConfirmState.newInvoicePlans.map((p, idx) => (
                   <li key={idx}>
                     {p.plan_name || "Plan"} ({p.selected_validity || "monthly"})

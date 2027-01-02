@@ -1,8 +1,8 @@
 # Agent Handoff — E-Bill Platform
 
-**Last Updated:** 2027-01-01
+**Last Updated:** 2027-01-02
 **Active Branch:** `live` (auto-deploys to production)
-**Latest Version:** V9.92
+**Latest Version:** V9.93
 **Latest Stable Update:** V9.67
 
 ---
@@ -23,7 +23,7 @@
 - Email OTP registration and password recovery (Resend + SMTP fallback); legacy unverified `POST /api/auth/register` disabled (`410 Gone`, `SEC-04`)
 - Production config enforces `API_DOCS_ENABLED` (`False` disables `/docs`/`/redoc`/`/openapi.json`), request body size caps (`MAX_JSON_SIZE` / `MAX_UPLOAD_SIZE`), sliding-window rate limiting (`SEC-06` in `server.py`), and strong non-default `JWT_SECRET` & `BACKUP_PASSWORD` resolution (`SEC-07` in `config.py` / `env_service.py`)
 - Admin impersonation flow with return capability (`IMPERSONATION_TOKEN_TTL_MINUTES = 30`, strictly capped to 30m TTL in `utils.py`, `operators.py`, and `dependencies.py`)
-- Frontend `AuthContext` (`frontend/src/App.js`) handles session expiry via single-flight `401` interceptor and caches `/operator/features` for 5 minutes (`PERF-01`); sidebars `await logout()` cleanly, use unified `AppBanners` (`Layout.jsx`), keep Support accessible to read-only operators (`FLOW-06`), and align Auth, Public Invoice, Shell, Operator, and Admin views with `design_guidelines.json` (`slate-900`/`blue-600`/`emerald-600`, `tabular-nums`, `:focus-visible`, zero gradient/indigo/purple drift)
+- Frontend `AuthContext` (`frontend/src/App.js`) handles session expiry via single-flight `401` interceptor and caches `/operator/features` for 5 minutes (`PERF-01`); sidebars `await logout()` cleanly, use unified `AppBanners` (`Layout.jsx`), keep Support accessible to read-only operators (`FLOW-06`), and align Auth, Public Invoice, Shell, Operator, and Admin views with the spreadsheet Teal Navy palette (`#0a4d7a` primary, `#0d65a0` hover, `#073554` pressed, `#e6f0f7` tint, `#f8fafc` bg, `#0f172a` text, `#475569` secondary, `tabular-nums`, `:focus-visible`)
 
 ### Subscribers
 - Up to 5 plans per subscriber (stored as embedded array in subscriber document)

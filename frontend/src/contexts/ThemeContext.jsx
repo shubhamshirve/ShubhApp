@@ -4,19 +4,21 @@ import { createContext, useContext, useState, useEffect } from "react";
 export const themes = {
   modern: {
     name: "Modern",
-    description: "Fresh blue theme (Default)",
-    primary: "#3B82F6",      // Blue-500
-    primaryHover: "#2563EB", // Blue-600
+    description: "Teal Navy UI theme (Default)",
+    primary: "#0a4d7a",      // Primary Default
+    primaryHover: "#0d65a0", // Primary Hover
+    primaryPressed: "#073554", // Primary Pressed
+    subtleTint: "#e6f0f7",   // Primary Subtle Tint
     secondary: "#10B981",    // Emerald-500
-    accent: "#6366F1",       // Indigo-500
-    sidebar: "#1E293B",      // Slate-800
-    sidebarHover: "#334155", // Slate-700
+    accent: "#0d65a0",       // Primary Hover
+    sidebar: "#FFFFFF",      // Card Surface
+    sidebarHover: "#e6f0f7", // Primary Subtle Tint
     headerBg: "#FFFFFF",
-    pageBg: "#F8FAFC",       // Slate-50
-    cardBg: "#FFFFFF",
-    textPrimary: "#0F172A",  // Slate-900
-    textSecondary: "#64748B", // Slate-500
-    border: "#E2E8F0",       // Slate-200
+    pageBg: "#f8fafc",       // Page Background
+    cardBg: "#FFFFFF",       // Card Surface
+    textPrimary: "#0f172a",  // Primary Text
+    textSecondary: "#475569", // Secondary Text
+    border: "#e2e8f0",       // Border / Divider
   },
   classic: {
     name: "Classic",

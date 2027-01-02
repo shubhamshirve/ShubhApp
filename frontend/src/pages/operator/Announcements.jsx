@@ -127,7 +127,7 @@ const SubscriberPicker = ({ selectedIds, onChange, authAxios }) => {
           className="flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 whitespace-nowrap px-2 py-1 rounded hover:bg-slate-200"
         >
           {allVisibleSelected ? (
-            <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
+            <CheckSquare className="w-3.5 h-3.5 text-[#0a4d7a]" />
           ) : (
             <Square className="w-3.5 h-3.5" />
           )}
@@ -152,12 +152,12 @@ const SubscriberPicker = ({ selectedIds, onChange, authAxios }) => {
                 type="button"
                 onClick={() => toggleOne(sub.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 transition-colors ${
-                  isSelected ? "bg-blue-50" : ""
+                  isSelected ? "bg-[#e6f0f7]" : ""
                 }`}
               >
                 <div className={`flex-shrink-0 w-4 h-4 rounded border-2 flex items-center justify-center ${
                   isSelected
-                    ? "bg-blue-600 border-blue-600"
+                    ? "bg-[#0a4d7a] border-[#0a4d7a]"
                     : "border-slate-300"
                 }`}>
                   {isSelected && (
@@ -173,7 +173,7 @@ const SubscriberPicker = ({ selectedIds, onChange, authAxios }) => {
                   </p>
                 </div>
                 {isSelected && (
-                  <span className="flex-shrink-0 w-1.5 h-1.5 bg-blue-600 rounded-full" />
+                  <span className="flex-shrink-0 w-1.5 h-1.5 bg-[#0a4d7a] rounded-full" />
                 )}
               </button>
             );

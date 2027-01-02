@@ -355,8 +355,8 @@ const OperatorReports = () => {
 
                 <Card className="kpi-card">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                      <FileText className="w-6 h-6 text-blue-600" />
+                    <div className="w-12 h-12 bg-[#e6f0f7] rounded-lg flex items-center justify-center">
+                      <FileText className="w-6 h-6 text-[#0a4d7a]" />
                     </div>
                     <div>
                       <p className="kpi-value">{revenueReport?.total_invoices || 0}</p>

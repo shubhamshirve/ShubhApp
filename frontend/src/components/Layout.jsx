@@ -73,7 +73,7 @@ const AdminSidebar = ({ isOpen, onClose }) => {
           <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200">
             <Link to="/admin" className="flex items-center gap-2.5">
               <img src="/ebill-logo.svg" alt="E-Bill" className="w-8 h-8" />
-              <span className="font-heading font-bold text-lg text-slate-900 tracking-tight">E-Bill</span>
+              <span className="font-heading font-bold text-lg text-[#0a4d7a] tracking-tight">E-Bill</span>
             </Link>
             <button onClick={onClose} aria-label="Close navigation menu" className="lg:hidden p-1.5 hover:bg-slate-100 rounded-md">
               <X className="w-5 h-5" />
@@ -83,7 +83,7 @@ const AdminSidebar = ({ isOpen, onClose }) => {
           {/* User info */}
           <div className="px-4 py-4 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-slate-900 rounded-full flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 bg-[#0a4d7a] rounded-full flex items-center justify-center shrink-0">
                 <span className="text-white font-medium text-sm">
                   {user?.name?.charAt(0).toUpperCase()}
                 </span>
@@ -188,7 +188,7 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
           <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200">
             <Link to="/operator" className="flex items-center gap-2.5">
               <img src="/ebill-logo.svg" alt="E-Bill" className="w-8 h-8" />
-              <span className="font-heading font-bold text-lg text-slate-900 tracking-tight">E-Bill</span>
+              <span className="font-heading font-bold text-lg text-[#0a4d7a] tracking-tight">E-Bill</span>
             </Link>
             <button onClick={onClose} aria-label="Close navigation menu" className="lg:hidden p-1.5 hover:bg-slate-100 rounded-md">
               <X className="w-5 h-5" />
@@ -197,7 +197,7 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
 
           <div className="px-4 py-4 border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-slate-900 rounded-full flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 bg-[#0a4d7a] rounded-full flex items-center justify-center shrink-0">
                 <span className="text-white font-medium text-sm">
                   {user?.name?.charAt(0).toUpperCase()}
                 </span>
@@ -210,9 +210,9 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
           </div>
 
           {user?.is_demo && (
-            <div className="mx-3 mt-3 p-2.5 bg-blue-50 border border-blue-200 rounded-lg" data-testid="demo-sidebar-badge">
-              <p className="text-xs font-semibold text-slate-900">Demo Account</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">Sample data · Edits disabled</p>
+            <div className="mx-3 mt-3 p-2.5 bg-[#e6f0f7] border border-[#0a4d7a]/20 rounded-lg" data-testid="demo-sidebar-badge">
+              <p className="text-xs font-semibold text-[#0a4d7a]">Demo Account</p>
+              <p className="text-[11px] text-[#475569] mt-0.5">Sample data · Edits disabled</p>
             </div>
           )}
 
@@ -264,9 +264,9 @@ const OperatorSidebar = ({ isOpen, onClose, isReadOnly }) => {
 const AppBanners = ({ user, appState, effectiveReadOnly = false, onNavigateSupport, onNavigateSubscription }) => (
   <>
     {user?.is_demo && (
-      <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-3 animate-fade-in" data-testid="demo-account-banner">
-        <p className="font-semibold text-sm text-slate-900">Demo Account Mode</p>
-        <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+      <div className="mb-6 rounded-lg border border-[#0a4d7a]/20 bg-[#e6f0f7] px-4 py-3 animate-fade-in" data-testid="demo-account-banner">
+        <p className="font-semibold text-sm text-[#0a4d7a]">Demo Account Mode</p>
+        <p className="text-xs sm:text-sm text-[#475569] mt-0.5">
           You are exploring simulated sample data. Edits, deletions, and external WhatsApp / Payment Gateway calls are disabled so demo data stays intact.
         </p>
       </div>
@@ -404,12 +404,12 @@ export const OperatorLayout = ({ children, title, isReadOnly = false }) => {
       />
       <div className="flex-1 flex flex-col min-w-0">
         {isImpersonating && (
-          <div className="bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm sticky top-0 z-40 border-b border-slate-800" data-testid="impersonation-banner">
+          <div className="bg-[#0a4d7a] text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm sticky top-0 z-40 border-b border-[#073554]" data-testid="impersonation-banner">
             <span className="min-w-0 break-words">You are viewing this panel as <strong>{user.name}</strong> (impersonating)</span>
             <Button
               size="sm"
               variant="secondary"
-              className="bg-white text-slate-900 hover:bg-slate-100 h-7 text-xs shrink-0"
+              className="bg-white text-[#0a4d7a] hover:bg-[#e6f0f7] h-7 text-xs shrink-0"
               onClick={handleReturnToAdmin}
               data-testid="return-to-admin-btn"
             >

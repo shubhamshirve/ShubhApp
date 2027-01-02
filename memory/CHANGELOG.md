@@ -1,6 +1,17 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.92
+# Current Version: V9.93
 # Latest Stable Update: V9.67
+
+## 2027-01-02
+
+### V9.93 — Apply Custom Spreadsheet UI Color Palette (`#0a4d7a`)
+
+- **Design Tokens & Shared Controls (`frontend/src/index.css`, `frontend/src/components/ui/button.jsx`, `frontend/src/contexts/ThemeContext.jsx`, `frontend/src/lib/paymentCheckout.js`)**:
+  - Updated global tokens and component variants to the spreadsheet palette: Primary Default (`#0a4d7a`), Primary Hover (`#0d65a0`), Primary Pressed (`#073554`), Primary Subtle Tint (`#e6f0f7`), Page Background (`#f8fafc`), Card Surface (`#ffffff`), Border/Divider (`#e2e8f0`), Primary Text (`#0f172a`), and Secondary Text (`#475569`).
+  - Updated `button.jsx` variants, `.sidebar-link` / `.sidebar-link.active`, `.data-table`, `.badge-trial`, `.kpi-card`, `:focus-visible` focus borders, `ThemeContext.jsx` `modern` theme config, and `paymentCheckout.js` default `themeColor`.
+- **Shell, Auth, Public Invoice, Operator & Admin Views (31 additional `.jsx` files)**:
+  - Updated branding panels, avatars, demo & impersonation banners (`Layout.jsx`), `WelcomeModal.jsx`, auth screens (`Login.jsx`, `Register.jsx`, `ForgotPassword.jsx`), `PublicInvoice.jsx` header & payment CTAs (`bg-emerald-600` for `"Pay with UPI"`), hero revenue cards (`operator/Dashboard.jsx`, `admin/Dashboard.jsx`), support threads (`operator/Support.jsx`, `admin/Support.jsx`), invoice dialogs/tables, wallet/subscription plans & checkout colors, print styles (`Payments.jsx`), and operator/admin settings & list highlights to `#0a4d7a` / `#0d65a0` / `#073554` / `#e6f0f7`.
+  - Verified all 34 modified `.js`/`.jsx` files with `@babel/parser` and `src/index.css` brace balance.
 
 ## 2027-01-01
 

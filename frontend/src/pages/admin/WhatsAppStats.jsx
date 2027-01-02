@@ -517,11 +517,11 @@ export default function WhatsAppStats() {
               .reduce((s, [, c]) => s + c, 0);
             return (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <Card className="border-blue-100 bg-blue-50/40">
+                <Card className="border-[#0a4d7a]/20 bg-[#e6f0f7]">
                   <CardContent className="p-4">
-                    <p className="text-xs font-medium text-blue-700 mb-1">Automated (All)</p>
-                    <p className="text-2xl font-bold text-slate-900 tabular-nums">{automated.toLocaleString()}</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">By software / cron jobs</p>
+                    <p className="text-xs font-medium text-[#0a4d7a] mb-1">Automated (All)</p>
+                    <p className="text-2xl font-bold text-[#0f172a] tabular-nums">{automated.toLocaleString()}</p>
+                    <p className="text-[11px] text-[#475569] mt-0.5">By software / cron jobs</p>
                   </CardContent>
                 </Card>
                 <Card className="border-slate-100 bg-slate-50/30">

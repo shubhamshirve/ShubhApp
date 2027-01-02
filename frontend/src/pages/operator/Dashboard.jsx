@@ -117,7 +117,7 @@ const OperatorDashboard = () => {
       title: "Invoice Value This Month",
       value: formatCurrency(stats?.total_invoice_value_this_month),
       icon: FileText,
-      color: "bg-blue-50 text-blue-600"
+      color: "bg-[#e6f0f7] text-[#0a4d7a]"
     },
     {
       title: "Received This Month",
@@ -173,15 +173,15 @@ const OperatorDashboard = () => {
       <div className="space-y-8 animate-fade-in">
         {/* Subscription Status */}
         {!isStaff && stats?.status === "trial" && (
-          <Card className="bg-blue-50 border-blue-200">
+          <Card className="bg-[#e6f0f7] border-[#0a4d7a]/20">
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                  <Clock className="w-5 h-5 text-blue-600" />
+                <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center border border-[#0a4d7a]/15">
+                  <Clock className="w-5 h-5 text-[#0a4d7a]" />
                 </div>
                 <div>
-                  <p className="font-medium text-blue-900">Trial Period Active</p>
-                  <p className="text-sm text-blue-700">
+                  <p className="font-medium text-[#0a4d7a]">Trial Period Active</p>
+                  <p className="text-sm text-[#475569]">
                     Your trial expires on {stats?.trial_ends_at ? formatDate(stats.trial_ends_at) : "N/A"}
                   </p>
                 </div>
@@ -193,11 +193,11 @@ const OperatorDashboard = () => {
         {/* Revenue Card & Monthly Financials (Operator only — hidden from Staff) */}
         {!isStaff && (
           <>
-            <Card className="bg-slate-900 border-slate-800 text-white shadow-sm">
+            <Card className="bg-[#0a4d7a] border-[#073554] text-white shadow-sm">
               <CardContent className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <p className="text-slate-300 text-sm mb-1">Invoice Revenue (Collected)</p>
+                    <p className="text-[#e6f0f7] text-sm mb-1">Invoice Revenue (Collected)</p>
                     <p
                       className="text-3xl sm:text-4xl font-bold font-heading tracking-tight tabular-nums"
                       data-testid={showRevenue ? "revenue-value-amount" : "revenue-value-masked"}
@@ -206,7 +206,7 @@ const OperatorDashboard = () => {
                         ? `₹${Number(stats?.total_revenue || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                         : "₹ ••••••"}
                     </p>
-                    <p className="text-slate-400 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
+                    <p className="text-[#e6f0f7]/80 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
                   </div>
                   <div className="flex items-center gap-3 ml-auto">
                     <Button
@@ -275,10 +275,10 @@ const OperatorDashboard = () => {
                 {(stats?.monthly_estimates || []).map((est) => (
                   <Card key={est.month} className="kpi-card card-hover" data-testid={`monthly-estimate-${est.month}`}>
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#0a4d7a] bg-[#e6f0f7] px-2.5 py-1 rounded-full">
                         {est.label}
                       </span>
-                      <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#e6f0f7] text-[#0a4d7a] flex items-center justify-center shrink-0">
                         <Calendar className="w-4 h-4" />
                       </div>
                     </div>
@@ -387,8 +387,8 @@ const OperatorDashboard = () => {
                   onClick={() => window.location.href = '/operator/subscribers'}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                      <Users className="w-5 h-5 text-blue-600" />
+                    <div className="w-10 h-10 bg-[#e6f0f7] rounded-lg flex items-center justify-center">
+                      <Users className="w-5 h-5 text-[#0a4d7a]" />
                     </div>
                     <div>
                       <p className="font-medium text-slate-900">Add Subscriber</p>

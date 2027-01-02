@@ -463,13 +463,13 @@ const OperatorSettings = () => {
                         onClick={() => setInvoiceForm(prev => ({ ...prev, invoice_template: "classic" }))}
                         className={`relative text-left rounded-xl border-2 overflow-hidden transition-all ${
                           invoiceForm.invoice_template === "classic"
-                            ? "border-slate-900 shadow-md"
+                            ? "border-[#0a4d7a] shadow-md"
                             : "border-slate-200 hover:border-slate-400"
                         }`}
                       >
                         {/* Mini preview */}
                         <div className="bg-white p-3">
-                          <div className="bg-slate-900 h-5 rounded-sm mb-2 flex items-center px-2">
+                          <div className="bg-[#0a4d7a] h-5 rounded-sm mb-2 flex items-center px-2">
                             <div className="w-16 h-1.5 bg-white/70 rounded" />
                             <div className="ml-auto w-10 h-1.5 bg-white/40 rounded" />
                           </div>
@@ -827,25 +827,25 @@ const OperatorSettings = () => {
                     onClick={() => !themeSaving && handleThemeChange("modern")}
                     className={`cursor-pointer rounded-xl border-2 p-4 transition-all ${
                       currentTheme === "modern" 
-                        ? "border-blue-500 bg-blue-50" 
-                        : "border-slate-200 hover:border-slate-300"
+                        ? "border-[#0a4d7a] bg-[#e6f0f7]" 
+                        : "border-[#e2e8f0] hover:border-slate-300"
                     }`}
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 rounded-lg bg-slate-900" />
+                      <div className="w-10 h-10 rounded-lg bg-[#0a4d7a]" />
                       <div>
-                        <p className="font-semibold text-slate-900">Modern</p>
-                        <p className="text-xs text-slate-500">Fresh blue theme (Default)</p>
+                        <p className="font-semibold text-[#0f172a]">Modern</p>
+                        <p className="text-xs text-[#475569]">Teal Navy theme (Default)</p>
                       </div>
                       {currentTheme === "modern" && (
-                        <CheckCircle2 className="w-5 h-5 text-blue-500 ml-auto" />
+                        <CheckCircle2 className="w-5 h-5 text-[#0a4d7a] ml-auto" />
                       )}
                     </div>
                     <div className="flex gap-2 mt-3">
-                      <div className="w-8 h-8 rounded bg-[#3B82F6]" title="Primary" />
-                      <div className="w-8 h-8 rounded bg-[#10B981]" title="Secondary" />
-                      <div className="w-8 h-8 rounded bg-[#6366F1]" title="Accent" />
-                      <div className="w-8 h-8 rounded bg-[#1E293B]" title="Sidebar" />
+                      <div className="w-8 h-8 rounded bg-[#0a4d7a]" title="Primary" />
+                      <div className="w-8 h-8 rounded bg-[#0d65a0]" title="Hover" />
+                      <div className="w-8 h-8 rounded bg-[#073554]" title="Pressed" />
+                      <div className="w-8 h-8 rounded bg-[#e6f0f7] border border-[#e2e8f0]" title="Subtle Tint" />
                     </div>
                   </div>
 

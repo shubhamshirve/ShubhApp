@@ -9,7 +9,7 @@ export async function openGatewayCheckout({
   name = "E-Bill",
   description = "",
   prefill = {},
-  themeColor = "#0f172a",
+  themeColor = "#0a4d7a",
   onRazorpayVerify,
   onCashfreeVerify,
   onDismiss,

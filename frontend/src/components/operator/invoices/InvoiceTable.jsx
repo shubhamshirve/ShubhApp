@@ -133,7 +133,7 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
         <DropdownMenuContent align="end">
           {canManageInvoices && (invoice.status === "pending" || invoice.status === "overdue") && !invoice.payment_link && features?.payment_gateway && gatewayConfigured && invoiceSettings?.accept_payment_gateway && (
             <DropdownMenuItem onClick={() => handleGeneratePaymentLink(invoice.id)}>
-              <Link2 className="w-4 h-4 mr-2 text-blue-600" />
+              <Link2 className="w-4 h-4 mr-2 text-[#0a4d7a]" />
               Generate Payment Link
             </DropdownMenuItem>
           )}
@@ -142,7 +142,7 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
               setPaymentLinkData({ payment_link: invoice.payment_link });
               setShowPaymentLinkDialog(true);
             }}>
-              <QrCode className="w-4 h-4 mr-2 text-blue-600" />
+              <QrCode className="w-4 h-4 mr-2 text-[#0a4d7a]" />
               View Payment Link/QR
             </DropdownMenuItem>
           )}
@@ -152,14 +152,14 @@ const renderInvoiceRow = (invoice, { hideSubscriber = false } = {}) => (
           </DropdownMenuItem>
           {canManageInvoices && (invoice.status === "pending" || invoice.status === "overdue") && (
             <DropdownMenuItem onClick={() => handleEditInvoice(invoice)}>
-              <Pencil className="w-4 h-4 mr-2 text-blue-600" />
+              <Pencil className="w-4 h-4 mr-2 text-[#0a4d7a]" />
               Edit Invoice
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
             onClick={() => window.open(`/invoice/${invoice.invoice_number || invoice.id}`, "_blank")}
           >
-            <ExternalLink className="w-4 h-4 mr-2 text-blue-600" />
+            <ExternalLink className="w-4 h-4 mr-2 text-[#0a4d7a]" />
             View Public Invoice
           </DropdownMenuItem>
           {canManageInvoices && features?.whatsapp_notifications && (

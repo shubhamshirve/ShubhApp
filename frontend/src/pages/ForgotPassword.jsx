@@ -98,7 +98,7 @@ const ForgotPassword = () => {
     <div className="min-h-screen flex">
       {/* Left side - Branding */}
       <div 
-        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-slate-900 border-r border-slate-800"
+        className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-[#0a4d7a] border-r border-[#073554]"
 
       >
         <div className="max-w-md text-center text-white"><div className="w-28 h-28 mx-auto mb-6 bg-white rounded-xl p-3 flex items-center justify-center border border-slate-200 shadow-sm">
@@ -108,7 +108,7 @@ const ForgotPassword = () => {
             className="w-full h-full object-contain"
           />
           </div><h1 className="text-4xl font-heading font-bold tracking-tight mb-3">E-Bill</h1>
-          <p className="text-lg mb-8 text-slate-300">ISP & Cable Billing Solutions</p>
+          <p className="text-lg mb-8 text-[#e6f0f7]">ISP & Cable Billing Solutions</p>
           
           <div className="space-y-3 text-left">
             <div className={`flex items-center gap-3 p-3 rounded-lg border ${step >= 1 ? 'bg-white/10 border-white/15' : 'bg-white/5 border-white/5'}`}>
@@ -131,7 +131,7 @@ const ForgotPassword = () => {
             </div>
           </div>
           
-          <p className="mt-8 text-sm text-slate-400">by Teasy Services</p>
+          <p className="mt-8 text-sm text-[#e6f0f7]/75">by Teasy Services</p>
         </div>
       </div>
 
@@ -147,7 +147,7 @@ const ForgotPassword = () => {
 
           <Card className="border-slate-200 shadow-sm bg-white">
             <CardHeader className="space-y-1 pb-4">
-              <Link to="/login" className="inline-flex items-center text-sm font-medium text-blue-600 hover:text-blue-700 mb-2">
+              <Link to="/login" className="inline-flex items-center text-sm font-medium text-[#0a4d7a] hover:text-[#0d65a0] mb-2">
                 <ArrowLeft className="w-4 h-4 mr-1" />
                 Back to Login
               </Link>
@@ -188,7 +188,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                    className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
 
                     disabled={loading}
                   >
@@ -223,7 +223,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                    className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
 
                     disabled={loading}
                   >
@@ -242,7 +242,7 @@ const ForgotPassword = () => {
                       type="button"
                       onClick={handleResendOTP}
                       disabled={loading}
-                      className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                      className="text-sm font-medium text-[#0a4d7a] hover:text-[#0d65a0]"
                     >
                       Didn't receive code? Resend
                     </button>
@@ -283,7 +283,7 @@ const ForgotPassword = () => {
 
                   <Button
                     type="submit"
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                    className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
 
                     disabled={loading}
                   >

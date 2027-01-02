@@ -92,7 +92,7 @@ export function GeneralTab({
                         onClick={toggleGw}
                         className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                           isChecked
-                            ? "bg-slate-900 text-white border-slate-900"
+                            ? "bg-[#0a4d7a] text-white border-[#0a4d7a]"
                             : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                         }`}
                       >
@@ -226,7 +226,7 @@ export function GeneralTab({
                         <p className="text-sm font-medium text-slate-700">{job.label}</p>
                         <p className="text-xs text-slate-400">{job.desc}</p>
                         {statusJob && (
-                          <p className="text-xs text-blue-600 mt-0.5 tabular-nums">Next: {statusJob.next_run_ist}</p>
+                          <p className="text-xs text-[#0a4d7a] mt-0.5 tabular-nums">Next: {statusJob.next_run_ist}</p>
                         )}
                       </div>
                       <Button
@@ -312,11 +312,11 @@ export function GeneralTab({
                 />
               </div>
             </div>
-            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-4">
+            <div className="rounded-lg border border-[#0a4d7a]/20 bg-[#e6f0f7] p-4 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="font-medium text-slate-900">Welcome Modal</p>
-                  <p className="text-sm text-slate-600">
+                  <p className="font-medium text-[#0f172a]">Welcome Modal</p>
+                  <p className="text-sm text-[#475569]">
                     Show an announcement popup to users when they log in for the first time (or when version changes).
                   </p>
                 </div>

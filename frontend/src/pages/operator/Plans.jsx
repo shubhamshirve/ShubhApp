@@ -625,8 +625,8 @@ const OperatorPlans = () => {
                       <label
                         key={opt.value}
                         className={`flex items-center gap-2 border rounded-lg px-3 py-2 cursor-pointer transition-colors ${
-                          checked ? "bg-blue-50 border-blue-300" : "bg-slate-50 border-slate-200 opacity-60"
-                        } ${isBase ? "ring-1 ring-blue-400" : ""}`}
+                          checked ? "bg-[#e6f0f7] border-[#0a4d7a]/35" : "bg-[#f8fafc] border-[#e2e8f0] opacity-60"
+                        } ${isBase ? "ring-1 ring-[#0a4d7a]" : ""}`}
                       >
                         <Checkbox
                           checked={checked}
@@ -636,7 +636,7 @@ const OperatorPlans = () => {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-slate-800 flex items-center gap-1">
                             {opt.label}
-                            {isBase && <span className="text-[10px] bg-blue-200 text-blue-700 px-1 rounded">base</span>}
+                            {isBase && <span className="text-[10px] bg-[#0a4d7a] text-white px-1.5 rounded">base</span>}
                           </p>
                           <p className="text-xs text-slate-500">
                             {formData.price > 0 ? `₹${calcPrice.toLocaleString('en-IN')}` : "—"}
@@ -694,12 +694,12 @@ const OperatorPlans = () => {
             </DialogHeader>
             <div className="space-y-4">
               {/* Sample Download */}
-              <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 flex items-center justify-between">
+              <div className="bg-[#e6f0f7] border border-[#0a4d7a]/20 rounded-lg p-3 flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-blue-800">Download Sample File</p>
-                  <p className="text-xs text-blue-600 mt-0.5">Required columns: name, price, validity, tax_percentage, tax_type, description</p>
+                  <p className="text-sm font-medium text-[#0a4d7a]">Download Sample File</p>
+                  <p className="text-xs text-[#475569] mt-0.5">Required columns: name, price, validity, tax_percentage, tax_type, description</p>
                 </div>
-                <Button variant="outline" size="sm" className="shrink-0 border-blue-200 text-blue-700" onClick={handleDownloadSample}>
+                <Button variant="outline" size="sm" className="shrink-0 border-[#0a4d7a]/30 text-[#0a4d7a]" onClick={handleDownloadSample}>
                   <Download className="w-3.5 h-3.5 mr-1" /> Sample CSV
                 </Button>
               </div>

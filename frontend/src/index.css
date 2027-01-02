@@ -34,19 +34,19 @@ code, .font-mono {
         --card-foreground: 222 84% 5%;
         --popover: 0 0% 100%;
         --popover-foreground: 222 84% 5%;
-        --primary: 222 84% 5%;
-        --primary-foreground: 210 40% 98%;
-        --secondary: 215 16% 47%;
-        --secondary-foreground: 222 84% 5%;
+        --primary: 204 85% 26%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 215 19% 35%;
+        --secondary-foreground: 0 0% 100%;
         --muted: 210 40% 96%;
-        --muted-foreground: 215 16% 47%;
-        --accent: 217 91% 60%;
-        --accent-foreground: 0 0% 100%;
+        --muted-foreground: 215 19% 35%;
+        --accent: 204 53% 94%;
+        --accent-foreground: 204 85% 26%;
         --destructive: 0 84% 60%;
         --destructive-foreground: 0 0% 98%;
         --border: 214 32% 91%;
         --input: 214 32% 91%;
-        --ring: 222 84% 5%;
+        --ring: 204 85% 18%;
         --radius: 0.5rem;
         --success: 160 84% 39%;
         --warning: 38 92% 50%;
@@ -128,15 +128,15 @@ code, .font-mono {
 
 /* Table styles */
 .data-table th {
-    @apply bg-slate-50 text-slate-500 uppercase tracking-wider text-xs font-semibold px-4 py-3 text-left;
+    @apply bg-[#f8fafc] text-[#475569] uppercase tracking-wider text-xs font-semibold px-4 py-3 text-left border-b border-[#e2e8f0];
 }
 
 .data-table td {
-    @apply px-4 py-3 border-b border-slate-100 tabular-nums;
+    @apply px-4 py-3 border-b border-[#e2e8f0] text-[#0f172a] tabular-nums;
 }
 
 .data-table tr:hover td {
-    @apply bg-slate-50/50;
+    @apply bg-[#e6f0f7]/45;
 }
 
 /* Status badges */
@@ -145,7 +145,7 @@ code, .font-mono {
 }
 
 .badge-trial {
-    @apply bg-blue-100 text-blue-700 px-2 py-1 rounded-full text-xs font-medium;
+    @apply bg-[#e6f0f7] text-[#0a4d7a] px-2 py-1 rounded-full text-xs font-medium;
 }
 
 .badge-suspended {
@@ -170,7 +170,7 @@ code, .font-mono {
 
 /* Input keyboard focus */
 input:focus-visible, select:focus-visible, textarea:focus-visible {
-    @apply ring-2 ring-slate-400 ring-offset-2 outline-none;
+    @apply ring-2 ring-[#073554]/25 border-[#073554] outline-none;
 }
 
 /* Button transitions */
@@ -184,25 +184,25 @@ button:active {
 
 /* Sidebar link styles */
 .sidebar-link {
-    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors duration-150;
+    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#475569] hover:bg-[#e6f0f7] hover:text-[#0a4d7a] transition-colors duration-150;
 }
 
 .sidebar-link.active {
-    @apply bg-slate-900 text-white hover:bg-slate-800 hover:text-white;
+    @apply bg-[#0a4d7a] text-white hover:bg-[#0d65a0] active:bg-[#073554] hover:text-white shadow-sm;
 }
 
 /* KPI Card */
 .kpi-card {
-    @apply bg-white border border-slate-200 rounded-lg p-5 shadow-sm;
+    @apply bg-white border border-[#e2e8f0] rounded-lg p-5 shadow-sm;
 }
 
 .kpi-card .kpi-value {
-    @apply text-2xl font-bold text-slate-900 tabular-nums tracking-tight;
+    @apply text-2xl font-bold text-[#0f172a] tabular-nums tracking-tight;
     font-family: 'Outfit', sans-serif;
 }
 
 .kpi-card .kpi-label {
-    @apply text-xs font-medium text-slate-500 mt-1;
+    @apply text-xs font-medium text-[#475569] mt-1;
 }
 
 /* Read-only banner */

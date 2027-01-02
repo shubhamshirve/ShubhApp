@@ -1316,7 +1316,7 @@ const OperatorSubscribers = () => {
                           <div className="space-y-2">
                             <Label className="flex items-center gap-1">
                               Plan End Date
-                              <span className="text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200/60 rounded px-1.5 py-0.5 leading-none">auto</span>
+                              <span className="text-[10px] font-medium text-[#0a4d7a] bg-[#e6f0f7] border border-[#0a4d7a]/20 rounded px-1.5 py-0.5 leading-none">auto</span>
                             </Label>
                             <Input
                               type="date"
@@ -1488,7 +1488,7 @@ const OperatorSubscribers = () => {
           <Button variant="outline" onClick={() => setLimitError(null)}>Close</Button>
           <Button
             onClick={() => { setLimitError(null); window.location.href = "/operator/subscription"; }}
-            className="bg-blue-600 hover:bg-blue-700"
+            className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
           >
             Upgrade Plan
           </Button>
@@ -1501,7 +1501,7 @@ const OperatorSubscribers = () => {
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <History className="w-5 h-5 text-blue-600" />
+            <History className="w-5 h-5 text-[#0a4d7a]" />
             Plan Expiry History
             {expiryAuditData && (
               <span className="text-sm font-normal text-slate-500 ml-1">— {expiryAuditData.subscriber_name}</span>
@@ -1514,7 +1514,7 @@ const OperatorSubscribers = () => {
 
         {expiryAuditLoading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0a4d7a]" />
           </div>
         ) : expiryAuditData ? (
           expiryAuditData.events.length === 0 ? (
@@ -1542,7 +1542,7 @@ const OperatorSubscribers = () => {
                     <div key={idx} className="flex gap-4 group">
                       {/* Timeline connector */}
                       <div className="flex flex-col items-center">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 z-10 ${idx === 0 ? "bg-blue-600" : "bg-slate-200"}`}>
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 z-10 ${idx === 0 ? "bg-[#0a4d7a]" : "bg-slate-200"}`}>
                           <FileText className={`w-4 h-4 ${idx === 0 ? "text-white" : "text-slate-500"}`} />
                         </div>
                         {idx < expiryAuditData.events.length - 1 && (

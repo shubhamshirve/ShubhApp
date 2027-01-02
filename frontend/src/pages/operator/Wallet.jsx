@@ -108,7 +108,7 @@ export default function WalletPage() {
         name: orderData.name,
         description: orderData.description,
         prefill: orderData.prefill,
-        themeColor: "#0F172A",
+        themeColor: "#0a4d7a",
         onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(
@@ -295,7 +295,7 @@ export default function WalletPage() {
                 <Button
                   onClick={handleTopup}
                   disabled={topupLoading || !topupAmount || isMaintenance || wallet?.is_read_only}
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                  className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
                   data-testid="topup-submit-btn"
                 >
                   {topupLoading ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -313,7 +313,7 @@ export default function WalletPage() {
         <Card data-testid="referral-card">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <Gift className="w-4 h-4 text-blue-600" /> Referral Program
+              <Gift className="w-4 h-4 text-[#0a4d7a]" /> Referral Program
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -321,7 +321,7 @@ export default function WalletPage() {
               <div>
                 <p className="text-sm text-slate-500 mb-2">Your Referral Code</p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-lg font-mono text-sm font-bold text-slate-900" data-testid="referral-code">
+                  <code className="flex-1 bg-[#e6f0f7] border border-[#0a4d7a]/20 px-3 py-2 rounded-lg font-mono text-sm font-bold text-[#0a4d7a]" data-testid="referral-code">
                     {wallet?.referral_code || "—"}
                   </code>
                   <Button variant="outline" size="sm" onClick={copyReferralCode} data-testid="copy-referral-btn">
@@ -336,7 +336,7 @@ export default function WalletPage() {
                   <span className="text-slate-600">New operators using your code trigger the current admin-configured referral reward benefits.</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <TrendingUp className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                  <TrendingUp className="w-4 h-4 text-[#0a4d7a] mt-0.5 shrink-0" />
                   <span className="text-slate-600">If you registered with a referral code, the active platform discount is applied to your first eligible payment.</span>
                 </div>
                 {wallet?.referral_discount_used && (

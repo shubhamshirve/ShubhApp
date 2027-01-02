@@ -503,9 +503,9 @@ const Register = () => {
                   </button>
                   
                   {/* Info note */}
-                  <div className="flex items-start gap-2 mt-2 p-2 bg-blue-50 rounded-md">
-                    <Info className="w-4 h-4 text-blue-500 mt-0.5 flex-shrink-0" />
-                    <p className="text-xs text-blue-700">
+                  <div className="flex items-start gap-2 mt-2 p-2 bg-[#e6f0f7] rounded-md">
+                    <Info className="w-4 h-4 text-[#0a4d7a] mt-0.5 flex-shrink-0" />
+                    <p className="text-xs text-[#0a4d7a]">
                       Bank details are required only if you want to accept payments through payment gateway
                     </p>
                   </div>
@@ -586,7 +586,7 @@ const Register = () => {
 
                 <Button
                   type="submit"
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                  className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
                   disabled={loading}
                   data-testid="register-submit"
                 >
@@ -607,13 +607,13 @@ const Register = () => {
               <div className="mt-6 text-center">
                 <p className="text-sm text-slate-500">
                   Already have an account?{" "}
-                  <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">Sign in</Link>
+                  <Link to="/login" className="text-[#0a4d7a] hover:text-[#0d65a0] font-medium">Sign in</Link>
                 </p>
               </div>
 
-              <div className="mt-6 p-4 bg-blue-50/70 rounded-lg border border-blue-200">
-                <p className="text-sm font-medium text-slate-900 mb-1">3-Day Trial Includes:</p>
-                <ul className="text-xs text-slate-600 space-y-1">
+              <div className="mt-6 p-4 bg-[#e6f0f7] rounded-lg border border-[#0a4d7a]/20">
+                <p className="text-sm font-medium text-[#0f172a] mb-1">3-Day Trial Includes:</p>
+                <ul className="text-xs text-[#475569] space-y-1">
                   <li>• Full access to Starter plan features</li>
                   <li>• No credit card required</li>
                   <li>• Upgrade anytime to continue after trial</li>
@@ -702,7 +702,7 @@ const Register = () => {
                       type="button"
                       onClick={handleResendOtp}
                       disabled={resending}
-                      className="text-sm text-blue-600 hover:text-blue-700 font-medium inline-flex items-center gap-1"
+                      className="text-sm text-[#0a4d7a] hover:text-[#0d65a0] font-medium inline-flex items-center gap-1"
                     >
                       <RefreshCw className={`w-3 h-3 ${resending ? "animate-spin" : ""}`} />
                       {resending ? "Resending..." : "Resend OTP"}

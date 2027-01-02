@@ -56,7 +56,7 @@ const Login = () => {
   return (
     <div className="min-h-screen flex bg-slate-50">
       {/* Left side - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-slate-900 border-r border-slate-800">
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-center items-center p-12 bg-[#0a4d7a] border-r border-[#073554]">
         <div className="max-w-md text-center text-white">
           <div className="inline-flex items-center justify-center w-28 h-28 bg-white rounded-xl mx-auto mb-6 p-3">
             <img 
@@ -66,39 +66,39 @@ const Login = () => {
             />
           </div>
           <h1 className="text-4xl font-heading font-bold tracking-tight mb-2">E-Bill</h1>
-          <p className="text-base mb-8 text-slate-300">ISP &amp; Cable Billing Solutions</p>
+          <p className="text-base mb-8 text-[#e6f0f7]">ISP &amp; Cable Billing Solutions</p>
           
           <div className="space-y-3 text-left">
-            <div className="flex items-center gap-4 p-4 bg-white/5 border border-white/10 rounded-lg">
+            <div className="flex items-center gap-4 p-4 bg-white/10 border border-white/15 rounded-lg">
               <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center shrink-0">
                 <Wifi className="w-5 h-5 text-white" />
               </div>
               <div>
                 <p className="font-semibold text-sm">ISP Billing</p>
-                <p className="text-xs text-slate-300">Automated broadband &amp; cable invoicing</p>
+                <p className="text-xs text-[#e6f0f7]/90">Automated broadband &amp; cable invoicing</p>
               </div>
             </div>
-            <div className="flex items-center gap-4 p-4 bg-white/5 border border-white/10 rounded-lg">
-              <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-4 p-4 bg-white/10 border border-white/15 rounded-lg">
+              <div className="w-10 h-10 rounded-lg bg-[#0d65a0] flex items-center justify-center shrink-0">
                 <Receipt className="w-5 h-5 text-white" />
               </div>
               <div>
                 <p className="font-semibold text-sm">GST Compliant</p>
-                <p className="text-xs text-slate-300">Tax invoices &amp; reconciliation reports</p>
+                <p className="text-xs text-[#e6f0f7]/90">Tax invoices &amp; reconciliation reports</p>
               </div>
             </div>
-            <div className="flex items-center gap-4 p-4 bg-white/5 border border-white/10 rounded-lg">
+            <div className="flex items-center gap-4 p-4 bg-white/10 border border-white/15 rounded-lg">
               <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center shrink-0">
                 <TrendingUp className="w-5 h-5 text-white" />
               </div>
               <div>
                 <p className="font-semibold text-sm">Collection Tracking</p>
-                <p className="text-xs text-slate-300">Real-time ledger, UPI &amp; WhatsApp reminders</p>
+                <p className="text-xs text-[#e6f0f7]/90">Real-time ledger, UPI &amp; WhatsApp reminders</p>
               </div>
             </div>
           </div>
           
-          <p className="mt-8 text-xs text-slate-400">
+          <p className="mt-8 text-xs text-[#e6f0f7]/75">
             by Teasy Services
           </p>
         </div>
@@ -114,8 +114,8 @@ const Login = () => {
               alt="E-Bill" 
               className="w-16 h-16 mx-auto mb-3"
             />
-            <h1 className="text-2xl font-heading font-bold text-slate-900">E-Bill</h1>
-            <p className="text-sm text-slate-500 mt-1">ISP &amp; Cable Billing Solutions</p>
+            <h1 className="text-2xl font-heading font-bold text-[#0f172a]">E-Bill</h1>
+            <p className="text-sm text-[#475569] mt-1">ISP &amp; Cable Billing Solutions</p>
           </div>
 
           <Card className="border-slate-200 shadow-sm">
@@ -170,7 +170,7 @@ const Login = () => {
                 <div className="text-right">
                   <Link 
                     to="/forgot-password" 
-                    className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                    className="text-sm text-[#0a4d7a] hover:text-[#0d65a0] font-medium"
                   >
                     Forgot Password?
                   </Link>
@@ -178,7 +178,7 @@ const Login = () => {
 
                 <Button
                   type="submit"
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white"
+                  className="w-full bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
                   disabled={loading}
                   data-testid="login-submit"
                 >
@@ -199,7 +199,7 @@ const Login = () => {
               <div className="mt-6 text-center">
                 <p className="text-sm text-slate-500">
                   Don't have an account?{" "}
-                  <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">
+                  <Link to="/register" className="text-[#0a4d7a] hover:text-[#0d65a0] font-medium">
                     Register as Operator
                   </Link>
                 </p>

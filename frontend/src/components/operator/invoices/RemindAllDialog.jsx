@@ -59,7 +59,7 @@ export function RemindAllDialog({
               <div className="grid grid-cols-3 gap-2 pt-0.5">
                 {[
                   { key: "pending", label: "Pending", activeCls: "border-amber-400 bg-amber-50 text-amber-900" },
-                  { key: "partial", label: "Partial", activeCls: "border-blue-400 bg-blue-50 text-blue-900" },
+                  { key: "partial", label: "Partial", activeCls: "border-[#0a4d7a] bg-[#e6f0f7] text-[#0a4d7a]" },
                   { key: "overdue", label: "Overdue", activeCls: "border-red-400 bg-red-50 text-red-900" },
                 ].map((opt) => {
                   const checked = !!remindAllStatuses[opt.key];
@@ -100,16 +100,16 @@ export function RemindAllDialog({
               )}
             </div>
 
-            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3.5 space-y-2 text-sm">
+            <div className="rounded-lg border border-[#0a4d7a]/20 bg-[#e6f0f7] p-3.5 space-y-2 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Fee per WhatsApp message</span>
-                <span className="font-medium text-slate-900">
+                <span className="text-[#475569]">Fee per WhatsApp message</span>
+                <span className="font-medium text-[#0f172a]">
                   ₹{remindAllSummary.perMsg.toFixed(2)}
                 </span>
               </div>
-              <div className="flex items-center justify-between border-t border-blue-200/70 pt-2">
-                <span className="font-medium text-slate-800">Amount deducted from Wallet</span>
-                <span className="font-bold text-blue-800">
+              <div className="flex items-center justify-between border-t border-[#0a4d7a]/15 pt-2">
+                <span className="font-medium text-[#0f172a]">Amount deducted from Wallet</span>
+                <span className="font-bold text-[#0a4d7a]">
                   ₹{remindAllSummary.totalCost.toFixed(2)}
                 </span>
               </div>

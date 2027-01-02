@@ -164,7 +164,7 @@ const OperatorSubscription = () => {
       name: orderData.name || "E-Bill",
       description: orderData.description || "Monthly Recurring",
       prefill: orderData.prefill || {},
-      themeColor: "#0f172a",
+      themeColor: "#0a4d7a",
       onRazorpayVerify: async (response) => {
         try {
           await authAxios.post(
@@ -317,7 +317,7 @@ const OperatorSubscription = () => {
         name: orderData.name,
         description: orderData.description,
         prefill: orderData.prefill,
-        themeColor: "#0F172A",
+        themeColor: "#0a4d7a",
         onRazorpayVerify: async (response) => {
           try {
             const verifyRes = await authAxios.post(
@@ -698,14 +698,14 @@ const OperatorSubscription = () => {
                     key={plan.id}
                     className={`p-4 rounded-lg border-2 transition-all ${
                       subscription.saas_plan_id === plan.id
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-slate-200"
+                        ? "border-[#0a4d7a] bg-[#e6f0f7]"
+                        : "border-[#e2e8f0]"
                     }`}
                     data-testid={`plan-option-${plan.id}`}
                   >
                     {subscription.saas_plan_id === plan.id && (
                       <div className="flex items-center gap-1.5 mb-2">
-                        <span className="text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded">
+                        <span className="text-[10px] font-semibold bg-[#0a4d7a] text-white px-2 py-0.5 rounded">
                           CURRENT
                         </span>
                         {subscription.plan_validation?.is_valid && (
@@ -727,7 +727,7 @@ const OperatorSubscription = () => {
                     </p>
                     <p className="text-xs text-slate-400 mt-0.5">GST inclusive · ₹{plan.per_invoice_price ?? 10}/invoice</p>
                     {(plan.included_addons || []).length > 0 && (
-                      <p className="text-xs text-blue-600 mt-1 font-medium">{(plan.included_addons || []).length} add-on(s) included</p>
+                      <p className="text-xs text-[#0a4d7a] mt-1 font-medium">{(plan.included_addons || []).length} add-on(s) included</p>
                     )}
                   </div>
                 ))}
@@ -907,7 +907,7 @@ const OperatorSubscription = () => {
                             <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
                               p.item_type === "subscription"
                                 ? "bg-emerald-100 text-emerald-700"
-                                : "bg-blue-100 text-blue-700"
+                                : "bg-[#e6f0f7] text-[#0a4d7a]"
                             }`}>
                               {p.item_type === "subscription" ? "Subscription" : "Add-on"}
                             </span>

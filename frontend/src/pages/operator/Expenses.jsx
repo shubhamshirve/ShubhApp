@@ -50,7 +50,7 @@ import {
 } from "../../components/ListControls";
 
 const CATEGORY_META = {
-  daily_expense: { label: "Daily Expense", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  daily_expense: { label: "Daily Expense", badge: "bg-[#e6f0f7] text-[#0a4d7a] border-[#0a4d7a]/20" },
   material_cost: { label: "Material Cost", badge: "bg-amber-50 text-amber-700 border-amber-200" },
   salary: { label: "Staff Salary", badge: "bg-cyan-50 text-cyan-700 border-cyan-200" },
 };
@@ -316,7 +316,7 @@ const OperatorExpenses = () => {
           </Card>
           <Card className="kpi-card card-hover" data-testid="expense-daily-card">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 bg-[#e6f0f7] text-[#0a4d7a] rounded-lg flex items-center justify-center shrink-0">
                 <Receipt className="w-6 h-6" />
               </div>
               <div className="min-w-0">

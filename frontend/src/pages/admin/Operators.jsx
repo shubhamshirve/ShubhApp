@@ -994,7 +994,7 @@ const AdminOperators = () => {
               <Button 
                 onClick={handleChangePassword} 
                 disabled={changingPassword || !newPassword || newPassword !== confirmPassword}
-                className="bg-slate-900 hover:bg-slate-800 text-white"
+                className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
               >
                 {changingPassword ? "Changing..." : "Change Password"}
               </Button>
@@ -1007,7 +1007,7 @@ const AdminOperators = () => {
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-slate-900" />
+                <Building2 className="w-5 h-5 text-[#0a4d7a]" />
                 Operator Details
               </DialogTitle>
               <DialogDescription>
@@ -1163,7 +1163,7 @@ const AdminOperators = () => {
                   setShowViewDetails(false);
                   handleOpenEditDialog(selectedOperator);
                 }}
-                className="bg-slate-900 hover:bg-slate-800 text-white"
+                className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white"
               >
                 <Pencil className="w-4 h-4 mr-2" />
                 Edit Details
@@ -1317,7 +1317,7 @@ const AdminOperators = () => {
               <Button variant="outline" onClick={() => setShowEditOperator(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleEditOperator} className="bg-slate-900 hover:bg-slate-800 text-white">
+              <Button onClick={handleEditOperator} className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white">
                 Save Changes
               </Button>
             </DialogFooter>

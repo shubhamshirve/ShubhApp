@@ -191,7 +191,7 @@ export function EmailTab({
                   If your SMTP server does not support AUTH, E-Bill will now skip SMTP login and still attempt delivery.
                 </p>
               </div>
-              <Button type="submit" disabled={emailSaving} className="bg-slate-900 hover:bg-slate-800 text-white" data-testid="save-email-btn">
+              <Button type="submit" disabled={emailSaving} className="bg-[#0a4d7a] hover:bg-[#0d65a0] active:bg-[#073554] text-white" data-testid="save-email-btn">
                 {emailSaving ? <><RefreshCw className="w-4 h-4 mr-2 animate-spin" />Saving...</> : "Save Email Settings"}
               </Button>
             </form>

@@ -148,9 +148,9 @@ export default function WhatsAppWebTemplatesEditor({
 
   return (
     <form onSubmit={handleSave} className="space-y-5">
-      <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 space-y-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-blue-900">
-          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+      <div className="rounded-lg border border-[#0a4d7a]/20 bg-[#e6f0f7] p-3 space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[#0a4d7a]">
+          <Sparkles className="w-3.5 h-3.5 text-[#0a4d7a]" />
           Click any placeholder below to insert it into the active template editor:
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -161,7 +161,7 @@ export default function WhatsAppWebTemplatesEditor({
               onClick={() => insertToken(v.token)}
               disabled={isReadOnly}
               title={v.desc}
-              className="px-2 py-1 rounded text-xs font-mono bg-white border border-blue-200 text-blue-800 hover:bg-blue-100 transition-colors"
+              className="px-2 py-1 rounded text-xs font-mono bg-white border border-[#e2e8f0] text-[#0a4d7a] hover:bg-[#e6f0f7] transition-colors"
             >
               {v.token}
             </button>
