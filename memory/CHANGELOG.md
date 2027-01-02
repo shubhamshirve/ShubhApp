@@ -1,8 +1,14 @@
 # E-Bill Platform — CHANGELOG
-# Current Version: V9.93
+# Current Version: V9.94
 # Latest Stable Update: V9.67
 
 ## 2027-01-02
+
+### V9.94 — Simplify Dashboard Invoice Revenue Toggle to Icon-Only Eye Button
+
+- **Operator Dashboard Revenue Card (`frontend/src/pages/operator/Dashboard.jsx`)**:
+  - Updated `toggle-revenue-btn` on the **Invoice Revenue (Collected)** card to an icon-only `Eye` / `EyeOff` button (`size="icon"` with `aria-label` and `title` tooltips), removing the `"Show Value"` / `"Hide Value"` text and the trailing `IndianRupee` icon badge.
+  - Verified with `@babel/parser`.
 
 ### V9.93 — Apply Custom Spreadsheet UI Color Palette (`#0a4d7a`)
 

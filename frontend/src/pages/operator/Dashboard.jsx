@@ -208,30 +208,23 @@ const OperatorDashboard = () => {
                     </p>
                     <p className="text-[#e6f0f7]/80 text-xs mt-1">From paid &amp; partial subscriber invoices</p>
                   </div>
-                  <div className="flex items-center gap-3 ml-auto">
+                  <div className="flex items-center ml-auto">
                     <Button
                       type="button"
-                      size="sm"
+                      size="icon"
                       variant="secondary"
                       data-testid="toggle-revenue-btn"
+                      aria-label={showRevenue ? "Hide revenue value" : "Show revenue value"}
+                      title={showRevenue ? "Hide Value" : "Show Value"}
                       onClick={() => setShowRevenue((v) => !v)}
-                      className="bg-white/15 hover:bg-white/25 text-white border border-white/20"
+                      className="bg-white/15 hover:bg-white/25 text-white border border-white/20 shrink-0"
                     >
                       {showRevenue ? (
-                        <>
-                          <EyeOff className="w-4 h-4 mr-1.5" />
-                          Hide Value
-                        </>
+                        <EyeOff className="w-4 h-4" />
                       ) : (
-                        <>
-                          <Eye className="w-4 h-4 mr-1.5" />
-                          Show Value
-                        </>
+                        <Eye className="w-4 h-4" />
                       )}
                     </Button>
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
-                      <IndianRupee className="w-6 h-6 sm:w-7 sm:h-7" />
-                    </div>
                   </div>
                 </div>
               </CardContent>
